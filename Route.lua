@@ -1365,7 +1365,17 @@ local function collect()
             text = ('        |TInterface\\ChatFrame\\ChatFrameExpandArrow:12:12|t |cff9aa6b8dal:|r |cffd8d8d8%s|r'):format(s.next.title) })
         end
       end
-      local pick = R.pickups(route)
+      local pick = {}
+      -- stejny nazev vic questu (Corrupted Songflower apod.): jen nejblizsi
+      local seenT = {}
+      for _, q in ipairs(R.pickups(route)) do
+        local t = q.title
+        if not seenT[t] then seenT[t] = q pick[#pick + 1] = q
+        elseif (q.d or 99999) < (seenT[t].d or 99999) then
+          for i2, p2 in ipairs(pick) do if p2 == seenT[t] then pick[i2] = q end end
+          seenT[t] = q
+        end
+      end
       if #pick > 0 then
         add({ head = 'Po ceste muzes vzit' })
         -- nejdriv questy v teto zone (zvyraznene), pak ostatni (tlumene, jen zona)
