@@ -918,8 +918,10 @@ function R.availableOnMap(mapID)
         end
       end
     end
-    if #out >= 60 then break end
   end
+  -- nejblizsi prvni, max. 150 (driv strop 60 v nahodnem poradi -> nektere questy chybely, dokud jsi nebyl blizko)
+  table.sort(out, function(a, b) return (a.d or 99999) < (b.d or 99999) end)
+  while #out > 150 do table.remove(out) end
   amCache[zone] = { at = GetTime(), list = out }
   return out
 end
