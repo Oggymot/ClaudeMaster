@@ -759,6 +759,16 @@ function R.plan()
     route[#route + 1] = s
     pos = bp.w
   end
+  -- sledovany (oznaceny) quest vzdy nahoru, i kdyz je daleko
+  local sup = ns.Quests and ns.Quests.superId and ns.Quests.superId()
+  if sup then
+    local top, rest = {}, {}
+    for _, st in ipairs(route) do table.insert(st.q.id == sup and top or rest, st) end
+    if top[1] and route[1] ~= top[1] then
+      route = top
+      for _, st in ipairs(rest) do route[#route + 1] = st end
+    end
+  end
   R.lastRoute, R.lastMe, R.lastMyName = route, me, myName
   return route
 end
@@ -1328,7 +1338,10 @@ local function collect()
         local where = s.p and mapName(s.p.map) or '?'
         local isHere = here(s.p)
         -- sekce: nejdriv aktualni zona, pak ostatni
-        if isHere and not shownHere then
+        local supId = ns.Quests and ns.Quests.superId and ns.Quests.superId()
+        if i == 1 and not isHere and supId and s.q.id == supId then
+          add({ head = 'Sledovany: ' .. where })
+        elseif isHere and not shownHere then
           add({ head = 'Tady: ' .. (myZone and mapName(myZone) or '?') }) shownHere = true
         elseif not isHere and shownHere and not shownOther then
           add({ head = 'Dalsi zony' }) shownOther = true
