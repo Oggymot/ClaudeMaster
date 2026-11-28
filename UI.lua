@@ -1014,6 +1014,7 @@ local HELP = {
   '/cm trasa - plan trasy questu (potrebuje addon ForeverDB)',
   '/cm profese - vypis okna profese (pri otevrene profesi)',
   '/cm uklid - co v batohu prodat / zahodit',
+  '/cm profil - profily nastaveni (ulozit / nacist / smazat <jmeno>) pro vsechny postavy',
   '/cm hp - stav mereni vlastniho HP + reset (kdyz addon hlasi spatne HP)',
   '/cm trener - co se muzes naucit u trenera tridy',
   '/cm duo - stav vymeny dat s partakem (mag + warlock)',
@@ -1074,6 +1075,9 @@ SlashCmdList.CLAUDEMASTER = function(msg)
     if ns.Plates and ns.Plates.test then ns.Plates.test() end
   elseif cmd == 'profese' or cmd == 'craft' then
     if ns.Craft then ns.Craft.dump() end
+  elseif cmd == 'profil' or cmd == 'profile' then
+    local c2, nm = (arg or ''):match('^(%S*)%s*(.-)$')
+    if ns.Account then ns.Account.profile(c2, nm ~= '' and nm or nil) end
   elseif cmd == 'hp' then
     if ns.hpProbeInfo then ns.say('HP pred: ' .. ns.hpProbeInfo()) end
     if ns.hpProbeReset then ns.hpProbeReset() end

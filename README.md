@@ -108,6 +108,15 @@ a **Recepty** (nove recepty pro tvuj skill):
 
 Kazdou davku spousti klik hrace (bez kliknuti vyrabet nejde). `/cm profese` vypise, co hra v okne profese vraci.
 
+## Postavy na uctu, profily, respawn
+
+- **Sklad postav** - addon si pamatuje batohy a banku vsech tvych postav (ClaudeMasterAccount). Tooltip itemu: "Mas i: Oggy 20 (banka 5)",
+  plan profese ukaze, kolik materialu maji alti.
+- **Profily nastaveni** - `/cm profil ulozit <jmeno>`, `/cm profil nacist <jmeno>`, `/cm profil smazat <jmeno>`, `/cm profil` = seznam.
+- **Respawn mobu** - addon se uci, za jak dlouho se moby na miste znovu objevi (tooltip "Respawn ~5 min", varovani v chatu pri cisteni tabora).
+- **Pruzkumnik** - filtr *Seznam prani* (nejlepsi dosazitelny item na kazdy slot pro level az +6: questy, dropy, obchodnici),
+  *Suroviny* i s rybarenim (hejna ryb pobliz), u retezu questu varovani na elitni / dungeon kroky a odmena na konci retezu.
+
 ## Obchodnik, uklid, trener
 
 - **Zasoby** - u obchodnika panel "Nakup": jidlo a piti pro tvuj level (piti jen pro manu), reagencie tridy

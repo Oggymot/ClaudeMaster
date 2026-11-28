@@ -180,6 +180,94 @@ function X.drops(done)
 end
 
 ------------------------------------------------------------------------------------------
+-- Seznam prani: nejlepsi dosazitelny item na kazdy slot (questy, dropy, obchodnici) pro level az +6
+------------------------------------------------------------------------------------------
+local SLOTNAME = { INVTYPE_HEAD = 'Hlava', INVTYPE_NECK = 'Krk', INVTYPE_SHOULDER = 'Ramena', INVTYPE_CLOAK = 'Plast',
+  INVTYPE_CHEST = 'Hrud', INVTYPE_ROBE = 'Hrud', INVTYPE_WRIST = 'Zapesti', INVTYPE_HAND = 'Ruce', INVTYPE_WAIST = 'Pas',
+  INVTYPE_LEGS = 'Nohy', INVTYPE_FEET = 'Boty', INVTYPE_FINGER = 'Prsten', INVTYPE_TRINKET = 'Trinket',
+  INVTYPE_WEAPON = 'Zbran', INVTYPE_2HWEAPON = 'Obouruc', INVTYPE_WEAPONMAINHAND = 'Zbran', INVTYPE_WEAPONOFFHAND = 'Offhand',
+  INVTYPE_SHIELD = 'Stit', INVTYPE_HOLDABLE = 'Offhand', INVTYPE_RANGED = 'Dalkova', INVTYPE_RANGEDRIGHT = 'Dalkova', INVTYPE_THROWN = 'Dalkova',
+  INVTYPE_RELIC = 'Relikvie' }
+local SLOTORDER = { 'Hlava', 'Krk', 'Ramena', 'Plast', 'Hrud', 'Zapesti', 'Ruce', 'Pas', 'Nohy', 'Boty', 'Prsten', 'Trinket',
+  'Zbran', 'Obouruc', 'Offhand', 'Stit', 'Dalkova', 'Relikvie' }
+local wishJob
+local function srcOf(id)
+  local D = DB()
+  local rq = D.rew and D.rew[id]
+  if rq and rq[1] and D.quest[rq[1]] then return ('quest %s'):format(D.quest[rq[1]][1]), 'q', rq[1] end
+  local vs = D.vend and D.vend[id]
+  if vs then for _, n in ipairs(vs) do if R().factionOk('c' .. n) then return 'koupit u ' .. R().npcName('c' .. n), 'v', n end end end
+  local dl = D.drop[id]
+  if dl then
+    local bn, bc = nil, 0
+    for j = 1, #dl - 1, 2 do if dl[j + 1] > bc then bn, bc = dl[j], dl[j + 1] end end
+    if bn then return ('pada z %s (%.1f %%)'):format(R().npcName('c' .. bn), bc / 100), 'd', bn end
+  end
+end
+function X.wishlist(done)
+  local D = DB()
+  local L = lvl()
+  local G = ns.Gear
+  if not (G and G.parse and G.compare and C_TooltipInfo and C_TooltipInfo.GetItemByID) then
+    return { { text = '|cff9aa6b8Hodnoceni gearu neni k dispozici.|r' } }
+  end
+  local inst = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  local cands = {}
+  for id, it in pairs(D.item) do
+    local q, req, cls = it[2], it[3], it[5]
+    if (q or 0) >= 2 and (cls == 2 or cls == 4) and req and req >= L - 3 and req <= L + 6
+      and ((D.rew and D.rew[id]) or (D.vend and D.vend[id]) or D.drop[id]) then
+      cands[#cands + 1] = id
+      if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    end
+  end
+  if wishJob then wishJob.cancel = true end
+  local job = { cancel = false }
+  wishJob = job
+  local best = {}
+  local i = 0
+  local function step()
+    if job.cancel then return end
+    local n = 0
+    while i < #cands and n < 40 do
+      i, n = i + 1, n + 1
+      local id = cands[i]
+      local loc = inst and select(4, pc(inst, id))
+      local slot = type(loc) == 'string' and SLOTNAME[loc]
+      if slot then
+        local st, blocked = G.parse(pc(C_TooltipInfo.GetItemByID, id))
+        if st and not blocked then
+          local pct = safeNum(pc(G.compare, 'item:' .. id, st))
+          if pct and pct > 0.03 and (not best[slot] or pct > best[slot].pct) then best[slot] = { id = id, pct = pct } end
+        end
+      end
+    end
+    if i < #cands then C_Timer.After(0.05, step) return end
+    local out = {}
+    local me = R().playerPos()
+    for _, slot in ipairs(SLOTORDER) do
+      local b = best[slot]
+      if b then
+        local src, kind, who = srcOf(b.id)
+        local p, d
+        if kind == 'q' then local qg = D.qg[who] and D.qg[who][1] if qg then p, d = firstSpot(qg, me) end
+        elseif who then p, d = firstSpot('c' .. who, me) end
+        local req = D.item[b.id][3] or 0
+        out[#out + 1] = { icon = itemIcon(b.id), title = slot .. ': ' .. itemName(b.id),
+          sub = (src or '?') .. (req > L and (' |cffff8855od lvl %d|r'):format(req) or ''),
+          right = ('|cff40ff60+%d %%|r'):format(math.floor(b.pct * 100 + 0.5)), right2 = yd(d), p = p,
+          link = 'item:' .. b.id, open = function() return X.item(b.id) end }
+      end
+    end
+    if #out == 0 then out[1] = { text = '|cff9aa6b8Nic lepsiho pro tvuj level (+6) v databazi neni - nebo se itemy jeste nenacetly, zkus to znovu.|r' } end
+    done(out)
+  end
+  -- data itemu se nacitaji ze serveru: chvili pockat
+  C_Timer.After(1.5, step)
+  return { { text = ('|cff9aa6b8Hodnotim %d itemu (questy, dropy, obchodnici)...|r'):format(#cands) } }
+end
+
+------------------------------------------------------------------------------------------
 -- Blizko: questy k vzeti a rare moby
 ------------------------------------------------------------------------------------------
 function X.nearby()
@@ -250,7 +338,7 @@ local NODES = {
     { 'Mountain Silversage', 280 }, { 'Plaguebloom', 285 }, { 'Icecap', 290 }, { 'Black Lotus', 300 } },
 }
 local NODEICON = { Mining = 'Interface\\Icons\\Trade_Mining', Herbalism = 'Interface\\Icons\\Trade_Herbalism' }
-local objIds
+local objIds, poolIds
 local function objByName(name)
   if not objIds then
     objIds = {}
@@ -343,7 +431,37 @@ function X.gather()
       for i, r in ipairs(rows) do if i > 8 then break end out[#out + 1] = r end
     end
   end
-  if #out == 0 then out[1] = { text = '|cff9aa6b8Nic: nemas Herbalism / Mining, nebo plan profese nic nepotrebuje (otevri okno profese).|r' } end
+  -- 3) rybareni: hejna ryb, trosky, olejove skvrny pobliz
+  local fsk = tonumber(profs.Fishing)
+  if fsk or profs.Fishing then
+    if not poolIds then
+      poolIds = {}
+      for id, ob in pairs(DB().obj or {}) do
+        local nm = type(ob) == 'table' and ob[1] or ob
+        if type(nm) == 'string' and (nm:find(' School$') or nm:find('^School of') or nm:find('Eel Swarm$')
+          or nm:find('^Floating Wreckage') or nm:find('^Floating Debris') or nm:find('^Oil Spill')) then
+          poolIds[#poolIds + 1] = { id = id, name = nm }
+        end
+      end
+    end
+    local rows = {}
+    for _, pl in ipairs(poolIds) do
+      local p, d = firstSpot('o' .. pl.id, me)
+      if p and d < 3000 then rows[#rows + 1] = { name = pl.name, p = p, d = d } end
+    end
+    table.sort(rows, function(a, b) return a.d < b.d end)
+    local seenN = {}
+    local shown = 0
+    for _, r in ipairs(rows) do
+      if not seenN[r.name] and shown < 6 then
+        if shown == 0 then out[#out + 1] = { head = ('Rybareni pobliz%s'):format(fsk and (' (skill %d)'):format(fsk) or '') } end
+        seenN[r.name] = true shown = shown + 1
+        out[#out + 1] = { icon = 'Interface\\Icons\\Trade_Fishing', title = r.name, sub = 'hejno / misto k rybareni - ' .. where(r.p),
+          right2 = yd(r.d), p = r.p }
+      end
+    end
+  end
+  if #out == 0 then out[1] = { text = '|cff9aa6b8Nic: nemas Herbalism / Mining / Fishing, nebo plan profese nic nepotrebuje (otevri okno profese).|r' } end
   return out
 end
 
@@ -585,10 +703,31 @@ function X.quest(qid)
     cur = type(cx) == 'table' and cx[7] or nil
   end
   if #chain > 1 then
-    local sum = 0
-    for _, q in ipairs(chain) do local r = D.qrw[q] sum = sum + ((type(r) == 'table' and r[2]) or 0) end
+    local sum, money, hard = 0, 0, 0
+    for _, q in ipairs(chain) do
+      local r = D.qrw[q]
+      sum = sum + ((type(r) == 'table' and r[2]) or 0)
+      money = money + ((type(r) == 'table' and tonumber(r[1])) or 0)
+    end
     out[#out + 1] = { head = ('Cely retez dal: %d kroku, \226\137\136%d XP'):format(#chain, sum) }
-    for i, q in ipairs(chain) do local r = qrow(q, me, i .. '. krok') if r then out[#out + 1] = r end end
+    for i, q in ipairs(chain) do
+      -- elitni / dungeon krok: varovani (sam to nedas)
+      local tag = R().questTag and R().questTag(q)
+      local tg = tag == 'dungeon' and ' |cffff9933dungeon|r' or (tag == 'raid' and ' |cffff5555raid|r' or (tag == 'elite' and ' |cffff9933elitni|r' or ''))
+      if tag then hard = hard + 1 end
+      local r = qrow(q, me, i .. '. krok' .. tg) if r then out[#out + 1] = r end
+    end
+    if hard > 0 then out[#out + 1] = { text = ('|cffff9933Pozor: %d %s retezu je elitni / dungeon - sam to nedas.|r'):format(hard, hard == 1 and 'krok' or 'kroky') } end
+    -- odmena na konci retezu
+    local last = chain[#chain]
+    local lr = D.qrw[last]
+    local fin = {}
+    if type(lr) == 'table' then for _, k in ipairs({ 3, 4 }) do if type(lr[k]) == 'table' then for _, iid in ipairs(lr[k]) do fin[#fin + 1] = iid end end end end
+    for _, iid in ipairs(rewards(last)) do local dup for _, f2 in ipairs(fin) do if f2 == iid then dup = true end end if not dup then fin[#fin + 1] = iid end end
+    if fin[1] or money > 0 then
+      out[#out + 1] = { head = 'Na konci retezu' .. (money > 0 and ns.coin and ('  (celkem ' .. ns.coin(money) .. ')') or '') }
+      for i, iid in ipairs(fin) do if i > 6 then break end out[#out + 1] = itemRow(iid, 'odmena za posledni krok', me) end
+    end
   end
   return out, info[1]
 end

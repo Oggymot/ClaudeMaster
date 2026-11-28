@@ -1258,6 +1258,13 @@ function C.refresh()
         if miss > 0 then st = ('|cffff8855chybi %d|r'):format(miss) .. (vend and ' |cffffd200vendor|r' or '')
         else st = '|cff40c040mas|r' end
         if m.bank > 0 then st = ('|cff66ccff%d v bance|r  '):format(m.bank) .. st end
+        -- dalsi postavy na uctu (Account.lua)
+        if miss > 0 and mid and ns.Account then
+          local l2 = ns.Account.elsewhere(mid)
+          local alt = 0
+          for _, e in ipairs(l2) do if not e.mine then alt = alt + e.bags + e.bank end end
+          if alt > 0 then st = ('|cffb48cff%d u altu|r  '):format(alt) .. st end
+        end
         row(('%dx %s'):format(m.need, m.name), { icon = icn(m.link), right = st,
           link = m.link, tip = 'Klik = kde sehnat', onClick = function() findItem(m.link, m.name) end })
         -- aukce: koupit polotovar hotovy, nebo vyrobit ze surovin? (ceny z posledni navstevy AH)

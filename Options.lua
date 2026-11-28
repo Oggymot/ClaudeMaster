@@ -550,6 +550,10 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
   p.add(checkbox(p.c, 'Pripominat trenera tridy', 'Po novem levelu napise, ktera kouzla se uz muzes u trenera naucit a za kolik '
     .. '(seznam si addon zapamatuje pri navsteve trenera).',
     function() return db.trainerTip ~= false end, function(v) db.trainerTip = (not v) and false or nil end))
+  p.add(checkbox(p.c, 'V tooltipu itemu: kolik maji dalsi postavy', 'Addon si pamatuje batohy a banku vsech tvych postav na uctu. V tooltipu itemu napise "Mas i: Oggy 20 (banka 5)".',
+    function() return db.altTips ~= false end, function(v) db.altTips = (not v) and false or nil end))
+  p.add(checkbox(p.c, 'Respawn mobu', 'Addon se uci, za jak dlouho se moby na miste znovu objevi. V tooltipu moba "Respawn ~5 min", pri cisteni tabora varovani "Respawn: X asi za 15 s".',
+    function() return db.respawnOn ~= false end, function(v) db.respawnOn = (not v) and false or nil end))
   p.section('Vybaveni', 'Addon hodnoti itemy podle vah statu tveho buildu (zalozka Build).')
   p.add(checkbox(p.c, 'Sipky a hodnoceni v batohu a tooltipu', 'Zelena sipka = lepsi pro tebe, v tooltipu o kolik %.',
     function() return db.gearTips ~= false end, function(v) db.gearTips = (not v) and false or nil
@@ -740,6 +744,8 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     filter('Blizko', 80, 'Blizko', function() return ns.Explore.nearby() end, 'Questy k vzeti a rare moby pobliz.'),
     filter('Moje questy', 100, 'Moje questy', function() return ns.Explore.active() end,
       'Questy v logu: hotove k odevzdani nahore, pak rozpracovane podle vzdalenosti. Klik = detail (cile, retez, co odemkne).'),
+    filter('Seznam prani', 110, 'Seznam prani', function(cb) return ns.Explore.wishlist(cb) end,
+      'Nejlepsi dosazitelny item na kazdy slot pro tvuj level az +6 (odmeny z questu, dropy, obchodnici) podle vah gearu. Pocita se par vterin.'),
     filter('Suroviny', 90, 'Suroviny', function() return ns.Explore.gather() end,
       'Byliny a rudy pobliz podle tveho skillu (Herbalism / Mining) a kde farmit materialy, ktere chybi do planu profese.'),
     button(p.c, 'Trasa questu', 110, function() if ns.Route then ns.Route.toggle() end end, 'Okno s trasou questu (/cm trasa).'))

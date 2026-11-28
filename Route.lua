@@ -2173,10 +2173,13 @@ do
   local OUT = { [0] = 233.33, 200, 166.67, 133.33, 100, 66.67 }
   local IN = { [0] = 150, 120, 90, 60, 40, 25 }
   local mmList, mmListAt = nil, 0
+  local lastKey
   function R.minimapPins()
     local MM = Minimap
-    for _, b in ipairs(mpins) do b:Hide() end
-    if not (MM and MM:IsShown() and DB) or (ns.db and ns.db.routeMiniPins == false) then return end
+    if not (MM and MM:IsShown() and DB) or (ns.db and ns.db.routeMiniPins == false) then
+      if lastKey then for _, b in ipairs(mpins) do b:Hide() end lastKey = nil end
+      return
+    end
     local pmap = C_Map and safeNum(pc(C_Map.GetBestMapForUnit, 'player'))
     local pp = pmap and pc(C_Map.GetPlayerMapPosition, pmap, 'player')
     if not pp then return end
@@ -2200,6 +2203,11 @@ do
     local half = (MM:GetWidth() or 140) / 2
     local rot = GetCVar and GetCVar('rotateMinimap') == '1'
     local facing = rot and safeNum(pc(GetPlayerFacing)) or 0
+    -- vykon: prepocet jen kdyz se neco zmenilo (pohyb, otoceni, zoom, novy seznam)
+    local key = ('%.4f:%.4f:%.2f:%d:%s:%s:%d'):format(px, py, facing, zoom, tostring(indoor), tostring(pmap), math.floor(mmListAt))
+    if key == lastKey then return end
+    lastKey = key
+    for _, b in ipairs(mpins) do b:Hide() end
     local sn, cs = math.sin(facing), math.cos(facing)
     local n = 0
     for _, q in ipairs(mmList) do

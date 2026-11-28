@@ -4,6 +4,7 @@
 ## Author: Claude
 ## Version: 1.0.0
 ## SavedVariablesPerCharacter: ClaudeMasterDB
+## SavedVariables: ClaudeMasterAccount
 
 Core.lua
 Bags.lua
@@ -35,3 +36,5 @@ Route.lua
 Explore.lua
 Talents.lua
 Trainer.lua
+Account.lua
+Respawn.lua

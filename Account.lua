@@ -1,0 +1,141 @@
+-- ClaudeMaster: data pres vsechny postavy na uctu (ClaudeMasterAccount)
+--  * sklad: co ma kazda postava v batozich a v bance -> tooltip itemu "mas i: Oggy 20 (banka 5)"
+--  * profily nastaveni: /cm profil ulozit|nacist|smazat <jmeno>, /cm profil (seznam)
+local ADDON, ns = ...
+if not ns.enabled then return end
+local pc, safe, safeNum = ns.pc, ns.safe, ns.safeNum
+
+local A = {}
+ns.Account = A
+
+local function acc()
+  ClaudeMasterAccount = ClaudeMasterAccount or {}
+  local a = ClaudeMasterAccount
+  a.chars = a.chars or {}
+  a.profiles = a.profiles or {}
+  return a
+end
+local function me()
+  local n, r = safe(pc(UnitName, 'player')), safe(pc(GetRealmName))
+  if type(n) ~= 'string' then return nil end
+  return n .. '-' .. (type(r) == 'string' and r or '?'), n
+end
+
+------------------------------------------------------------------------------------------
+-- Sklad postav
+------------------------------------------------------------------------------------------
+local BANK = { -1, -3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }
+local function scanBags(list)
+  local out = {}
+  local getNum = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+  local getInfo = C_Container and C_Container.GetContainerItemInfo
+  if not (getNum and getInfo) then return out end
+  for _, bag in ipairs(list) do
+    for slot = 1, safeNum(pc(getNum, bag)) or 0 do
+      local info = pc(getInfo, bag, slot)
+      local id = type(info) == 'table' and safeNum(info.itemID)
+      if id then out[id] = (out[id] or 0) + (safeNum(info.stackCount) or 1) end
+    end
+  end
+  return out
+end
+local bankOpen = false
+function A.scan(withBank)
+  local key, name = me()
+  if not key then return end
+  local a = acc()
+  local c = a.chars[key] or {}
+  c.name, c.class, c.at = name, select(2, pc(UnitClass, 'player')), time and time() or 0
+  c.bags = scanBags({ 0, 1, 2, 3, 4, 5 })
+  if withBank then c.bank = scanBags(BANK) end
+  a.chars[key] = c
+end
+-- kolik toho maji ostatni postavy (a moje banka): { {who, bags, bank} }, soucet
+function A.elsewhere(id)
+  local key = me()
+  local out, sum = {}, 0
+  for k, c in pairs(acc().chars) do
+    local b = (c.bags and c.bags[id]) or 0
+    local bk = (c.bank and c.bank[id]) or 0
+    if k == key then b = 0 end   -- vlastni batoh vidis
+    if b + bk > 0 then
+      out[#out + 1] = { who = (k == key) and 'banka' or c.name or k, bags = b, bank = bk, mine = k == key }
+      sum = sum + b + bk
+    end
+  end
+  table.sort(out, function(x, y) return (x.bags + x.bank) > (y.bags + y.bank) end)
+  return out, sum
+end
+local f = CreateFrame('Frame')
+for _, e in ipairs({ 'PLAYER_ENTERING_WORLD', 'BAG_UPDATE_DELAYED', 'BANKFRAME_OPENED', 'BANKFRAME_CLOSED', 'PLAYERBANKSLOTS_CHANGED' }) do
+  pcall(f.RegisterEvent, f, e)
+end
+local pend = false
+f:SetScript('OnEvent', function(_, e)
+  if e == 'BANKFRAME_OPENED' then bankOpen = true elseif e == 'BANKFRAME_CLOSED' then pcall(A.scan, true) bankOpen = false return end
+  if pend or not C_Timer then return end
+  pend = true
+  C_Timer.After(1, function() pend = false pcall(A.scan, bankOpen) end)
+end)
+-- tooltip itemu: kde dalsi kusy jsou
+local function onItem(tt, data)
+  if not (ns.db and ns.db.altTips ~= false) then return end
+  local id = type(data) == 'table' and safeNum(data.id)
+  if not id then return end
+  local l, sum = A.elsewhere(id)
+  if sum <= 0 then return end
+  local parts = {}
+  for i, e in ipairs(l) do
+    if i > 4 then break end
+    if e.mine then parts[#parts + 1] = ('banka %d'):format(e.bank)
+    else parts[#parts + 1] = e.who .. ' ' .. (e.bags + e.bank) .. (e.bank > 0 and (' (banka ' .. e.bank .. ')') or '') end
+  end
+  tt:AddLine('|cff66ccffMas i:|r ' .. table.concat(parts, ', '), 0.8, 0.8, 0.8, true)
+end
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+  pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tt, data) pcall(onItem, tt, data) end)
+end
+
+------------------------------------------------------------------------------------------
+-- Profily nastaveni
+------------------------------------------------------------------------------------------
+-- co neni nastaveni (data, pozice, mereni): neprenaset
+local SKIP = { bugs = true, spellDump = true, hpScale = true, craftOffV = true, peerProfs = true, trainSpells = true,
+  taxiKnown = true, taxiSwap = true, ahPrice = true, craftShop = true, craftPlanMats = true, craftSel = true,
+  routeOpen = true, routeMin = true, lastBook = true, mobs = true, memory = true }
+local function copySettings(src)
+  local t = {}
+  for k, v in pairs(src or {}) do
+    if not SKIP[k] then
+      local ty = type(v)
+      if ty == 'boolean' or ty == 'number' or ty == 'string' then t[k] = v
+      elseif ty == 'table' and (k == 'gearWeights' or k:find('Point$')) then
+        local c = {} for a, b in pairs(v) do if type(b) ~= 'table' then c[a] = b end end t[k] = c
+      end
+    end
+  end
+  return t
+end
+function A.profile(cmd, name)
+  local a = acc()
+  cmd = (cmd or ''):lower()
+  if cmd == 'ulozit' or cmd == 'save' then
+    if not name or name == '' then ns.say('Pouziti: /cm profil ulozit <jmeno>') return end
+    a.profiles[name] = { at = date and date('%Y-%m-%d') or '?', from = select(2, me()), set = copySettings(ns.db) }
+    ns.say(('Profil "%s" ulozen (%d nastaveni).'):format(name, (function() local n = 0 for _ in pairs(a.profiles[name].set) do n = n + 1 end return n end)()))
+  elseif cmd == 'nacist' or cmd == 'load' then
+    local p = name and a.profiles[name]
+    if not p then ns.say('Profil "' .. tostring(name) .. '" neexistuje. /cm profil = seznam') return end
+    for k, v in pairs(p.set) do
+      if type(v) == 'table' then local c = {} for x, y in pairs(v) do c[x] = y end ns.db[k] = c else ns.db[k] = v end
+    end
+    ns.say(('Profil "%s" nacten. Pro jistotu dej /reload.'):format(name))
+  elseif cmd == 'smazat' or cmd == 'delete' then
+    if name and a.profiles[name] then a.profiles[name] = nil ns.say('Profil "' .. name .. '" smazan.') end
+  else
+    local any = false
+    for n, p in pairs(a.profiles) do any = true ns.say(('  %s - z %s, %s'):format(n, p.from or '?', p.at or '?')) end
+    if not any then ns.say('Zadne profily. /cm profil ulozit <jmeno> ulozi nastaveni teto postavy.') end
+    ns.say('/cm profil ulozit|nacist|smazat <jmeno>')
+  end
+end
