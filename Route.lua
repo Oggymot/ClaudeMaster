@@ -809,7 +809,25 @@ function R.questClass(qid)
   for _, c in ipairs(list) do if c == me then return c, true end end
   return list[1], false
 end
+-- rasa: ForeverDB qx[1] = maska ras (dolnich 32 bitu; 0 = vsechny). Napr. 77 = aliance, 178 = horda
+-- (Cleansing Felwood u Maybess Riverbreeze je jen pro hordu - NPC je neutralni, quest ne)
+local myRaceBit
+function R.raceOk(qid)
+  local x = DB and DB.qx and DB.qx[qid]
+  local m = type(x) == 'table' and tonumber(x[1]) or nil
+  if not m then return true end
+  m = m % 4294967296
+  if m == 0 then return true end
+  if not myRaceBit then
+    local _, _, rid = pc(UnitRace, 'player')
+    rid = safeNum(rid)
+    if not rid then return true end
+    myRaceBit = 2 ^ (rid - 1)
+  end
+  return math.floor(m / myRaceBit) % 2 == 1
+end
 function R.classOk(qid)
+  if not R.raceOk(qid) then return false end
   local c, mine = R.questClass(qid)
   return c == nil or mine
 end
