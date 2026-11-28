@@ -419,6 +419,8 @@ function R.recvLog(name, msg)
   -- RU^ = jen zmenene questy: doplnit do posledniho logu
   -- RQ^ = partak nema nas log: poslat cely
   if msg:sub(1, 3) == 'RQ^' then R.sendFullSoon() return end
+  -- RS^qid = partak chce, abys mu quest nasdilel
+  if msg:sub(1, 3) == 'RS^' then R.shareAsked(name, tonumber(msg:match('^RS%^(%d+)'))) return end
   -- prvni kontakt s partakem: poslat mu hned i nas log
   if not R.peerLogs[name] then R.sendFullSoon() end
   if msg:sub(1, 3) == 'RU^' then
@@ -472,6 +474,24 @@ function R.recvLog(name, msg)
     for id, v in pairs(q) do if old.q[id] ~= v or (old.prog or {})[id] ~= prog[id] then changed = true break end end
     if not changed then for id in pairs(old.q) do if q[id] == nil then changed = true break end end end
   end
+  -- partak dokoncil quest (zvuk + chat) / odevzdal driv nez ty
+  if old and ns.db and ns.db.routeNotify ~= false then
+    for id, v in pairs(q) do
+      if v == true and old.q[id] == false then
+        local t = (DB and DB.quest[id] and DB.quest[id][1]) or ('#' .. id)
+        ns.say(('|cff66ccff%s|r ma hotovo: |cffffd200%s|r'):format(name, t))
+        R.flash = R.flash or {} R.flash[id] = GetTime() + 4
+        if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.IG_QUEST_LIST_COMPLETE or SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or 618) end
+      end
+    end
+    for id in pairs(old.q) do
+      if q[id] == nil and QL.GetLogIndexForQuestID and (safeNum(pc(QL.GetLogIndexForQuestID, id)) or 0) > 0
+        and not (QL.IsComplete and safeBool(pc(QL.IsComplete, id))) then
+        local t = (DB and DB.quest[id] and DB.quest[id][1]) or ('#' .. id)
+        ns.say(('|cff66ccff%s|r uz |cffffd200%s|r odevzdal(a) / zrusil(a) - tobe jeste chybi.'):format(name, t))
+      end
+    end
+  end
   R.peerLogs[name] = { q = q, prog = prog, at = GetTime() }
   -- partak postoupil: prekreslit trasu hned (v boji jen bez questovych tlacitek)
   local fr = _G.ClaudeMasterRoute
@@ -521,6 +541,33 @@ local lastSent, lastFullAt = {}, -99
 local sendLog
 -- novy partak / partak nas nezna: cely log hned (ne az za 90 s)
 local fullPend = false
+-- sdileni questu: pozadat partaka (on dostane dotaz a jednim klikem nasdili)
+function R.askShare(qid, who)
+  local D = ns.Duo
+  if not (qid and D and D.rawSend) then return end
+  D.rawSend('RS^' .. qid)
+  ns.say(('Pozadal(a) jsem %s o sdileni questu.'):format(who or 'partaka'))
+end
+function R.shareAsked(name, qid)
+  if not qid then return end
+  local idx = QL.GetLogIndexForQuestID and safeNum(pc(QL.GetLogIndexForQuestID, qid))
+  if not idx or idx == 0 then return end
+  local title = (QL.GetTitleForQuestID and safe(pc(QL.GetTitleForQuestID, qid))) or ('#' .. qid)
+  if QL.IsPushableQuest and safeBool(pc(QL.IsPushableQuest, qid)) == false then
+    ns.say(('%s chce quest %s, ale ten se sdilet neda.'):format(name, title)) return
+  end
+  if not StaticPopupDialogs then return end
+  StaticPopupDialogs.CLAUDEMASTER_SHARE = StaticPopupDialogs.CLAUDEMASTER_SHARE or {
+    text = '%s chce quest: %s\nNasdilet?', button1 = YES or 'Ano', button2 = NO or 'Ne', timeout = 30, whileDead = true, hideOnEscape = true,
+    OnAccept = function(self)
+      local id = self.data
+      if QL.SetSelectedQuest then pc(QL.SetSelectedQuest, id) end
+      if QuestLogPushQuest then pc(QuestLogPushQuest) end
+    end,
+  }
+  local dlg = StaticPopup_Show and StaticPopup_Show('CLAUDEMASTER_SHARE', name, title)
+  if dlg then dlg.data = qid end
+end
 function R.sendFullSoon()
   if fullPend then return end
   fullPend = true
@@ -692,7 +739,8 @@ function R.plan()
     for i = #left, 1, -1 do
       local o = left[i]
       local p, d, k = locate(o, bp.w)
-      if p and (d < 40 or (k and k == bk)) then
+      -- dva cile "zabit / sebrat" blizko sebe (do 150 yd): plnit naraz
+      if p and (d < 40 or (k and k == bk) or (s.kind == 'obj' and o.kind == 'obj' and d < 150)) then
         table.remove(left, i)
         o.p, o.npc, o.mine = p, k, mineIn(o)
         table.insert(s.also, 1, o)
@@ -1012,6 +1060,10 @@ local function richTip(tt)
       .. ((IsInGroup and IsInGroup()) and '' or ' |cff9aa6b8- sam: zarazeno az na konec|r'), 1, 0.6, 0.3)
   end
   if tt.lvl then G:AddLine('|cff40ff60^|r Timto odevzdanim das dalsi level', 0.4, 1, 0.5) end
+  if tt.gray then G:AddLine('Sedy quest: skoro zadne XP - zvaz ho zrusit', 0.6, 0.6, 0.6) end
+  if tt.time then G:AddDoubleLine('Odhad casu', '\226\137\136' .. tt.time, 0.55, 0.6, 0.7, 1, 1, 1) end
+  if tt.hearth then G:AddDoubleLine('|TInterface\\Icons\\INV_Misc_Rune_01:14:14|t Hearthstone', tt.hearth, 0.55, 0.6, 0.7, 1, 1, 1) end
+  if tt.share then G:AddLine('Quest ma jen ' .. tt.share .. ': Shift + pravy klik = pozadat o sdileni', 0.4, 0.8, 1) end
   if tt.fly then G:AddDoubleLine('|TInterface\\TaxiFrame\\UI-Taxi-Icon-Green:14:14|t Let', tt.fly, 0.55, 0.6, 0.7, 1, 1, 1) end
   if tt.zone then G:AddDoubleLine('Zona', tt.zone, 0.55, 0.6, 0.7, 1, 1, 1) end
   if tt.who then G:AddDoubleLine('Parta', tt.who, 0.55, 0.6, 0.7, 0.4, 0.8, 1) end
@@ -1167,6 +1219,7 @@ local function build()
     b:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     b:SetScript('OnClick', function(self, btn)
       -- navazujici quest: klik = detail; krok: klik = sipka, pravy klik = detail
+      if btn == 'RightButton' and IsShiftKeyDown() and self.shareQ then R.askShare(self.shareQ, self.shareFrom) return end
       if self.qid and (btn == 'RightButton' or self.detailFirst) then openQuest(self.qid) return end
       if self.qid or self.p then R.focus(self.qid, self.p, self.label) end
     end)
@@ -1196,6 +1249,50 @@ local KIND = { turnin = { '|TInterface\\RaidFrame\\ReadyCheck-Ready:15:15|t', 0.
   obj = { '|TInterface\\GossipFrame\\IncompleteQuestIcon:15:15|t', 1, 0.82, 0, 'Splnit' } }
 -- zona mapy (podzona / mesto / patro -> zona), at jde porovnat "tady" vs. jinde
 -- obsah trasy (bez vykresleni): radky + souhrn
+-- sedy quest (moc nizky level): skoro zadne XP
+function R.isGray(qid)
+  local qi = DB and DB.quest[qid]
+  local ql = qi and qi[2]
+  if not ql or ql <= 0 then return false end
+  local L = safeNum(pc(UnitLevel, 'player')) or 1
+  local range = (GetQuestGreenRange and safeNum(pc(GetQuestGreenRange)))
+    or (UnitQuestTrivialLevelRange and safeNum(pc(UnitQuestTrivialLevelRange, 'player')))
+    or (L <= 9 and 5 or (L <= 19 and 6 or (L <= 29 and 7 or (L <= 39 and 8 or 9))))
+  return L - ql > range
+end
+-- odhad casu kroku (s): cesta + zbyvajici cile
+local function speed()
+  if IsMounted and safeBool(pc(IsMounted)) then return 11 end
+  local L = safeNum(pc(UnitLevel, 'player')) or 1
+  return L >= 40 and 10 or 7   -- od 40 se pocita s mountem (cast nasednuti)
+end
+local function stepSecs(s, from, obj)
+  local t = 0
+  if from and s.p and s.p.w then
+    local d = dist(from, s.p.w)
+    if d < 99999 then t = t + d / speed() end
+  end
+  if s.kind == 'turnin' then return t + 10 end
+  local left = 0
+  for _, o in ipairs(obj or {}) do
+    if not o.done then left = left + math.max(1, (o.need or 1) - (o.have or 0)) end
+  end
+  if not obj or not obj[1] then left = 5 end
+  return t + left * 20   -- ~20 s na kus (zabit / sebrat / drop)
+end
+local function mins(sec) return sec < 90 and '<2 min' or (math.floor(sec / 60 + 0.5) .. ' min') end
+-- Hearthstone: misto a cooldown
+local function hearthInfo()
+  local bind = GetBindLocation and safe(pc(GetBindLocation))
+  if type(bind) ~= 'string' then return nil end
+  local st, du = nil, nil
+  local f = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+  if f then st, du = pc(f, 6948) end
+  st, du = safeNum(st), safeNum(du)
+  local left = (st and du and du > 1.5) and math.max(0, st + du - GetTime()) or 0
+  return bind, left
+end
+
 local function collect()
   local lines = {}
   local function add(l) lines[#lines + 1] = l end
@@ -1203,6 +1300,7 @@ local function collect()
   local curXP, maxXP0 = safeNum(pc(UnitXP, 'player')), safeNum(pc(UnitXPMax, 'player'))
   local needXP = curXP and maxXP0 and maxXP0 > 0 and (maxXP0 - curXP) or nil
   local lvlAt
+  local totSec, prevW = 0, R.lastMe
   if not DB then
     add({ msg = '|cffff8855ForeverDB neni nactena.|r' })
   else
@@ -1283,6 +1381,24 @@ local function collect()
             or '|TInterface\\GossipFrame\\IncompleteQuestIcon:14:14|t |cffffd200Splnit|r - misto plneni' }
         local ci = R.classIcon(s.q.id)
         tt.qid = s.q.id
+        -- odhad casu (jen moje kroky)
+        if s.mine then
+          local sec = stepSecs(s, prevW, obj)
+          totSec = totSec + sec
+          tt.time = mins(sec)
+        end
+        if s.p and s.p.w then prevW = s.p.w end
+        -- sedy quest: skoro zadne XP
+        local gray = s.mine and R.isGray(s.q.id)
+        tt.gray = gray or nil
+        -- daleko: Hearthstone?
+        if not isHere and s.d and s.d > 3000 and s.d < 99999 then
+          local bind, left = hearthInfo()
+          if bind then tt.hearth = bind .. (left > 0 and (' |cff9aa6b8(za ' .. mins(left) .. ')|r') or ' |cff40ff60(pripraven)|r') end
+        end
+        -- quest ma jen partak: pozadat o sdileni
+        local shareFrom = (not s.mine) and others[1] or nil
+        tt.share = shareFrom
         -- elitni / dungeon: lebka
         local qtag = R.questTag(s.q.id)
         tt.tag = qtag
@@ -1307,7 +1423,9 @@ local function collect()
         local pv = (pvp and (pvpIcon() .. ' ') or '') .. (ci ~= '' and (ci .. ' ') or '')
         local lvl = lvlHere and ' |cff40ff60^lvl|r' or ''
         if lvlHere then tt.lvl = true end
-        add({ num = i, color = k, first = i == 1, tt = tt, here = isHere or false, text = k[1] .. ' ' .. pv .. s.q.title .. whoTag(s) .. lvl, right = s.mine and R.valueText(v, true) or '',
+        local gt = gray and ' |cff808080(sedy)|r' or ''
+        add({ num = i, color = k, first = i == 1, tt = tt, here = isHere or false, gray = gray, shareQ = shareFrom and s.q.id, shareFrom = shareFrom,
+          text = k[1] .. ' ' .. pv .. s.q.title .. gt .. whoTag(s) .. lvl, right = s.mine and R.valueText(v, true) or '',
           ctext = k[1] .. ' ' .. pv .. s.q.title .. (ps and (' |cffffffff' .. ps .. '|r') or '') .. whoTag(s) .. lvl, objTip = objTip,
           sub = sub, right2 = isHere and yd(s.d) or '', p = s.p, label = s.q.title, qid = s.q.id, short = s.q.title,
           tip = k[5] .. ': ' .. s.q.title .. '\n' .. (s.kind == 'turnin' and ('Odevzdat u %s (%s)'):format(s.npc and npcName(s.npc) or '?', where) or ('Misto plneni: ' .. where))
@@ -1412,6 +1530,23 @@ local function collect()
     else lvlLine = ('Do levelu chybi %d XP - odevzdanim das %d, zbyde %d XP.'):format(needXP, sumXP, needXP - sumXP) end
     sum = sum .. (lvlAt and '  |cff40ff60(lvl)|r' or '')
   end
+  -- cas trasy a XP za hodinu
+  local timeLine
+  if totSec > 0 then
+    sum = sum .. '  |cff9aa6b8\226\137\136' .. mins(totSec) .. '|r'
+    timeLine = ('Odhad: %s (cesta + zbyvajici cile), \226\137\136%d XP za hodinu.'):format(mins(totSec), math.floor(sumXP / totSec * 3600 + 0.5))
+  end
+  -- partaci daleko od tebe
+  local far = {}
+  local me = playerPos()
+  for _, pr in ipairs(R.peers()) do
+    local up = pr.unit and unitPos(pr.unit)
+    local d = me and up and dist(me, up)
+    if d and d > 250 then far[#far + 1] = ('%s %s'):format(pr.name, d < 99999 and (math.floor(d / 10 + 0.5) * 10 .. ' yd') or 'jinde') end
+  end
+  if far[1] then sum = sum .. '  |cffff9933' .. table.concat(far, ', ') .. '|r' end
+  if timeLine then lvlLine = (lvlLine and (lvlLine .. '\n') or '') .. timeLine end
+  if far[1] then lvlLine = (lvlLine and (lvlLine .. '\n') or '') .. 'Daleko od tebe: ' .. table.concat(far, ', ') .. ' (pockej, at plnite spolu).' end
   R.sumTip = (steps > 0 and maxXP and maxXP > 0) and (('Odevzdanim vsech kroku ziskas %d XP = %d %% levelu.'):format(sumXP, math.floor(sumXP / maxXP * 100 + 0.5)) .. (lvlLine and ('\n' .. lvlLine) or '')) or nil
   return lines, sum, steps
 end
@@ -1523,6 +1658,7 @@ function R.refresh()
       if l.num and shown > 1 then y = y - (compact and 2 or 4) end
       r:SetHeight(h) r:ClearAllPoints() r:SetPoint('TOPLEFT', 6, y) y = y - h
       r.p, r.label, r.tip, r.qid, r.detailFirst, r.tt = l.p, l.label, l.tip, l.qid, l.detailFirst, l.tt
+      r.shareQ, r.shareFrom = l.shareQ, l.shareFrom
       if compact and l.sub then r.tip = (l.sub .. (l.right2 and l.right2 ~= '' and (', ' .. l.right2) or '')) .. (l.tip and ('\n' .. l.tip) or '') end
       if l.objTip and l.objTip[1] then r.tip = (r.tip and (r.tip .. '\n') or '') .. '|cffffd200Cile:|r\n' .. table.concat(l.objTip, '\n') end
       r.num:SetText('')
@@ -1558,6 +1694,9 @@ function R.refresh()
         else r.bg:SetColorTexture(1, 1, 1, (l.first and 0.08 or (odd and 0.035 or 0.012)) * a) end
         -- jinde nez v teto zone: o trochu tlumenejsi
         local dim = (l.here == false and not focus) and 0.55 or 1
+        if l.gray and not focus then dim = math.min(dim, 0.5) end
+        -- partak prave dokoncil: kratce zelene
+        if l.qid and R.flash and R.flash[l.qid] and GetTime() < R.flash[l.qid] then r.bg:SetColorTexture(0.25, 1, 0.4, 0.25 * a) end
         r.text:SetAlpha(dim) r.sub:SetAlpha(dim) r.right:SetAlpha(dim) r.num:SetAlpha(dim)
         local rw = math.max(r.right:GetStringWidth() or 0, compact and 0 or (r.right2:GetStringWidth() or 0))
         local left = 10
@@ -1752,6 +1891,45 @@ qev:SetScript('OnEvent', function(_, e)
     if C_Timer then C_Timer.After(0.1, function() pcall(R.refresh) end) else pcall(R.refresh) end
   end
 end)
+-- 7) sipka sama na dalsi krok: sledovany quest dokoncen / odevzdan -> prepocitat trasu a ukazat prvni krok
+do
+  local wasDone, lastSup = {}, nil
+  local an = CreateFrame('Frame')
+  pcall(an.RegisterEvent, an, 'QUEST_LOG_UPDATE')
+  pcall(an.RegisterEvent, an, 'QUEST_TURNED_IN')
+  local pend = false
+  local function goNext(skip)
+    if pend or not (ns.db and ns.db.routeAutoNext ~= false) or not DB then return end
+    pend = true
+    C_Timer.After(1, function()
+      pend = false
+      local ok, route = pcall(R.plan)
+      if not ok or type(route) ~= 'table' then return end
+      for _, st in ipairs(route) do
+        if st.mine and st.q.id ~= skip then
+          pcall(R.focus, st.q.id, st.p, st.q.title)
+          return
+        end
+      end
+    end)
+  end
+  an:SetScript('OnEvent', function(_, e, qid)
+    if not C_Timer then return end
+    local sup = curSuper()
+    if e == 'QUEST_TURNED_IN' then
+      qid = safeNum(qid)
+      if qid and (qid == lastSup or not sup) then goNext(qid) end
+      return
+    end
+    if sup then lastSup = sup end
+    if sup then
+      local comp = QL.IsComplete and safeBool(pc(QL.IsComplete, sup)) == true
+      -- prave dokonceno: nejblizsi dalsi krok (muze to byt i odevzdani tohohle questu - pak ukaze hra)
+      if comp and wasDone[sup] == false then goNext() end
+      wasDone[sup] = comp
+    end
+  end)
+end
 local tick = CreateFrame('Frame')
 tick:SetScript('OnUpdate', function(_, el)
   acc = acc + el

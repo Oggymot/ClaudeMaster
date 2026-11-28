@@ -57,6 +57,12 @@ moby k zabiti a moby, ze kterych potrebny item pada (se sanci).
 Filtr *Suroviny* v Pruzkumniku: byliny a rudy pobliz podle tveho skillu Herbalism / Mining (barvy jako u receptu)
 a kde farmit materialy, ktere chybi do planu profese. Detail itemu ma i sekci *Kde farmit (tvuj level)*.
 
+Dalsi v trase: odhad casu (krok i cela trasa, XP za hodinu v tooltipu souhrnu), sede questy jsou tlumene ("zvaz zrusit"),
+u vzdalenych kroku stav Hearthstone, cile blizko sebe (do 150 yd) se plni naraz, sipka se po splneni / odevzdani
+sledovaneho questu sama prepne na dalsi krok. V parte: kdo je daleko od tebe (v souhrnu), zvuk + zprava, kdyz partak
+dokonci spolecny quest nebo ho odevzda driv, a Shift + pravy klik na quest, ktery ma jen partak = pozadat o sdileni
+(partakovi vyskoci dotaz a jednim klikem ho nasdili). V kompaktnim rezimu jsou cile rozbalene jen u sledovaneho questu.
+
 Questy s pouzitelnym itemem maji v trase male tlacitko (jako v seznamu questu hry) - klik = pouzit. Kvuli pravidlum
 hry se s trasou s takovym tlacitkem v boji neda hybat ani ji zavrit (po boji zase jde).
 

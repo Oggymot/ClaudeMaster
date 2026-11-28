@@ -385,6 +385,10 @@ PAGES[#PAGES + 1] = { key = 'party', name = 'Parta', icon = 'Interface\\Icons\\A
     function() return db.markBarOn == true end, function(v) db.markBarOn = v if ns.Assist then pcall(ns.Assist.applyVisibility) end end))
   p.add(checkbox(p.c, 'Sdilet aktivni quest s partou', 'Kdyz nekdo v parte (s ClaudeMasterem) aktivuje quest, aktivuje se i ostatnim, kteri ho maji v logu.',
     function() return db.partyFocus ~= false end, function(v) db.partyFocus = v end))
+  p.add(checkbox(p.c, 'Sipka sama na dalsi krok trasy', 'Kdyz splnis nebo odevzdas sledovany quest, sipka se prepne na dalsi krok trasy.',
+    function() return db.routeAutoNext ~= false end, function(v) db.routeAutoNext = (not v) and false or nil end))
+  p.add(checkbox(p.c, 'Hlasit, kdyz partak dokonci quest', 'Zvuk a zprava v chatu, kdyz partak (s ClaudeMasterem) dokonci spolecny quest nebo ho odevzda driv nez ty.',
+    function() return db.routeNotify ~= false end, function(v) db.routeNotify = (not v) and false or nil end))
   p.add(checkbox(p.c, 'Pamet moba v tooltipu', 'V tooltipu nepritele: co si addon pamatuje (imunity, kouzla, utek).',
     function() return db.tipMob ~= false end, function(v) db.tipMob = v end))
 end }
