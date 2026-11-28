@@ -1375,7 +1375,7 @@ end
 -- opakovatelny quest (ForeverDB qx[13] = specialFlags, bit 1)
 function R.isRepeatable(qid)
   local x = DB and DB.qx and DB.qx[qid]
-  local f = type(x) == 'table' and tonumber(x[13])
+  local f = type(x) == 'table' and tonumber(x[13]) or nil
   return f ~= nil and f % 2 == 1
 end
 -- sedy quest (moc nizky level): skoro zadne XP
