@@ -389,6 +389,8 @@ PAGES[#PAGES + 1] = { key = 'party', name = 'Parta', icon = 'Interface\\Icons\\A
     function() return db.routeAutoNext ~= false end, function(v) db.routeAutoNext = (not v) and false or nil end))
   p.add(checkbox(p.c, 'Hlasit, kdyz partak dokonci quest', 'Zvuk a zprava v chatu, kdyz partak (s ClaudeMasterem) dokonci spolecny quest nebo ho odevzda driv nez ty.',
     function() return db.routeNotify ~= false end, function(v) db.routeNotify = (not v) and false or nil end))
+  p.add(checkbox(p.c, 'Vykricniky questu na mape', 'Na svetove mape barevne vykricniky u questu "Po ceste muzes vzit" z trasy (barva = obtiznost jako ve hre). Klik = sipka.',
+    function() return db.routeMapPins ~= false end, function(v) db.routeMapPins = (not v) and false or nil if ns.Route and ns.Route.mapPinsRefresh then pcall(ns.Route.mapPinsRefresh) end end))
   p.add(checkbox(p.c, 'Pamet moba v tooltipu', 'V tooltipu nepritele: co si addon pamatuje (imunity, kouzla, utek).',
     function() return db.tipMob ~= false end, function(v) db.tipMob = v end))
 end }

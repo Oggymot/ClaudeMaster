@@ -1494,6 +1494,8 @@ local function collect()
           seenT[t] = q
         end
       end
+      R.lastPick = pick
+      if R.mapPinsRefresh then pcall(R.mapPinsRefresh) end
       if #pick > 0 then
         add({ head = 'Po ceste muzes vzit' })
         -- nejdriv questy v teto zone (zvyraznene), pak ostatni (tlumene, jen zona)
@@ -1929,6 +1931,96 @@ do
       wasDone[sup] = comp
     end
   end)
+end
+-- vykricniky na svetove mape: questy "po ceste muzes vzit", barva podle obtiznosti (jako ve hre)
+do
+  local pins, holder = {}, nil
+  local function diffColor(lvl)
+    if GetQuestDifficultyColor then
+      local c = pc(GetQuestDifficultyColor, lvl or 1)
+      if type(c) == 'table' and c.r then return c.r, c.g, c.b end
+    end
+    local d = (lvl or 1) - (safeNum(pc(UnitLevel, 'player')) or 1)
+    if d >= 5 then return 1, 0.1, 0.1 elseif d >= 3 then return 1, 0.5, 0.25 elseif d >= -2 then return 1, 1, 0 end
+    return 0.25, 0.75, 0.25
+  end
+  local function pin(i, canvas)
+    local b = pins[i]
+    if not b then
+      b = CreateFrame('Button', nil, canvas)
+      b.t = b:CreateTexture(nil, 'OVERLAY') b.t:SetAllPoints() b.t:SetTexture('Interface\\GossipFrame\\AvailableQuestIcon')
+      b:SetScript('OnEnter', function(self)
+        local q = self.q
+        if not q then return end
+        GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+        GameTooltip:AddLine(('[%d] %s'):format(q.lvl or 0, q.title), diffColor(q.lvl))
+        GameTooltip:AddLine('Vzit u: ' .. (q.npc or '?'), 1, 1, 1)
+        if q.v then GameTooltip:AddLine(R.valueTip(q.v), 0.8, 0.8, 0.8, true) end
+        GameTooltip:AddLine('Klik: sipka (ClaudeMaster, po ceste muzes vzit)', 0.45, 0.5, 0.58)
+        GameTooltip:Show()
+      end)
+      b:SetScript('OnLeave', function() GameTooltip:Hide() end)
+      b:SetScript('OnClick', function(self) if self.q then R.focus(self.q.id, self.q.p, self.q.title) end end)
+      pins[i] = b
+    end
+    if b:GetParent() ~= canvas then b:SetParent(canvas) end
+    return b
+  end
+  function R.mapPinsRefresh()
+    local M = WorldMapFrame
+    if not (M and M:IsShown() and M.GetCanvas and M.GetMapID) then return end
+    local canvas = M:GetCanvas()
+    local mapID = safeNum(M:GetMapID())
+    for _, b in ipairs(pins) do b:Hide() end
+    if not (canvas and mapID) or (ns.db and ns.db.routeMapPins == false) then return end
+    local list = R.lastPick
+    if not list and DB then
+      local ok, l = pcall(R.pickups, R.lastRoute or {})
+      list = ok and l or nil
+    end
+    local W, H = canvas:GetWidth(), canvas:GetHeight()
+    local sc = M.ScrollContainer and M.ScrollContainer.GetCanvasScale and M.ScrollContainer:GetCanvasScale() or 1
+    local sz = 20 / math.max(0.3, sc)
+    local n = 0
+    for _, q in ipairs(list or {}) do
+      local w = q.p and q.p.w
+      if w and CreateVector2D and C_Map.GetMapPosFromWorldPos then
+        local _, v = pc(C_Map.GetMapPosFromWorldPos, w.c, CreateVector2D(w.x, w.y), mapID)
+        local x, y = v and safeNum(v.x), v and safeNum(v.y)
+        if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+          n = n + 1
+          local b = pin(n, canvas)
+          b.q = q
+          b:SetSize(sz, sz)
+          b:SetFrameLevel(canvas:GetFrameLevel() + 2000)
+          b:ClearAllPoints() b:SetPoint('CENTER', canvas, 'TOPLEFT', x * W, -y * H)
+          b.t:SetVertexColor(diffColor(q.lvl))
+          b:Show()
+        end
+      end
+    end
+  end
+  local hooked = false
+  local function hook()
+    local M = WorldMapFrame
+    if hooked or not M then return end
+    hooked = true
+    M:HookScript('OnShow', function() pcall(R.mapPinsRefresh) end)
+    if M.OnMapChanged then hooksecurefunc(M, 'OnMapChanged', function() pcall(R.mapPinsRefresh) end) end
+    -- zoom mapy: velikost vykricniku
+    local acc, lastSc = 0, nil
+    M:HookScript('OnUpdate', function(_, el)
+      acc = acc + el
+      if acc < 0.25 then return end
+      acc = 0
+      local sc = M.ScrollContainer and M.ScrollContainer.GetCanvasScale and M.ScrollContainer:GetCanvasScale()
+      if sc and sc ~= lastSc then lastSc = sc pcall(R.mapPinsRefresh) end
+    end)
+  end
+  local hf = CreateFrame('Frame')
+  pcall(hf.RegisterEvent, hf, 'PLAYER_ENTERING_WORLD')
+  pcall(hf.RegisterEvent, hf, 'ADDON_LOADED')
+  hf:SetScript('OnEvent', function() if WorldMapFrame then hook() end end)
 end
 local tick = CreateFrame('Frame')
 tick:SetScript('OnUpdate', function(_, el)
