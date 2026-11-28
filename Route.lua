@@ -866,6 +866,46 @@ function R.pickups(route)
   return out
 end
 
+-- questy k vzeti v zone (pro mapu: podle toho, kam se divas); cache na mapu 30 s
+local amCache = {}
+function R.availableOnMap(mapID)
+  if not (DB and mapID) then return {} end
+  local zone = zoneOf(mapID) or mapID
+  local c = amCache[zone]
+  if c and GetTime() - c.at < 30 then return c.list end
+  local inLog = {}
+  for _, q in ipairs(logQuests()) do inLog[q.id] = true end
+  local lvl = safeNum(pc(UnitLevel, 'player')) or 1
+  local me = R.lastMe or playerPos()
+  local out, seen = {}, {}
+  for qid, givers in pairs(DB.qg) do
+    local info = DB.quest[qid]
+    if info and not inLog[qid] and (info[3] or 1) <= lvl and (info[2] or lvl) >= lvl - 6 and (info[2] or 0) <= lvl + 4 then
+      local x = DB.qx[qid]
+      local pre = type(x) == 'table' and x[3]
+      local ok = not seen[info[1]]
+      if ok and type(pre) == 'table' then for _, p in ipairs(pre) do if not done(p) then ok = false break end end end
+      if ok and not done(qid) and R.classOk(qid) then
+        for _, k in ipairs(givers) do
+          if factionOk(k) then
+            for _, sp in ipairs(spots(k)) do
+              if sp.map == zone or zoneOf(sp.map) == zone then
+                out[#out + 1] = { id = qid, title = info[1], lvl = info[2], npc = npcName(k), p = sp, d = me and dist(me, sp.w) or 99999, v = R.value(qid, false) }
+                seen[info[1]] = true
+                break
+              end
+            end
+          end
+          if seen[info[1]] then break end
+        end
+      end
+    end
+    if #out >= 60 then break end
+  end
+  amCache[zone] = { at = GetTime(), list = out }
+  return out
+end
+
 ------------------------------------------------------------------------------------------
 -- Sipka na mape
 ------------------------------------------------------------------------------------------
@@ -2020,10 +2060,26 @@ do
     local mapID = safeNum(M:GetMapID())
     for _, b in ipairs(pins) do b:Hide() end
     if not (canvas and mapID) or (ns.db and ns.db.routeMapPins == false) then return end
-    local list = R.lastPick
-    if not list and DB then
+    local base = R.lastPick
+    if not base and DB then
       local ok, l = pcall(R.pickups, R.lastRoute or {})
-      list = ok and l or nil
+      base = ok and l or nil
+    end
+    -- k tomu questy v zone, na kterou se na mape divas (OpenMap: zona pod stredem pohledu)
+    local OMv = _G.OpenMapAPI
+    local viewMap = mapID
+    if OMv and OMv.IsStitched and OMv.IsStitched() and OMv.GetView and OMv.MapAt then
+      local u, v = pc(OMv.GetView)
+      local m = u and v and safeNum(pc(OMv.MapAt, u, v))
+      if m then viewMap = m end
+    end
+    local list, ids = {}, {}
+    for _, q in ipairs(base or {}) do list[#list + 1] = q ids[q.id] = true end
+    local mi = C_Map and C_Map.GetMapInfo and pc(C_Map.GetMapInfo, viewMap)
+    local mt = type(mi) == 'table' and safeNum(mi.mapType)
+    if DB and mt and mt >= 3 then
+      local ok, extra = pcall(R.availableOnMap, viewMap)
+      for _, q in ipairs(ok and extra or {}) do if not ids[q.id] then list[#list + 1] = q ids[q.id] = true end end
     end
     local W, H = canvas:GetWidth(), canvas:GetHeight()
     local sc = M.ScrollContainer and M.ScrollContainer.GetCanvasScale and M.ScrollContainer:GetCanvasScale() or 1
