@@ -1982,17 +1982,29 @@ do
     local sc = M.ScrollContainer and M.ScrollContainer.GetCanvasScale and M.ScrollContainer:GetCanvasScale() or 1
     local sz = 20 / math.max(0.3, sc)
     local n = 0
+    -- OpenMap (spojena mapa pro WoW Forever): pozice pres jeho API, i mimo mapu pod pohledem
+    local OM = _G.OpenMapAPI
+    local om = OM and OM.major == 1 and (OM.version or 0) >= 2 and OM.IsStitched and OM.IsStitched()
+    local lvl = canvas:GetFrameLevel() + 2000
+    if om and OM.ArtTopLevel then local a = safeNum(pc(OM.ArtTopLevel)) if a then lvl = math.max(lvl, a + 10) end end
     for _, q in ipairs(list or {}) do
       local w = q.p and q.p.w
-      if w and CreateVector2D and C_Map.GetMapPosFromWorldPos then
+      local x, y
+      if w and om then
+        x, y = pc(OM.CanvasFromWorldPos, w.c, w.x, w.y)
+        x, y = safeNum(x), safeNum(y)
+      elseif w and CreateVector2D and C_Map.GetMapPosFromWorldPos then
         local _, v = pc(C_Map.GetMapPosFromWorldPos, w.c, CreateVector2D(w.x, w.y), mapID)
-        local x, y = v and safeNum(v.x), v and safeNum(v.y)
-        if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+        x, y = v and safeNum(v.x), v and safeNum(v.y)
+        if x and y and not (x >= 0 and x <= 1 and y >= 0 and y <= 1) then x, y = nil, nil end
+      end
+      do
+        if x and y then
           n = n + 1
           local b = pin(n, canvas)
           b.q = q
           b:SetSize(sz, sz)
-          b:SetFrameLevel(canvas:GetFrameLevel() + 2000)
+          b:SetFrameLevel(lvl)
           b:ClearAllPoints() b:SetPoint('CENTER', canvas, 'TOPLEFT', x * W, -y * H)
           b.t:SetVertexColor(diffColor(q.lvl))
           b:Show()
@@ -2017,10 +2029,19 @@ do
       if sc and sc ~= lastSc then lastSc = sc pcall(R.mapPinsRefresh) end
     end)
   end
+  local omHooked = false
+  local function hookOM()
+    local OM = _G.OpenMapAPI
+    if omHooked or not (OM and OM.RegisterCallback) then return end
+    omHooked = true
+    local owner = {}
+    pcall(OM.RegisterCallback, owner, 'OpenMap_ViewChanged', function() pcall(R.mapPinsRefresh) end)
+    pcall(OM.RegisterCallback, owner, 'OpenMap_StitchedChanged', function() pcall(R.mapPinsRefresh) end)
+  end
   local hf = CreateFrame('Frame')
   pcall(hf.RegisterEvent, hf, 'PLAYER_ENTERING_WORLD')
   pcall(hf.RegisterEvent, hf, 'ADDON_LOADED')
-  hf:SetScript('OnEvent', function() if WorldMapFrame then hook() end end)
+  hf:SetScript('OnEvent', function() if WorldMapFrame then hook() end hookOM() end)
 end
 local tick = CreateFrame('Frame')
 tick:SetScript('OnUpdate', function(_, el)
