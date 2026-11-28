@@ -1627,7 +1627,7 @@ local function collect()
         end
       end
       R.lastPick = pick
-      if R.noPos and R.noPos[1] then
+      if false and R.noPos and R.noPos[1] then   -- sekce "Bez polohy" schovana (na prani)
         add({ head = 'Bez polohy / dalsi' })
         for _, st in ipairs(R.noPos) do
           local k2 = KIND[st.kind]
