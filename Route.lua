@@ -822,6 +822,22 @@ function R.classIcon(qid, size)
 end
 local function cname(c) return c and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c] or (c:sub(1, 1) .. c:sub(2):lower())) end
 
+-- quest "odevzdej item" u objektu (Corrupted Songflower apod.): bez potrebneho itemu v batohu nema smysl
+local function needsMissingItem(qid)
+  local x = DB.qx[qid]
+  local items = type(x) == 'table' and type(x[10]) == 'table' and x[10]
+  if not (items and items[1]) or (type(x[8]) == 'table' and x[8][1]) then return false end
+  local g, e = DB.qg[qid], DB.qe[qid]
+  if not (g and e and g[1] and g[1]:sub(1, 1) == 'o') then return false end
+  local same = false
+  for _, a in ipairs(g) do for _, b in ipairs(e) do if a == b then same = true end end end
+  if not same then return false end
+  for _, iid in ipairs(items) do
+    if (safeNum(pc(GetItemCount, iid)) or 0) > 0 then return false end
+  end
+  return true
+end
+R.needsMissingItem = needsMissingItem
 function R.pickups(route)
   if not DB then return {} end
   if pickCache and GetTime() - pickAt < 10 then return pickCache end
@@ -840,7 +856,7 @@ function R.pickups(route)
       local pre = type(x) == 'table' and x[3]
       local ok = true
       if type(pre) == 'table' then for _, p in ipairs(pre) do if not done(p) then ok = false break end end end
-      if ok and not done(qid) and R.classOk(qid) then
+      if ok and not done(qid) and R.classOk(qid) and not needsMissingItem(qid) then
         for _, k in ipairs(givers) do
           if factionOk(k) then
             for _, s in ipairs(spots(k)) do
@@ -885,7 +901,7 @@ function R.availableOnMap(mapID)
       local pre = type(x) == 'table' and x[3]
       local ok = not seen[info[1]]
       if ok and type(pre) == 'table' then for _, p in ipairs(pre) do if not done(p) then ok = false break end end end
-      if ok and not done(qid) and R.classOk(qid) then
+      if ok and not done(qid) and R.classOk(qid) and not needsMissingItem(qid) then
         for _, k in ipairs(givers) do
           if factionOk(k) then
             for _, sp in ipairs(spots(k)) do
