@@ -1316,7 +1316,7 @@ function R.questBrief(G, qid)
   local v = R.value(qid, false)
   if v and v.xp and v.xp > 0 then
     local mx = safeNum(pc(UnitXPMax, 'player'))
-    G:AddDoubleLine('XP', ('%s%d%s'):format(v.est and '\226\137\136' or '', v.xp, (mx and mx > 0) and (' |cff888888(%d %% levelu)|r'):format(math.floor(v.xp / mx * 100 + 0.5)) or ''),
+    G:AddDoubleLine('XP', ('%s%d%s'):format(v.est and '\226\137\136' or '', v.xp, (mx and mx > 0) and (v.xp / mx < 0.005 and ' |cff888888(<1 % levelu)|r' or (' |cff888888(%d %% levelu)|r'):format(math.floor(v.xp / mx * 100 + 0.5))) or ''),
       0.55, 0.6, 0.7, 1, 0.82, 0)
   end
   local rw = DB.qrw and DB.qrw[qid]
