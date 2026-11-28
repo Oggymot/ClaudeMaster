@@ -1771,7 +1771,13 @@ function R.refresh()
   if not frame or not frame:IsShown() or frame.sizing then return end
   -- v boji s questovymi tlacitky se nesmi menit rozlozeni (zabezpecena tlacitka)
   if itemShown and InCombatLockdown() then return end
-  local lines, sum = collect()
+  -- chyba pri vypoctu: ukazat ji v okne (jinak by okno zustalo prazdne)
+  local okC, lines, sum = pcall(collect)
+  if not okC then
+    local err = tostring(lines):gsub('^.-ClaudeMaster\\', '')
+    if R.lastErr ~= err then R.lastErr = err ns.say('|cffff5555Chyba trasy:|r ' .. err) end
+    lines, sum = { { msg = '|cffff5555Chyba trasy|r - cela hlaska je v chatu, posli mi ji prosim.' }, { msg = '|cff9aa6b8' .. err:sub(1, 60) .. '|r' } }, ''
+  end
   local compact, tr = cfg().routeCompact, cfg().routeAlpha
   local w = W()
   local np = #R.peers()
