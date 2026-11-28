@@ -67,19 +67,10 @@ end
 local f = CreateFrame('Frame')
 pcall(f.RegisterEvent, f, 'NAME_PLATE_UNIT_ADDED')
 pcall(f.RegisterEvent, f, 'NAME_PLATE_UNIT_REMOVED')
-pcall(f.RegisterEvent, f, 'COMBAT_LOG_EVENT_UNFILTERED')
+-- (COMBAT_LOG_EVENT_UNFILTERED ne: na tomhle klientovi je jen pro Blizzard UI -> "addon blocked")
 local seenDead = {}
 f:SetScript('OnEvent', function(_, e, u)
   if not ns.db or ns.db.respawnOn == false then return end
-  if e == 'COMBAT_LOG_EVENT_UNFILTERED' then
-    if not CombatLogGetCurrentEventInfo then return end
-    local ok, _, sub, _, _, _, _, _, dg = pcall(CombatLogGetCurrentEventInfo)
-    if ok and safe(sub) == 'UNIT_DIED' then
-      local g = safe(dg)
-      if type(g) == 'string' and not seenDead[g] then seenDead[g] = true died(npcOf(g)) end
-    end
-    return
-  end
   u = safe(u)
   if type(u) ~= 'string' then return end
   local g = safe(pc(UnitGUID, u))
