@@ -1716,8 +1716,8 @@ local function collect()
         for _, q in ipairs(pick) do table.insert(here(q.p) and near or far, q) end
         local ICO = '|TInterface\\GossipFrame\\AvailableQuestIcon:15:15|t '
         -- opakovatelny quest: modry vykricnik
-        local BLUE = '|TInterface\\GossipFrame\\AvailableQuestIcon:15:15:0:0:32:32:0:32:0:32:77:166:255|t '
-        local BLUE12 = '|TInterface\\GossipFrame\\AvailableQuestIcon:13:13:0:0:32:32:0:32:0:32:77:166:255|t '
+        local BLUE = '|TInterface\\GossipFrame\\DailyQuestIcon:15:15|t '
+        local BLUE12 = '|TInterface\\GossipFrame\\DailyQuestIcon:13:13|t '
         for _, q in ipairs(near) do
           local pvp = R.isPvP(q.id)
           local ci = R.classIcon(q.id)
@@ -2168,6 +2168,28 @@ do
     if d >= 5 then return 1, 0.1, 0.1 elseif d >= 3 then return 1, 0.5, 0.25 elseif d >= -2 then return 1, 1, 0 end
     return 0.25, 0.75, 0.25
   end
+  -- barva vykricniku: opakovatelny = modra ikona hry; jinak zluta ikona odbarvena do seda a obarvena podle obtiznosti
+  -- (prima barva na zlute ikone michala barvy: modra -> zelena)
+  function R.paintPin(b, q)
+    if R.isRepeatable(q.id) then
+      local ok = b.t:SetTexture('Interface\\GossipFrame\\DailyQuestIcon')
+      if ok == false then
+        -- ikona ve hre neni: odbarvit zlutou a obarvit modre
+        b.t:SetTexture('Interface\\GossipFrame\\AvailableQuestIcon')
+        if b.t.SetDesaturated then b.t:SetDesaturated(true) end
+        b.t:SetVertexColor(0.35, 0.7, 1)
+      else
+        if b.t.SetDesaturated then b.t:SetDesaturated(false) end
+        b.t:SetVertexColor(1, 1, 1)
+      end
+    else
+      b.t:SetTexture('Interface\\GossipFrame\\AvailableQuestIcon')
+      if b.t.SetDesaturated then b.t:SetDesaturated(true) end
+      local r, g, bl = diffColor(q.lvl)
+      -- odbarvena ikona je tmavsi: zesvetlit
+      b.t:SetVertexColor(math.min(1, r * 1.25), math.min(1, g * 1.25), math.min(1, bl * 1.25))
+    end
+  end
   local function setupPin(b)
     b.t = b:CreateTexture(nil, 'OVERLAY') b.t:SetAllPoints() b.t:SetTexture('Interface\\GossipFrame\\AvailableQuestIcon')
     b:SetScript('OnEnter', function(self)
@@ -2277,7 +2299,7 @@ do
           b:SetFrameLevel(lvl)
           b:ClearAllPoints() b:SetPoint('CENTER', canvas, 'TOPLEFT', x * W, -y * H)
           -- opakovatelny: modry vykricnik (jako ve hre), jinak barva obtiznosti
-          if R.isRepeatable(q.id) then b.t:SetVertexColor(0.3, 0.65, 1) else b.t:SetVertexColor(diffColor(q.lvl)) end
+          R.paintPin(b, q)
           b:Show()
         end
       end
@@ -2340,7 +2362,7 @@ do
             b.q = q
             b:SetSize(13, 13) b:SetFrameLevel(MM:GetFrameLevel() + 5)
             b:ClearAllPoints() b:SetPoint('CENTER', MM, 'CENTER', dx / radius * half, -dy / radius * half)
-            if R.isRepeatable(q.id) then b.t:SetVertexColor(0.3, 0.65, 1) else b.t:SetVertexColor(diffColor(q.lvl)) end
+            R.paintPin(b, q)
             b:Show()
           end
         end
