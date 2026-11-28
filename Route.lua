@@ -851,7 +851,8 @@ function R.pickups(route)
   local out = {}
   for qid, givers in pairs(DB.qg) do
     local info = DB.quest[qid]
-    if info and not inLog[qid] and (info[3] or 1) <= lvl and (info[2] or lvl) >= lvl - 4 and (info[2] or 0) <= lvl + 3 then
+    -- vsechno, co neni sede (dava XP), do +3 levelu
+    if info and not inLog[qid] and (info[3] or 1) <= lvl and (info[2] or 0) <= lvl + 3 and not R.isGray(qid) then
       local x = DB.qx[qid]
       local pre = type(x) == 'table' and x[3]
       local ok = true
@@ -896,7 +897,7 @@ function R.availableOnMap(mapID)
   local out, seen = {}, {}
   for qid, givers in pairs(DB.qg) do
     local info = DB.quest[qid]
-    if info and not inLog[qid] and (info[3] or 1) <= lvl and (info[2] or lvl) >= lvl - 6 and (info[2] or 0) <= lvl + 4 then
+    if info and not inLog[qid] and (info[3] or 1) <= lvl and (info[2] or 0) <= lvl + 4 and not R.isGray(qid) then
       local x = DB.qx[qid]
       local pre = type(x) == 'table' and x[3]
       local ok = not seen[info[1]]
