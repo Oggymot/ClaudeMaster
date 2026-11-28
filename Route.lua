@@ -909,7 +909,7 @@ function R.pickups(route)
   for qid, givers in pairs(DB.qg) do
     local info = DB.quest[qid]
     -- vsechno, co neni sede (dava XP), do +3 levelu
-    if info and not inLog[qid] and (info[3] or 1) <= lvl and (info[2] or 0) <= lvl + 3 and not R.isGray(qid) then
+    if info and type(info[1]) == 'string' and not inLog[qid] and (info[3] or 1) <= lvl and (info[2] or 0) <= lvl + 3 and not R.isGray(qid) then
       local x = DB.qx[qid]
       local pre = type(x) == 'table' and x[3]
       local ok = true
@@ -954,7 +954,7 @@ function R.availableOnMap(mapID)
   local out, seen = {}, {}
   for qid, givers in pairs(DB.qg) do
     local info = DB.quest[qid]
-    if info and not inLog[qid] and (info[3] or 1) <= lvl and (info[2] or 0) <= lvl + 4 and not R.isGray(qid) then
+    if info and type(info[1]) == 'string' and not inLog[qid] and (info[3] or 1) <= lvl and (info[2] or 0) <= lvl + 4 and not R.isGray(qid) then
       local x = DB.qx[qid]
       local pre = type(x) == 'table' and x[3]
       local ok = not seen[info[1]]
@@ -1678,7 +1678,7 @@ local function collect()
       -- stejny nazev vic questu (Corrupted Songflower apod.): jen nejblizsi
       local seenT = {}
       for _, q in ipairs(R.pickups(route)) do
-        local t = q.title
+        local t = q.title or ('#' .. tostring(q.id))
         if not seenT[t] then seenT[t] = q pick[#pick + 1] = q
         elseif (q.d or 99999) < (seenT[t].d or 99999) then
           for i2, p2 in ipairs(pick) do if p2 == seenT[t] then pick[i2] = q end end
