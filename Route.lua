@@ -2212,20 +2212,41 @@ do
       base = ok and l or nil
     end
     -- k tomu questy v zone, na kterou se na mape divas (OpenMap: zona pod stredem pohledu)
+    -- zony v pohledu: bezna mapa = zobrazena zona; OpenMap = zony pod stredem a okolo (spojena mapa ukazuje i sousedy)
     local OMv = _G.OpenMapAPI
-    local viewMap = mapID
+    local views, seenZ = {}, {}
+    local function addZone(m)
+      m = safeNum(m)
+      if not m or seenZ[m] then return end
+      seenZ[m] = true
+      local mi = C_Map and C_Map.GetMapInfo and pc(C_Map.GetMapInfo, m)
+      local mt = type(mi) == 'table' and safeNum(mi.mapType)
+      if mt and mt >= 3 then views[#views + 1] = m end
+    end
     if OMv and OMv.IsStitched and OMv.IsStitched() and OMv.GetView and OMv.MapAt then
-      local u, v = pc(OMv.GetView)
-      local m = u and v and safeNum(pc(OMv.MapAt, u, v))
-      if m then viewMap = m end
+      local u, v, zoom = pc(OMv.GetView)
+      u, v, zoom = safeNum(u), safeNum(v), safeNum(zoom)
+      if u and v then
+        addZone(pc(OMv.MapAt, u, v))
+        -- jen pri priblizeni (na celem kontinentu by toho bylo moc)
+        if zoom and zoom >= 4 then
+          local r = 0.3 / zoom
+          for _, o in ipairs({ { -r, 0 }, { r, 0 }, { 0, -r }, { 0, r }, { -r, -r }, { r, r }, { -r, r }, { r, -r } }) do
+            if #views >= 5 then break end
+            addZone(pc(OMv.MapAt, u + o[1], v + o[2]))
+          end
+        end
+      end
+    else
+      addZone(mapID)
     end
     local list, ids = {}, {}
     for _, q in ipairs(base or {}) do list[#list + 1] = q ids[q.id] = true end
-    local mi = C_Map and C_Map.GetMapInfo and pc(C_Map.GetMapInfo, viewMap)
-    local mt = type(mi) == 'table' and safeNum(mi.mapType)
-    if DB and mt and mt >= 3 then
-      local ok, extra = pcall(R.availableOnMap, viewMap)
-      for _, q in ipairs(ok and extra or {}) do if not ids[q.id] then list[#list + 1] = q ids[q.id] = true end end
+    if DB then
+      for _, vm in ipairs(views) do
+        local ok, extra = pcall(R.availableOnMap, vm)
+        for _, q in ipairs(ok and extra or {}) do if not ids[q.id] then list[#list + 1] = q ids[q.id] = true end end
+      end
     end
     local W, H = canvas:GetWidth(), canvas:GetHeight()
     local sc = M.ScrollContainer and M.ScrollContainer.GetCanvasScale and M.ScrollContainer:GetCanvasScale() or 1
