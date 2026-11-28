@@ -1076,6 +1076,7 @@ local function richTip(tt)
       .. ((IsInGroup and IsInGroup()) and '' or ' |cff9aa6b8- sam: zarazeno az na konec|r'), 1, 0.6, 0.3)
   end
   if tt.lvl then G:AddLine('|cff40ff60^|r Timto odevzdanim das dalsi level', 0.4, 1, 0.5) end
+  if tt.qid and R.isRepeatable(tt.qid) then G:AddLine('Opakovatelny quest', 0.3, 0.65, 1) end
   if tt.gray then G:AddLine('Sedy quest: skoro zadne XP - zvaz ho zrusit', 0.6, 0.6, 0.6) end
   if tt.time then G:AddDoubleLine('Odhad casu', '\226\137\136' .. tt.time, 0.55, 0.6, 0.7, 1, 1, 1) end
   if tt.hearth then G:AddDoubleLine('|TInterface\\Icons\\INV_Misc_Rune_01:14:14|t Hearthstone', tt.hearth, 0.55, 0.6, 0.7, 1, 1, 1) end
@@ -1265,6 +1266,12 @@ local KIND = { turnin = { '|TInterface\\RaidFrame\\ReadyCheck-Ready:15:15|t', 0.
   obj = { '|TInterface\\GossipFrame\\IncompleteQuestIcon:15:15|t', 1, 0.82, 0, 'Splnit' } }
 -- zona mapy (podzona / mesto / patro -> zona), at jde porovnat "tady" vs. jinde
 -- obsah trasy (bez vykresleni): radky + souhrn
+-- opakovatelny quest (ForeverDB qx[13] = specialFlags, bit 1)
+function R.isRepeatable(qid)
+  local x = DB and DB.qx and DB.qx[qid]
+  local f = type(x) == 'table' and tonumber(x[13])
+  return f ~= nil and f % 2 == 1
+end
 -- sedy quest (moc nizky level): skoro zadne XP
 function R.isGray(qid)
   local qi = DB and DB.quest[qid]
@@ -1531,12 +1538,15 @@ local function collect()
         local near, far = {}, {}
         for _, q in ipairs(pick) do table.insert(here(q.p) and near or far, q) end
         local ICO = '|TInterface\\GossipFrame\\AvailableQuestIcon:15:15|t '
+        -- opakovatelny quest: modry vykricnik
+        local BLUE = '|TInterface\\GossipFrame\\AvailableQuestIcon:15:15:0:0:32:32:0:32:0:32:77:166:255|t '
+        local BLUE12 = '|TInterface\\GossipFrame\\AvailableQuestIcon:13:13:0:0:32:32:0:32:0:32:77:166:255|t '
         for _, q in ipairs(near) do
           local pvp = R.isPvP(q.id)
           local ci = R.classIcon(q.id)
           add({ here = true, tt = { qid = q.id, title = ('[%d] %s'):format(q.lvl or 0, q.title), zone = mapName(q.p.map), dist = yd(q.d), v = q.v, pvp = pvp,
               action = '|TInterface\\GossipFrame\\AvailableQuestIcon:14:14|t |cffffd200Vzit|r u ' .. q.npc },
-            text = ICO .. (pvp and (pvpIcon() .. ' ') or '') .. (ci ~= '' and (ci .. ' ') or '') .. ('|cff9aa6b8[%d]|r |cffffffff%s|r'):format(q.lvl or 0, q.title), right = R.valueText(q.v, true), sub = q.npc,
+            text = (R.isRepeatable(q.id) and BLUE or ICO) .. (pvp and (pvpIcon() .. ' ') or '') .. (ci ~= '' and (ci .. ' ') or '') .. ('|cff9aa6b8[%d]|r |cffffffff%s|r'):format(q.lvl or 0, q.title), right = R.valueText(q.v, true), sub = q.npc,
             right2 = yd(q.d), p = q.p, label = q.title, qid = q.id, color = { '', 0.3, 1, 0.45 }, first = q.d and q.d < 400, bright = true,
             tip = ('Quest dava %s (%s), %s\n%s'):format(q.npc, mapName(q.p.map), yd(q.d), R.valueTip(q.v)) })
         end
@@ -1545,7 +1555,7 @@ local function collect()
           local ci = R.classIcon(q.id)
           add({ tt = { qid = q.id, title = ('[%d] %s'):format(q.lvl or 0, q.title), zone = mapName(q.p.map), dist = yd(q.d), v = q.v, pvp = pvp,
               action = '|TInterface\\GossipFrame\\AvailableQuestIcon:14:14|t |cffffd200Vzit|r u ' .. q.npc },
-            text = (pvp and (pvpIcon() .. ' ') or '') .. (ci ~= '' and (ci .. ' ') or '') .. ('|cff777777[%d] %s|r'):format(q.lvl or 0, q.title), right = R.valueText(q.v, true), sub = mapName(q.p.map),
+            text = (R.isRepeatable(q.id) and BLUE12 or '') .. (pvp and (pvpIcon() .. ' ') or '') .. (ci ~= '' and (ci .. ' ') or '') .. ('|cff777777[%d] %s|r'):format(q.lvl or 0, q.title), right = R.valueText(q.v, true), sub = mapName(q.p.map),
             right2 = '', p = q.p, label = q.title, qid = q.id, color = { '', 0.4, 0.5, 0.6 },
             tip = ('Quest dava %s (%s), %s\n%s'):format(q.npc, mapName(q.p.map), yd(q.d), R.valueTip(q.v)) })
         end
@@ -1985,13 +1995,19 @@ do
         if not q then return end
         GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
         GameTooltip:AddLine(('[%d] %s'):format(q.lvl or 0, q.title), diffColor(q.lvl))
+        if R.isRepeatable(q.id) then GameTooltip:AddLine('Opakovatelny quest', 0.3, 0.65, 1) end
         GameTooltip:AddLine('Vzit u: ' .. (q.npc or '?'), 1, 1, 1)
         if q.v then GameTooltip:AddLine(R.valueTip(q.v), 0.8, 0.8, 0.8, true) end
-        GameTooltip:AddLine('Klik: sipka (ClaudeMaster, po ceste muzes vzit)', 0.45, 0.5, 0.58)
+        GameTooltip:AddLine('Klik: sipka  -  Pravy klik: podrobnosti', 0.45, 0.5, 0.58)
         GameTooltip:Show()
       end)
       b:SetScript('OnLeave', function() GameTooltip:Hide() end)
-      b:SetScript('OnClick', function(self) if self.q then R.focus(self.q.id, self.q.p, self.q.title) end end)
+      b:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
+      b:SetScript('OnClick', function(self, btn)
+        if not self.q then return end
+        if btn == 'RightButton' then openQuest(self.q.id) return end
+        R.focus(self.q.id, self.q.p, self.q.title)
+      end)
       pins[i] = b
     end
     if b:GetParent() ~= canvas then b:SetParent(canvas) end
@@ -2037,7 +2053,8 @@ do
           b:SetSize(sz, sz)
           b:SetFrameLevel(lvl)
           b:ClearAllPoints() b:SetPoint('CENTER', canvas, 'TOPLEFT', x * W, -y * H)
-          b.t:SetVertexColor(diffColor(q.lvl))
+          -- opakovatelny: modry vykricnik (jako ve hre), jinak barva obtiznosti
+          if R.isRepeatable(q.id) then b.t:SetVertexColor(0.3, 0.65, 1) else b.t:SetVertexColor(diffColor(q.lvl)) end
           b:Show()
         end
       end
