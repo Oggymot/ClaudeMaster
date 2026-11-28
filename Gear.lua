@@ -659,7 +659,12 @@ function G.upgrades(force)
         G.questMap[key] = qn G.questByLink[link] = qn
         -- hotovy quest: item uz neni potreba -> klidne prodat (sedy vykricnik)
         if not qn.done then sell = nil G.giftMap[key] = nil
-        elseif value and not sell then sell = 'quest uz mas hotovy' end
+        elseif value and not sell then
+          -- surovina pro profese / spotrebni vec (byliny, ruda, latky...): quest hotovy, ale porad k uzitku -> neprodavat
+          local inst = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+          local cls = inst and safeNum(select(6, pc(inst, link)))
+          if cls ~= 7 and cls ~= 0 and cls ~= 5 then sell = 'quest uz mas hotovy' end
+        end
         -- hotovy quest a nejde prodat: zahodit
         if qn.done and not value then G.junkMap = G.junkMap or {} G.junkMap[key] = { link = link, why = 'quest hotovy, neda se prodat' } end
       end
