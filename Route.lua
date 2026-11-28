@@ -769,6 +769,12 @@ function R.plan()
       for _, st in ipairs(rest) do route[#route + 1] = st end
     end
   end
+  -- moje questy bez zname polohy (nebo nad limit): at nezmizi, ukazou se dole
+  local nopos, seenNo = {}, {}
+  for _, st in ipairs(left) do
+    if mineIn(st) and not seenNo[st.q.id] then seenNo[st.q.id] = true nopos[#nopos + 1] = st end
+  end
+  R.noPos = nopos
   R.lastRoute, R.lastMe, R.lastMyName = route, me, myName
   return route
 end
@@ -1508,6 +1514,16 @@ local function collect()
         end
       end
       R.lastPick = pick
+      if R.noPos and R.noPos[1] then
+        add({ head = 'Bez polohy / dalsi' })
+        for _, st in ipairs(R.noPos) do
+          local k2 = KIND[st.kind]
+          local v2 = R.value(st.q.id, true)
+          add({ text = k2[1] .. ' |cffb0b0b0' .. st.q.title .. '|r', ctext = k2[1] .. ' |cffb0b0b0' .. st.q.title .. '|r', right = R.valueText(v2, true),
+            qid = st.q.id, label = st.q.title, here = false, color = { '', 0.5, 0.5, 0.5 },
+            tt = { qid = st.q.id, title = st.q.title, v = v2, action = (st.kind == 'turnin' and 'Odevzdat' or 'Splnit') .. ' - poloha neni v databazi ani ve hre (nebo trasa ma uz 14 kroku)' } })
+        end
+      end
       if R.mapPinsRefresh then pcall(R.mapPinsRefresh) end
       if #pick > 0 then
         add({ head = 'Po ceste muzes vzit' })
@@ -1644,7 +1660,8 @@ function R.refresh()
   local w = W()
   local np = #R.peers()
   frame:SetWidth(w)
-  frame.title:SetText(np > 0 and ('Trasa questu |cff66ccff- parta (%d)|r'):format(np + 1) or 'Trasa questu')
+  frame.title:SetText((np > 0 and ('Trasa questu |cff66ccff- parta (%d)|r'):format(np + 1) or 'Trasa questu')
+    .. (((frame.scroll or 0) > 0) and ('  |cffffd200^%d nahore|r'):format(frame.scroll) or ''))
   frame.sum:SetText(sum) frame.sum:SetShown(not compact)
   local maxH = cfg().routeH
   local rh = compact and 17 or RH
@@ -1902,6 +1919,7 @@ qev:SetScript('OnEvent', function(_, e)
     end
   end
   -- zmena aktivniho questu: hned prekreslit zvyrazneni
+  if e == 'SUPER_TRACKING_CHANGED' and frame then frame.scroll = 0 end   -- sledovany quest je nahore: ukazat ho
   if e == 'SUPER_TRACKING_CHANGED' and frame and frame:IsShown() and not InCombatLockdown() then
     if C_Timer then C_Timer.After(0.1, function() pcall(R.refresh) end) else pcall(R.refresh) end
   end
