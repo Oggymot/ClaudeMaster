@@ -2329,6 +2329,8 @@ do
     if hooked or not M then return end
     hooked = true
     M:HookScript('OnShow', function() pcall(R.mapPinsRefresh) end)
+    -- pri zavreni schovat, at po otevreni neproblikne stary stav
+    M:HookScript('OnHide', function() for _, b in ipairs(pins) do b:Hide() end end)
     if M.OnMapChanged then hooksecurefunc(M, 'OnMapChanged', function() pcall(R.mapPinsRefresh) end) end
     -- zoom mapy: velikost vykricniku
     local acc, lastSc = 0, nil
