@@ -2074,29 +2074,32 @@ do
     if d >= 5 then return 1, 0.1, 0.1 elseif d >= 3 then return 1, 0.5, 0.25 elseif d >= -2 then return 1, 1, 0 end
     return 0.25, 0.75, 0.25
   end
+  local function setupPin(b)
+    b.t = b:CreateTexture(nil, 'OVERLAY') b.t:SetAllPoints() b.t:SetTexture('Interface\\GossipFrame\\AvailableQuestIcon')
+    b:SetScript('OnEnter', function(self)
+      local q = self.q
+      if not q then return end
+      GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+      GameTooltip:AddLine(('[%d] %s'):format(q.lvl or 0, q.title), diffColor(q.lvl))
+      if R.isRepeatable(q.id) then GameTooltip:AddLine('Opakovatelny quest', 0.3, 0.65, 1) end
+      GameTooltip:AddLine('Vzit u: ' .. (q.npc or '?'), 1, 1, 1)
+      pcall(R.questBrief, GameTooltip, q.id)
+      GameTooltip:AddLine('Klik: sipka  -  Pravy klik: podrobnosti', 0.45, 0.5, 0.58)
+      GameTooltip:Show()
+    end)
+    b:SetScript('OnLeave', function() GameTooltip:Hide() end)
+    b:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
+    b:SetScript('OnClick', function(self, btn)
+      if not self.q then return end
+      if btn == 'RightButton' then openQuest(self.q.id) return end
+      R.focus(self.q.id, self.q.p, self.q.title)
+    end)
+  end
   local function pin(i, canvas)
     local b = pins[i]
     if not b then
       b = CreateFrame('Button', nil, canvas)
-      b.t = b:CreateTexture(nil, 'OVERLAY') b.t:SetAllPoints() b.t:SetTexture('Interface\\GossipFrame\\AvailableQuestIcon')
-      b:SetScript('OnEnter', function(self)
-        local q = self.q
-        if not q then return end
-        GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
-        GameTooltip:AddLine(('[%d] %s'):format(q.lvl or 0, q.title), diffColor(q.lvl))
-        if R.isRepeatable(q.id) then GameTooltip:AddLine('Opakovatelny quest', 0.3, 0.65, 1) end
-        GameTooltip:AddLine('Vzit u: ' .. (q.npc or '?'), 1, 1, 1)
-        pcall(R.questBrief, GameTooltip, q.id)
-        GameTooltip:AddLine('Klik: sipka  -  Pravy klik: podrobnosti', 0.45, 0.5, 0.58)
-        GameTooltip:Show()
-      end)
-      b:SetScript('OnLeave', function() GameTooltip:Hide() end)
-      b:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
-      b:SetScript('OnClick', function(self, btn)
-        if not self.q then return end
-        if btn == 'RightButton' then openQuest(self.q.id) return end
-        R.focus(self.q.id, self.q.p, self.q.title)
-      end)
+      setupPin(b)
       pins[i] = b
     end
     if b:GetParent() ~= canvas then b:SetParent(canvas) end
@@ -2164,6 +2167,71 @@ do
         end
       end
     end
+  end
+  -- minimapa: questy v dosahu minimapy (zoom, interier, rotace)
+  local mpins = {}
+  local OUT = { [0] = 233.33, 200, 166.67, 133.33, 100, 66.67 }
+  local IN = { [0] = 150, 120, 90, 60, 40, 25 }
+  local mmList, mmListAt = nil, 0
+  function R.minimapPins()
+    local MM = Minimap
+    for _, b in ipairs(mpins) do b:Hide() end
+    if not (MM and MM:IsShown() and DB) or (ns.db and ns.db.routeMiniPins == false) then return end
+    local pmap = C_Map and safeNum(pc(C_Map.GetBestMapForUnit, 'player'))
+    local pp = pmap and pc(C_Map.GetPlayerMapPosition, pmap, 'player')
+    if not pp then return end
+    local px, py = pp.x, pp.y
+    if pp.GetXY then px, py = pp:GetXY() end
+    px, py = safeNum(px), safeNum(py)
+    local mw, mh = pc(C_Map.GetMapWorldSize, pmap)
+    mw, mh = safeNum(mw), safeNum(mh)
+    if not (px and py and mw and mh and mw > 0) then return end
+    -- seznam: trasa + zona hrace (obnova po 5 s)
+    if not mmList or GetTime() - mmListAt > 5 then
+      local list, ids = {}, {}
+      for _, q in ipairs(R.lastPick or {}) do list[#list + 1] = q ids[q.id] = true end
+      local ok, extra = pcall(R.availableOnMap, pmap)
+      for _, q in ipairs(ok and extra or {}) do if not ids[q.id] then list[#list + 1] = q ids[q.id] = true end end
+      mmList, mmListAt = list, GetTime()
+    end
+    local zoom = safeNum(pc(MM.GetZoom, MM)) or 0
+    local indoor = IsIndoors and safeBool(pc(IsIndoors)) == true
+    local radius = (indoor and IN or OUT)[zoom] or 233
+    local half = (MM:GetWidth() or 140) / 2
+    local rot = GetCVar and GetCVar('rotateMinimap') == '1'
+    local facing = rot and safeNum(pc(GetPlayerFacing)) or 0
+    local sn, cs = math.sin(facing), math.cos(facing)
+    local n = 0
+    for _, q in ipairs(mmList) do
+      local w = q.p and q.p.w
+      if w and CreateVector2D then
+        local _, v = pc(C_Map.GetMapPosFromWorldPos, w.c, CreateVector2D(w.x, w.y), pmap)
+        local qx, qy = v and safeNum(v.x), v and safeNum(v.y)
+        if qx and qy then
+          local dx, dy = (qx - px) * mw, (qy - py) * mh   -- yardy: vychod +, jih +
+          if rot then dx, dy = dx * cs - dy * sn, dx * sn + dy * cs end
+          if dx * dx + dy * dy < (radius * 0.95) ^ 2 then
+            n = n + 1
+            local b = mpins[n]
+            if not b then b = CreateFrame('Button', nil, MM) setupPin(b) mpins[n] = b end
+            b.q = q
+            b:SetSize(13, 13) b:SetFrameLevel(MM:GetFrameLevel() + 5)
+            b:ClearAllPoints() b:SetPoint('CENTER', MM, 'CENTER', dx / radius * half, -dy / radius * half)
+            if R.isRepeatable(q.id) then b.t:SetVertexColor(0.3, 0.65, 1) else b.t:SetVertexColor(diffColor(q.lvl)) end
+            b:Show()
+          end
+        end
+      end
+    end
+  end
+  do
+    local mf, acc = CreateFrame('Frame'), 0
+    mf:SetScript('OnUpdate', function(_, el)
+      acc = acc + el
+      if acc < 0.15 then return end
+      acc = 0
+      pcall(R.minimapPins)
+    end)
   end
   local hooked = false
   local function hook()
