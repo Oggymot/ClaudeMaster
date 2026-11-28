@@ -963,7 +963,19 @@ function R.availableOnMap(mapID)
         for _, k in ipairs(givers) do
           if factionOk(k) then
             for _, sp in ipairs(spots(k)) do
-              if sp.map == zone or zoneOf(sp.map) == zone then
+              -- patri do zony: podle mapy spawnu, nebo (jen svetove souradnice -> kontinent) podle polohy v obdelniku zony
+              local inZone = sp.map == zone or zoneOf(sp.map) == zone
+              if not inZone and sp.w and CreateVector2D and C_Map.GetMapPosFromWorldPos then
+                local _, v = pc(C_Map.GetMapPosFromWorldPos, sp.w.c, CreateVector2D(sp.w.x, sp.w.y), zone)
+                local vx, vy = v and safeNum(v.x), v and safeNum(v.y)
+                if vx and vy and vx >= 0 and vx <= 1 and vy >= 0 and vy <= 1 then
+                  local cz = zoneOf(sp.map)
+                  local ci = cz and C_Map.GetMapInfo and pc(C_Map.GetMapInfo, cz)
+                  -- jen kdyz spawn neni prirazeny jine zone (kontinent / nic)
+                  inZone = not (type(ci) == 'table' and safeNum(ci.mapType) == 3)
+                end
+              end
+              if inZone then
                 out[#out + 1] = { id = qid, title = info[1], lvl = info[2], npc = npcName(k), p = sp, d = me and dist(me, sp.w) or 99999, v = R.value(qid, false) }
                 seen[info[1]] = true
                 break
