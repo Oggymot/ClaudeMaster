@@ -1128,7 +1128,7 @@ local function richTip(tt)
   if v and (v.xp or (v.money and v.money > 0) or (v.items and v.items[1])) then
     G:AddLine(' ')
     if v.xp and v.xp > 0 then
-      G:AddDoubleLine('XP', ('%s%d|r%s'):format(v.est and '|cffffd200\226\137\136' or '|cffffd200', v.xp,
+      G:AddDoubleLine('XP', ('%s%d%s'):format(v.est and '|cffffd200\226\137\136' or '|cffffd200', v.xp,
         v.pctLvl and ('  |cff888888(%d %% levelu)|r'):format(math.floor(v.pctLvl + 0.5)) or ''), 0.55, 0.6, 0.7, 1, 1, 1)
     end
     if v.money and v.money > 0 then
@@ -1306,6 +1306,55 @@ local KIND = { turnin = { '|TInterface\\RaidFrame\\ReadyCheck-Ready:15:15|t', 0.
   obj = { '|TInterface\\GossipFrame\\IncompleteQuestIcon:15:15|t', 1, 0.82, 0, 'Splnit' } }
 -- zona mapy (podzona / mesto / patro -> zona), at jde porovnat "tady" vs. jinde
 -- obsah trasy (bez vykresleni): radky + souhrn
+-- kratke info o questu do tooltipu (mapa): level, XP, penize, co udelat, odmeny
+local QCOL = { [0] = '9d9d9d', 'ffffff', '1eff00', '0070dd', 'a335ee', 'ff8000' }
+function R.questBrief(G, qid)
+  local info = DB and DB.quest[qid]
+  if not info then return end
+  local x = type(DB.qx[qid]) == 'table' and DB.qx[qid] or {}
+  G:AddDoubleLine('Level', ('%d|cff9aa6b8 (od %d)|r'):format(info[2] or 0, info[3] or 1), 0.55, 0.6, 0.7, 1, 1, 1)
+  local v = R.value(qid, false)
+  if v and v.xp and v.xp > 0 then
+    local mx = safeNum(pc(UnitXPMax, 'player'))
+    G:AddDoubleLine('XP', ('%s%d%s'):format(v.est and '\226\137\136' or '', v.xp, (mx and mx > 0) and (' |cff888888(%d %% levelu)|r'):format(math.floor(v.xp / mx * 100 + 0.5)) or ''),
+      0.55, 0.6, 0.7, 1, 0.82, 0)
+  end
+  local rw = DB.qrw and DB.qrw[qid]
+  local money = type(rw) == 'table' and tonumber(rw[1]) or (v and v.money)
+  if money and money > 0 then G:AddDoubleLine('Penize', ns.coin and ns.coin(money) or tostring(money), 0.55, 0.6, 0.7, 1, 1, 1) end
+  -- co udelat: moby k zabiti, itemy k ziskani
+  local todo = {}
+  for i, nid in ipairs(type(x[8]) == 'table' and x[8] or {}) do
+    if i > 4 then break end
+    todo[#todo + 1] = 'Zabit: ' .. ((DB.npc[nid] and DB.npc[nid][1]) or ('#' .. nid))
+  end
+  for i, iid in ipairs(type(x[10]) == 'table' and x[10] or {}) do
+    if i > 4 then break end
+    todo[#todo + 1] = 'Ziskat: ' .. ((DB.item[iid] and DB.item[iid][1]) or ('#' .. iid))
+  end
+  local qe = DB.qe[qid] and DB.qe[qid][1]
+  local qg = DB.qg[qid] and DB.qg[qid][1]
+  if not todo[1] and qe and qe ~= qg then todo[1] = 'Dojit za: ' .. npcName(qe) end
+  if todo[1] then
+    G:AddLine('Ukol', 0.4, 0.8, 1)
+    for _, t in ipairs(todo) do G:AddLine('  ' .. t, 0.9, 0.9, 0.9) end
+  end
+  -- odmeny (itemy)
+  local items = {}
+  if type(rw) == 'table' then
+    for _, k in ipairs({ 3, 4 }) do
+      if type(rw[k]) == 'table' then for _, iid in ipairs(rw[k]) do items[#items + 1] = iid end end
+    end
+  end
+  if items[1] then
+    G:AddLine('Odmeny', 0.4, 0.8, 1)
+    for i, iid in ipairs(items) do
+      if i > 5 then break end
+      local it = DB.item[iid]
+      G:AddLine(('  |cff%s%s|r'):format(QCOL[it and it[2] or 1] or 'ffffff', it and it[1] or ('#' .. iid)))
+    end
+  end
+end
 -- opakovatelny quest (ForeverDB qx[13] = specialFlags, bit 1)
 function R.isRepeatable(qid)
   local x = DB and DB.qx and DB.qx[qid]
@@ -2037,7 +2086,7 @@ do
         GameTooltip:AddLine(('[%d] %s'):format(q.lvl or 0, q.title), diffColor(q.lvl))
         if R.isRepeatable(q.id) then GameTooltip:AddLine('Opakovatelny quest', 0.3, 0.65, 1) end
         GameTooltip:AddLine('Vzit u: ' .. (q.npc or '?'), 1, 1, 1)
-        if q.v then GameTooltip:AddLine(R.valueTip(q.v), 0.8, 0.8, 0.8, true) end
+        pcall(R.questBrief, GameTooltip, q.id)
         GameTooltip:AddLine('Klik: sipka  -  Pravy klik: podrobnosti', 0.45, 0.5, 0.58)
         GameTooltip:Show()
       end)
