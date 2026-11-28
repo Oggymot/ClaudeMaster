@@ -1491,12 +1491,13 @@ function R.refresh()
   local y, odd = compact and -26 or -42, false
   local start = math.min(frame.scroll or 0, math.max(0, #lines - 1))
   frame.scroll = start
+  local sup = ns.Quests and ns.Quests.superId and ns.Quests.superId()
   if compact then
+    -- kompaktne: cile (pocty) jen u aktualne sledovaneho questu, ostatni sbalene
     local f = {}
-    for _, l in ipairs(lines) do if not l.obj then f[#f + 1] = l end end
+    for _, l in ipairs(lines) do if not l.obj or (sup and l.qid == sup) then f[#f + 1] = l end end
     lines = f
   end
-  local sup = ns.Quests and ns.Quests.superId and ns.Quests.superId()
   local shown = 0
   -- questova tlacitka: nejdriv vsechna schovat, pak priradit radkum
   local nItem = 0
