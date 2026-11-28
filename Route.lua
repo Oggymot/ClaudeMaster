@@ -481,7 +481,8 @@ function R.recvLog(name, msg)
         local t = (DB and DB.quest[id] and DB.quest[id][1]) or ('#' .. id)
         ns.say(('|cff66ccff%s|r ma hotovo: |cffffd200%s|r'):format(name, t))
         R.flash = R.flash or {} R.flash[id] = GetTime() + 4
-        if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.IG_QUEST_LIST_COMPLETE or SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or 618) end
+        -- vlastni zvuk (odlisny od zvuku hry pri tvem questu): "ping" jako ping na minimape
+        if PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.MAP_PING) or 3175, 'Master') end
       end
     end
     for id in pairs(old.q) do
