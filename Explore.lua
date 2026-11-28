@@ -69,6 +69,7 @@ local function questOk(qid, inLog, L, spread)
   if minl > L or ql < L - (spread or 3) or ql > L + 3 then return false end
   if R().done(qid) then return false end
   if R().classOk and not R().classOk(qid) then return false end
+  if R().moreOk and not R().moreOk(qid, inLog) then return false end
   local x = D.qx[qid]
   local pre = type(x) == 'table' and x[3]
   if type(pre) == 'table' then for _, p in ipairs(pre) do if D.quest[p] and not R().done(p) then return false end end end

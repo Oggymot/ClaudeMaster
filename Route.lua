@@ -841,6 +841,44 @@ function R.classIcon(qid, size)
 end
 local function cname(c) return c and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c] or (c:sub(1, 1) .. c:sub(2):lower())) end
 
+-- dalsi podminky questu z ForeverDB (qx): [4] aspon jeden z predchozich, [5] vylucuje se s, [6] odkaz (breadcrumb) na quest,
+-- [14] skill profese {id, hodnota}, [19] reputace {frakce, minimum}
+local SKILLNAME = { [185] = 'Cooking', [129] = 'First Aid', [356] = 'Fishing', [171] = 'Alchemy', [164] = 'Blacksmithing',
+  [333] = 'Enchanting', [202] = 'Engineering', [182] = 'Herbalism', [165] = 'Leatherworking', [186] = 'Mining',
+  [393] = 'Skinning', [197] = 'Tailoring', [755] = 'Jewelcrafting', [773] = 'Inscription' }
+local function moreOk(qid, inLog)
+  local x = DB.qx[qid]
+  if type(x) ~= 'table' then return true end
+  inLog = inLog or {}
+  if type(x[4]) == 'table' and x[4][1] then
+    local any = false
+    for _, p in ipairs(x[4]) do if done(p) or not DB.quest[p] then any = true break end end
+    if not any then return false end
+  end
+  if type(x[5]) == 'table' then
+    for _, e in ipairs(x[5]) do if done(e) or inLog[e] then return false end end
+  end
+  local bc = tonumber(x[6])
+  if bc and (done(bc) or inLog[bc]) then return false end
+  if type(x[14]) == 'table' and x[14][1] then
+    local nm = SKILLNAME[x[14][1]]
+    local profs = nm and ns.Gear and ns.Gear.myProfs and ns.Gear.myProfs()
+    if profs then
+      local sk = tonumber(profs[nm])
+      if not profs[nm] or (sk and sk < (x[14][2] or 0)) then return false end
+    end
+  end
+  if type(x[19]) == 'table' and x[19][1] then
+    local get = GetFactionInfoByID
+    if get then
+      local _, _, _, _, _, bar = pc(get, x[19][1])
+      bar = safeNum(bar)
+      if bar and bar < (x[19][2] or 0) then return false end
+    end
+  end
+  return true
+end
+R.moreOk = moreOk
 -- quest "odevzdej item" u objektu (Corrupted Songflower apod.): bez potrebneho itemu v batohu nema smysl
 local function needsMissingItem(qid)
   local x = DB.qx[qid]
@@ -876,7 +914,7 @@ function R.pickups(route)
       local pre = type(x) == 'table' and x[3]
       local ok = true
       if type(pre) == 'table' then for _, p in ipairs(pre) do if not done(p) then ok = false break end end end
-      if ok and not done(qid) and R.classOk(qid) and not needsMissingItem(qid) then
+      if ok and not done(qid) and R.classOk(qid) and not needsMissingItem(qid) and moreOk(qid, inLog) then
         for _, k in ipairs(givers) do
           if factionOk(k) then
             for _, s in ipairs(spots(k)) do
@@ -921,7 +959,7 @@ function R.availableOnMap(mapID)
       local pre = type(x) == 'table' and x[3]
       local ok = not seen[info[1]]
       if ok and type(pre) == 'table' then for _, p in ipairs(pre) do if not done(p) then ok = false break end end end
-      if ok and not done(qid) and R.classOk(qid) and not needsMissingItem(qid) then
+      if ok and not done(qid) and R.classOk(qid) and not needsMissingItem(qid) and moreOk(qid, inLog) then
         for _, k in ipairs(givers) do
           if factionOk(k) then
             for _, sp in ipairs(spots(k)) do
