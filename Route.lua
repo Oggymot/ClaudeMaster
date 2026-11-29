@@ -714,14 +714,42 @@ function R.plan()
     if #e.obj > 0 then stops[#stops + 1] = { q = q, kind = 'obj', who = e.obj, tag = tag } end
   end
   local function mineIn(s) for _, w in ipairs(s.who) do if w == myName then return true end end end
+  -- vchod do dungeonu questu (zona questu je v ForeverDB dng: { nazev, ?, { mapa, x, y } })
+  local function dngEntrance(qid, pos)
+    local x = DB.qx[qid]
+    local zd = type(x) == 'table' and DB.dng and tonumber(x[11]) and DB.dng[tonumber(x[11])]
+    local e = type(zd) == 'table' and zd[3]
+    if type(e) == 'table' and e[1] and e[2] then
+      local w = world(e[1], e[2], e[3])
+      if w then return { map = e[1], x = e[2], y = e[3], w = w }, dist(pos, w) end
+    end
+  end
   local function locate(s, pos)
     if s.kind == 'turnin' then
       local p, d, k = nearest(s.keys, pos)
       if not p and mineIn(s) then p = gameWaypoint(s.q.id) d = p and dist(pos, p.w) end
       if not p and mineIn(s) then p, d = gamePoi(s.q.id, pos) end
+      -- odevzdani uvnitr dungeonu (oltar v Sunken Temple...): vchod
+      if not p then
+        for _, k2 in ipairs(s.keys or {}) do
+          local ins = R.instance(k2)
+          if ins and ins.p and ins.p.w then p, d, k = ins.p, dist(pos, ins.p.w), k2 break end
+        end
+      end
+      if not p then p, d = dngEntrance(s.q.id, pos) end
       return p, d, k
     end
-    return objective(s.q.id, pos)
+    local p, d = objective(s.q.id, pos)
+    if not p then p, d = dngEntrance(s.q.id, pos) end
+    -- misto plneni nezname: aspon NPC na odevzdani / zadavatel (zona sedi) - poznamka v tooltipu
+    if not p then
+      local keys = {}
+      for _, k2 in ipairs(DB.qe[s.q.id] or {}) do keys[#keys + 1] = k2 end
+      for _, k2 in ipairs(DB.qg[s.q.id] or {}) do keys[#keys + 1] = k2 end
+      p, d = nearest(keys, pos)
+      if p then s.approx = true end
+    end
+    return p, d
   end
   local route, pos, left = {}, start, stops
   -- nejdriv vse v zone, kde hrac je; pak zbytek (nejblizsi soused)
@@ -1344,6 +1372,7 @@ local function richTip(tt)
     if c then G:AddLine(R.classIcon(tt.qid) .. ' Class quest: ' .. cname(c) .. (mine and '' or ' |cffff5555(ne pro tebe)|r'), 0.85, 0.75, 1) end
   end
   G:AddDoubleLine(tt.action, tt.dist or '', 1, 1, 1, 0.7, 0.7, 0.7)
+  if tt.approx then G:AddLine('Misto plneni databaze nezna - ukazuji NPC questu (zona sedi)', 0.6, 0.6, 0.6, true) end
   if tt.dungeon then G:AddLine('|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:13:13|t Dungeon: ' .. tt.dungeon, 1, 0.6, 0.3) end
   if tt.tag then
     G:AddLine(TAGICON[tt.tag] .. (tt.tag == 'elite' and ' Elitni / skupinovy quest' or (tt.tag == 'dungeon' and ' Dungeon quest' or ' Raid quest'))
@@ -1753,7 +1782,7 @@ local function collect()
         local isHere = here(s.p)
         local zk = (s.p and s.p.map and zoneOf(s.p.map)) or 0
         -- dungeonove cile: zvlastni sekce na konci (barva radku podle zony vchodu)
-        local dname = s.kind == 'obj' and R.dungeonOf(s.q.id)
+        local dname = (s.kind == 'obj' or not (s.npc and spots(s.npc)[1])) and R.dungeonOf(s.q.id)
         local bkey = dname and 'dng' or zk
         local b = buckets[bkey]
         if not b then
@@ -1815,6 +1844,7 @@ local function collect()
             or '|TInterface\\GossipFrame\\IncompleteQuestIcon:14:14|t |cffffd200Splnit|r - misto plneni' }
         local ci = R.classIcon(s.q.id)
         tt.qid = s.q.id
+        if s.approx then tt.approx = true end
         -- odhad casu (jen moje kroky)
         if s.mine then
           local sec = stepSecs(s, prevW, obj)
