@@ -1,6 +1,6 @@
 -- ClaudeMaster: layer (WoW Forever layering)
---  * layer = cislo zony v GUID mobu ("Creature-0-server-instance-ZONA-npc-spawn"); bere se z jmenovek a cile
---  * zmena (3 shodna cteni) -> notifikace "Layer: 12 -> 31"
+--  * layer = cislo serveru v GUID mobu ("Creature-0-SERVER-instance-zona-npc-spawn"); bere se z jmenovek a cile
+--  * zmena (5 ruznych mobu) -> notifikace "Layer: 12 -> 31"
 --  * v parte se posila partakovi: "Cherri je na jinem layeru"
 local ADDON, ns = ...
 if not ns.enabled then return end
@@ -12,11 +12,16 @@ local cur, cand, candN, candAt = {}, nil, 0, 0   -- cur[instance] = layer
 local peers = {}
 LY.cur = cur
 
+-- GUID: Creature-0-SERVER-INSTANCE-ZONE-NPC-SPAWN. Cast ZONE se na Foreveru meni skoro s kazdym mobem (neni to layer),
+-- layer = SERVER (kazdy layer bezi jako jina kopie mapy)
+local samples = {}
 local function parse(guid)
   if type(guid) ~= 'string' then return nil end
-  local kind, inst, zone = guid:match('^(%a+)%-%d+%-%d+%-(%d+)%-(%d+)%-%d+%-')
+  local kind, server, inst, zone, npc = guid:match('^(%a+)%-%d+%-(%d+)%-(%d+)%-(%d+)%-(%d+)%-')
   if kind ~= 'Creature' and kind ~= 'Vehicle' then return nil end
-  return tonumber(inst), tonumber(zone)
+  table.insert(samples, 1, ('srv %s / inst %s / zona %s / npc %s'):format(server, inst, zone, npc))
+  while #samples > 8 do table.remove(samples) end
+  return tonumber(inst), tonumber(server), guid
 end
 local function myInst()
   local _, itype, _, _, _, _, _, iid = pc(GetInstanceInfo)
@@ -43,18 +48,22 @@ function LY.recv(name, msg)
   peers[name] = { inst = tonumber(inst), layer = tonumber(layer), at = GetTime() }
   if not old or old.layer ~= peers[name].layer then check(name) end
 end
-local function sample(inst, zone)
+local candG = {}
+local function sample(inst, zone, guid)
   if not (inst and zone) then return end
   local now = GetTime()
-  if cur[inst] == zone then cand, candN = nil, 0 return end
+  if cur[inst] == zone then cand, candN, candG = nil, 0, {} return end
   if cur[inst] == nil then
     cur[inst] = zone
     send()
     return
   end
-  if cand == zone and now - candAt < 30 then candN = candN + 1 else cand, candN = zone, 1 end
+  -- zmena az kdyz ji potvrdi 5 ruznych mobu za sebou (a mezitim neprislo stare cislo)
+  if cand == zone and now - candAt < 60 then
+    if not candG[guid] then candG[guid] = true candN = candN + 1 end
+  else cand, candN, candG = zone, 1, { [guid] = true } end
   candAt = now
-  if candN >= 3 then
+  if candN >= 5 then
     local old = cur[inst]
     cur[inst], cand, candN = zone, nil, 0
     if ns.db and ns.db.layerTips ~= false then
@@ -70,11 +79,13 @@ f:SetScript('OnEvent', function(_, e, u)
   if e == 'GROUP_ROSTER_UPDATE' then if C_Timer then C_Timer.After(2, send) end return end
   local unit = (e == 'PLAYER_TARGET_CHANGED' and 'target') or (e == 'UPDATE_MOUSEOVER_UNIT' and 'mouseover') or safe(u)
   if type(unit) ~= 'string' then return end
-  local inst, zone = parse(safe(pc(UnitGUID, unit)))
-  if inst and inst == myInst() then sample(inst, zone) end
+  local inst, zone, guid = parse(safe(pc(UnitGUID, unit)))
+  if inst and inst == myInst() then sample(inst, zone, guid) end
 end)
 function LY.say()
   local inst = myInst()
   ns.say(inst and cur[inst] and ('Layer: %d (mapa %d)'):format(cur[inst], inst) or 'Layer zatim neznam (zamer nejakeho moba).')
   for nm, p in pairs(peers) do ns.say(('  %s: layer %d'):format(nm, p.layer)) end
+  ns.say('Posledni vzorky z GUID mobu (pro ladeni):')
+  for _, x in ipairs(samples) do ns.say('  ' .. x) end
 end
