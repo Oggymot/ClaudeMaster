@@ -2413,6 +2413,17 @@ do
   end
   -- barva vykricniku: opakovatelny = modra ikona hry; jinak zluta ikona odbarvena do seda a obarvena podle obtiznosti
   -- (prima barva na zlute ikone michala barvy: modra -> zelena)
+  -- skupina: barva podle nejdulezitejsiho questu (bezny pred opakovatelnym, z beznych nejtezsi)
+  function R.paintGroup(b)
+    local g = b.group or { b.q }
+    local best, rep
+    for _, e in ipairs(g) do
+      if R.isRepeatable(e.id) then rep = true
+      elseif not best or (e.lvl or 0) > (best.lvl or 0) then best = e end
+    end
+    R.paintPin(b, best or g[1])
+    b.dot:SetShown(best ~= nil and rep == true)
+  end
   function R.paintPin(b, q)
     if R.isRepeatable(q.id) then
       local ok = b.t:SetTexture('Interface\\GossipFrame\\DailyQuestIcon')
@@ -2436,6 +2447,9 @@ do
   local function setupPin(b)
     b.t = b:CreateTexture(nil, 'OVERLAY') b.t:SetAllPoints() b.t:SetTexture('Interface\\GossipFrame\\AvailableQuestIcon')
     b.cnt = b:CreateFontString(nil, 'OVERLAY', 'NumberFontNormalSmall') b.cnt:SetPoint('BOTTOMRIGHT', 4, -2)
+    -- skupina obsahuje i opakovatelny quest: mala modra tecka
+    b.dot = b:CreateTexture(nil, 'OVERLAY') b.dot:SetSize(6, 6) b.dot:SetPoint('TOPRIGHT', 1, 0)
+    b.dot:SetTexture('Interface\\Buttons\\WHITE8X8') b.dot:SetVertexColor(0.3, 0.65, 1) b.dot:Hide()
     b:SetScript('OnEnter', function(self)
       local q = self.q
       if not q then return end
@@ -2557,6 +2571,7 @@ do
         if same then
           table.insert(same.group, q)
           same.cnt:SetText(#same.group)
+          R.paintGroup(same)
           x, y = nil, nil
         end
         if x and y then
@@ -2573,7 +2588,7 @@ do
           b:SetFrameLevel(lvl)
           b:ClearAllPoints() b:SetPoint('CENTER', canvas, 'TOPLEFT', x * W / scl, -y * H / scl)
           -- opakovatelny: modry vykricnik (jako ve hre), jinak barva obtiznosti
-          R.paintPin(b, q)
+          R.paintGroup(b)
           b:Show()
         end
       end
@@ -2633,7 +2648,7 @@ do
           local mkey = math.floor(qx * 2000 + 0.5) .. ':' .. math.floor(qy * 2000 + 0.5)
           local same = mplaced[mkey]
           if same then
-            table.insert(same.group, q) same.cnt:SetText(#same.group)
+            table.insert(same.group, q) same.cnt:SetText(#same.group) R.paintGroup(same)
           elseif dx * dx + dy * dy < (radius * 0.95) ^ 2 then
             n = n + 1
             local b = mpins[n]
@@ -2643,7 +2658,7 @@ do
             mplaced[mkey] = b
             b:SetSize(13, 13) b:SetFrameLevel(MM:GetFrameLevel() + 5)
             b:ClearAllPoints() b:SetPoint('CENTER', MM, 'CENTER', dx / radius * half, -dy / radius * half)
-            R.paintPin(b, q)
+            R.paintGroup(b)
             b:Show()
           end
         end
