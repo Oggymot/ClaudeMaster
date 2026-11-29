@@ -41,8 +41,11 @@ local function parse(guid)
   if not zone or zone == 0 then return nil end
   return zone
 end
+-- WoW Forever cisla v GUID kazdemu mobovi micha (kazdy mob jiny srv / zoneUID) -> layer z nich poznat nejde.
+-- Vzorky se jen sbiraji pro /cm layer; hlaseni zmeny je vypnute. Partak na jinem layeru: UnitPhaseReason (hra).
+local GUESS = false
 local function sample(zone, guid)
-  if not zone or inInstance() then return end
+  if not GUESS or not zone or inInstance() then return end
   local zk = myZone()
   if zk ~= zoneKey then zoneKey, cur, cand, candN, candG = zk, nil, nil, 0, {} end   -- nova zona: znovu
   if cur == zone then cand, candN, candG = nil, 0, {} return end
@@ -90,8 +93,7 @@ f:SetScript('OnEvent', function(_, e, u)
 end)
 function LY.recv() end   -- starsi verze posilaly LY^ (uz se nepouziva)
 function LY.say()
-  ns.say(cur and ('Layer v teto zone: %d'):format(cur) or 'Layer zatim neznam (zamer nejakeho moba).')
-  ns.say('(cislo plati jen pro tuhle zonu - kazda zona ma na stejnem layeru jine)')
+  ns.say('Vlastni layer addon nezna: WoW Forever cisla v GUID mobu micha (kazdy mob jine). Spolehlive je jen, jestli je partak na stejnem layeru:')
   if UnitPhaseReason then
     for i = 1, 4 do
       local nm = safe(pc(UnitName, 'party' .. i))
