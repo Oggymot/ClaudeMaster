@@ -856,10 +856,34 @@ local function cname(c) return c and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_C
 local SKILLNAME = { [185] = 'Cooking', [129] = 'First Aid', [356] = 'Fishing', [171] = 'Alchemy', [164] = 'Blacksmithing',
   [333] = 'Enchanting', [202] = 'Engineering', [182] = 'Herbalism', [165] = 'Leatherworking', [186] = 'Mining',
   [393] = 'Skinning', [197] = 'Tailoring', [755] = 'Jewelcrafting', [773] = 'Inscription' }
-local function moreOk(qid, inLog)
+-- alternativy: questy se stejnym predchozim questem a stejnymi cilovymi itemy (Morrowgrain Research v Darnassu
+-- vs The Mystery of Morrowgrain ve Feathermoonu) - ve hre se vylucuji, databaze to neuvadi
+local altIdx
+local function altSig(x)
+  if type(x) ~= 'table' or type(x[3]) ~= 'table' or type(x[10]) ~= 'table' or not x[3][1] or not x[10][1] then return nil end
+  local a, b = {}, {}
+  for _, v in ipairs(x[3]) do a[#a + 1] = v end
+  for _, v in ipairs(x[10]) do b[#b + 1] = v end
+  table.sort(a) table.sort(b)
+  return table.concat(a, ',') .. '|' .. table.concat(b, ',')
+end
+local function alternatives(qid)
+  if not altIdx then
+    altIdx = {}
+    for q, x in pairs(DB.qx) do
+      local sg = altSig(x)
+      if sg then altIdx[sg] = altIdx[sg] or {} table.insert(altIdx[sg], q) end
+    end
+  end
+  return altIdx[altSig(DB.qx[qid]) or ''] or {}
+end
+local function moreOk(qid, inLog, depth)
   local x = DB.qx[qid]
   if type(x) ~= 'table' then return true end
   inLog = inLog or {}
+  for _, a in ipairs(alternatives(qid)) do
+    if a ~= qid and (done(a) or inLog[a]) then return false end
+  end
   if type(x[4]) == 'table' and x[4][1] then
     local any = false
     for _, p in ipairs(x[4]) do if done(p) or not DB.quest[p] then any = true break end end
@@ -870,6 +894,8 @@ local function moreOk(qid, inLog)
   end
   local bc = tonumber(x[6])
   if bc and (done(bc) or inLog[bc]) then return false end
+  -- odkaz na quest, ktery uz nedostanes (alternativa hotova) -> taky ne
+  if bc and (depth or 0) < 2 and DB.qx[bc] and not moreOk(bc, inLog, (depth or 0) + 1) then return false end
   if type(x[14]) == 'table' and x[14][1] then
     local nm = SKILLNAME[x[14][1]]
     local profs = nm and ns.Gear and ns.Gear.myProfs and ns.Gear.myProfs()
