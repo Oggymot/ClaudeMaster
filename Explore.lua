@@ -631,110 +631,6 @@ local function spotRow(icon, key, me, label)
   return row
 end
 
-function X.quest(qid)
-  local D, out = DB(), {}
-  local info = D.quest[qid]
-  if not info then return { { text = '|cff9aa6b8Quest neni v databazi.|r' } }, '?' end
-  local me = R().playerPos()
-  local x = type(D.qx[qid]) == 'table' and D.qx[qid] or {}
-  local v = R().value(qid, R().inLogSet()[qid] or false)
-  local maxXP = safeNum(pc(UnitXPMax, 'player'))
-  out[#out + 1] = { hero = true, icon = ICON.quest, title = ('|cffffd200%s|r'):format(info[1]),
-    sub = ('level %d, od levelu %d%s'):format(info[2] or 0, info[3] or 1, R().done(qid) and ' - uz mas hotovo' or ''),
-    right = v and R().valueText(v) or '', link = 'quest:' .. qid, tip = v and R().valueTip(v) or nil }
-  out[#out + 1] = { head = 'Kde' }
-  for _, k in ipairs(D.qg[qid] or {}) do
-    if R().factionOk(k) then out[#out + 1] = spotRow(ICON.give, k, me, 'zadava') end
-  end
-  local op, od = R().objective(qid, me)
-  if op then out[#out + 1] = { icon = ICON.zone, title = 'Misto plneni', sub = where(op), right2 = yd(od), p = op } end
-  for _, k in ipairs(D.qe[qid] or {}) do
-    if R().factionOk(k) then out[#out + 1] = spotRow('Interface\\GossipFrame\\ActiveQuestIcon', k, me, 'odevzdat') end
-  end
-  local rw = rewards(qid)
-  local fac = type(x[15]) == 'table' and x[15]
-  if #rw > 0 or fac then out[#out + 1] = { head = 'Odmeny' } end
-  for _, id in ipairs(rw) do out[#out + 1] = itemRow(id, 'odmena (nekdy na vyber)', me) end
-  if fac and fac[1] then
-    local get = GetFactionInfoByID or (C_Reputation and C_Reputation.GetFactionDataByID)
-    local fi = get and pc(get, fac[1])
-    local fname = type(fi) == 'table' and safe(fi.name) or (type(fi) == 'string' and fi) or ('frakce ' .. fac[1])
-    out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Note_02', title = fname, sub = 'reputace', right = ('|cff66ccff+%d|r'):format(fac[2] or 0) }
-  end
-  -- cile (x[8] = moby k zabiti, x[10] = itemy)
-  local mobs, items = type(x[8]) == 'table' and x[8] or {}, type(x[10]) == 'table' and x[10] or {}
-  if #mobs + #items > 0 then out[#out + 1] = { head = 'Cile' } end
-  for _, nid in ipairs(mobs) do
-    if D.npc[nid] then local r = spotRow(ICON.rare, 'c' .. nid, me, 'zabit') out[#out + 1] = r end
-  end
-  for _, iid in ipairs(items) do
-    if D.item[iid] then
-      local src = 'ziskat'
-      local dl = D.drop[iid]
-      if dl then src = ('ziskat - pada z %s (%.0f %%)'):format(R().npcName('c' .. dl[1]), (dl[2] or 0) / 100) end
-      out[#out + 1] = itemRow(iid, src, me)
-    end
-  end
-  -- retez: predtim / odemkne / dalsi kroky
-  local pre = {}
-  for _, q in ipairs(type(x[3]) == 'table' and x[3] or {}) do pre[#pre + 1] = q end
-  for _, q in ipairs(X.prevOf(qid)) do
-    local dup for _, p in ipairs(pre) do if p == q then dup = true end end
-    if not dup then pre[#pre + 1] = q end
-  end
-  local opens = X.unlocks(qid)
-  if #pre > 0 then
-    out[#out + 1] = { head = 'Predtim' .. (#pre > 1 and ' (staci jeden z nich)' or '') }
-    for _, q in ipairs(pre) do local r = qrow(q, me) if r then out[#out + 1] = r end end
-  end
-  local nx = x[7]
-  local nx2 = nx and type(D.qx[nx]) == 'table' and D.qx[nx][7]
-  if nx2 then   -- retez se vypise cely nize
-    for i = #opens, 1, -1 do if opens[i] == nx then table.remove(opens, i) end end
-  end
-  if #opens > 0 then
-    out[#out + 1] = { head = 'Odemkne' }
-    for i, q in ipairs(opens) do if i > 8 then break end local r = qrow(q, me) if r then out[#out + 1] = r end end
-  end
-  -- cely retez dal (jen kdyz je delsi nez jeden krok)
-  local chain, seen, cur = {}, { [qid] = true }, x[7]
-  while cur and D.quest[cur] and not seen[cur] and #chain < 10 do
-    chain[#chain + 1] = cur seen[cur] = true
-    local cx = D.qx[cur]
-    cur = type(cx) == 'table' and cx[7] or nil
-  end
-  if #chain > 1 then
-    local sum, money, hard = 0, 0, 0
-    for _, q in ipairs(chain) do
-      local r = D.qrw[q]
-      -- XP podle tveho levelu (u nizsich questu mene) a s opravou chyb databaze
-      local v = R().value and R().value(q, false)
-      sum = sum + ((v and v.xp) or (R().dbXP and R().dbXP(q)) or 0)
-      money = money + ((type(r) == 'table' and tonumber(r[1])) or 0)
-    end
-    out[#out + 1] = { head = ('Cely retez dal: %d kroku, \226\137\136%d XP'):format(#chain, sum) }
-    for i, q in ipairs(chain) do
-      -- elitni / dungeon krok: varovani (sam to nedas)
-      local tag = R().questTag and R().questTag(q)
-      local tg = tag == 'dungeon' and ' |cffff9933dungeon|r' or (tag == 'raid' and ' |cffff5555raid|r' or (tag == 'elite' and ' |cffff9933elitni|r' or ''))
-      if tag then hard = hard + 1 end
-      local r = qrow(q, me, i .. '. krok' .. tg) if r then out[#out + 1] = r end
-    end
-    if hard > 0 then out[#out + 1] = { text = ('|cffff9933Pozor: %d %s retezu je elitni / dungeon - sam to nedas.|r'):format(hard, hard == 1 and 'krok' or 'kroky') } end
-    -- odmena na konci retezu
-    local last = chain[#chain]
-    local lr = D.qrw[last]
-    local fin = {}
-    if type(lr) == 'table' then for _, k in ipairs({ 3, 4 }) do if type(lr[k]) == 'table' then for _, iid in ipairs(lr[k]) do fin[#fin + 1] = iid end end end end
-    for _, iid in ipairs(rewards(last)) do local dup for _, f2 in ipairs(fin) do if f2 == iid then dup = true end end if not dup then fin[#fin + 1] = iid end end
-    if fin[1] or money > 0 then
-      out[#out + 1] = { head = 'Na konci retezu' .. (money > 0 and ns.coin and ('  (celkem ' .. ns.coin(money) .. ')') or '') }
-      for i, iid in ipairs(fin) do if i > 6 then break end out[#out + 1] = itemRow(iid, 'odmena za posledni krok', me) end
-    end
-  end
-  return out, info[1]
-end
-
 -- inverzni indexy retezu: [q] = questy, ktere q odemkne (x[3] predpoklad, x[7] dalsi krok); [q] = predchozi krok
 local unl, prev
 local function chainIdx()
@@ -754,9 +650,167 @@ local function chainIdx()
   end
 end
 local function forMe(q)
+  if R().classOk and not R().classOk(q) then return false end   -- i rasa (questy druhe frakce)
   for _, k in ipairs(DB().qg[q] or {}) do if R().factionOk(k) then return true end end
   return not DB().qg[q]
 end
+function X.quest(qid)
+  local D, out = DB(), {}
+  local info = D.quest[qid]
+  if not info then return { { text = '|cff9aa6b8Quest neni v databazi.|r' } }, '?' end
+  local me = R().playerPos()
+  local x = type(D.qx[qid]) == 'table' and D.qx[qid] or {}
+  local inLogSet = R().inLogSet()
+  local v = R().value(qid, inLogSet[qid] or false)
+  local function state(q)
+    if R().done(q) then return '|cff40ff60hotovo|r' end
+    if inLogSet[q] then return '|cff66ccffv logu|r' end
+    return nil
+  end
+  local function giverOf(q)
+    for _, k in ipairs(D.qg[q] or {}) do if R().factionOk(k) then return k end end
+  end
+  local function enderOf(q)
+    for _, k in ipairs(D.qe[q] or {}) do if R().factionOk(k) then return k end end
+  end
+  local st = state(qid)
+  local dname = R().dungeonOf and R().dungeonOf(qid)
+  out[#out + 1] = { hero = true, icon = ICON.quest, title = ('|cffffd200%s|r'):format(info[1]),
+    sub = ('level %d, od levelu %d%s%s%s'):format(info[2] or 0, info[3] or 1, st and (' - ' .. st) or '',
+      R().isRepeatable and R().isRepeatable(qid) and ' - |cff4da6ffopakovatelny|r' or '',
+      dname and (' - |cffff9933dungeon ' .. dname .. '|r') or ''),
+    right = v and R().valueText(v) or '', link = 'quest:' .. qid, tip = v and R().valueTip(v) or nil }
+
+  -- 1) POSTUP: vzit -> splnit -> odevzdat
+  out[#out + 1] = { head = 'Postup' }
+  local g = giverOf(qid)
+  if g then out[#out + 1] = spotRow(ICON.give, g, me, '1. vzit quest') end
+  local mobs, items = type(x[8]) == 'table' and x[8] or {}, type(x[10]) == 'table' and x[10] or {}
+  local any = false
+  for _, nid in ipairs(mobs) do
+    if D.npc[nid] then any = true out[#out + 1] = spotRow(ICON.rare, 'c' .. nid, me, '2. zabit') end
+  end
+  for _, iid in ipairs(items) do
+    if D.item[iid] then
+      any = true
+      local src = '2. ziskat'
+      local dl = D.drop[iid]
+      if dl then
+        local bn, bc = nil, 0
+        for j2 = 1, #dl - 1, 2 do if (dl[j2 + 1] or 0) > bc then bn, bc = dl[j2], dl[j2 + 1] end end
+        if bn then src = ('2. ziskat - pada z %s (%.0f %%)'):format(R().npcName('c' .. bn), bc / 100) end
+      elseif D.odrop and D.odrop[iid] then src = '2. ziskat - sebrat (objekt)'
+      elseif D.rew and D.rew[iid] then src = '2. ziskat - odmena jineho questu' end
+      out[#out + 1] = itemRow(iid, src, me)
+    end
+  end
+  local op, od = R().objective(qid, me)
+  if op and (any or not enderOf(qid)) then out[#out + 1] = { icon = ICON.zone, title = 'Misto plneni', sub = '2. ' .. where(op), right2 = yd(od), p = op } end
+  local e = enderOf(qid)
+  if e then
+    local same = e == g
+    out[#out + 1] = spotRow('Interface\\GossipFrame\\ActiveQuestIcon', e, me, (any and '3.' or '2.') .. (same and ' odevzdat (tamtez)' or ' odevzdat'))
+  end
+
+  -- 2) RETEZ: vsechny kroky (predchozi + tento + dalsi), u kazdeho odkud -> kam a stav
+  chainIdx()
+  -- krok retezu: x[7] (dalsi), nebo quest s predpokladem = tento, ktery se bere tam, kde se tento odevzdava
+  local function sameSpot(a, b)
+    for _, k1 in ipairs(D.qe[a] or {}) do for _, k2 in ipairs(D.qg[b] or {}) do if k1 == k2 then return true end end end
+  end
+  local function nextOf(q)
+    local cx = D.qx[q]
+    local n7 = type(cx) == 'table' and cx[7]
+    if n7 and D.quest[n7] and forMe(n7) then return n7 end
+    for _, u in ipairs(unl[q] or {}) do if forMe(u) and sameSpot(q, u) then return u end end
+  end
+  local function prevOf1(q)
+    for _, p2 in ipairs(prev[q] or {}) do if forMe(p2) then return p2 end end
+    local cx = D.qx[q]
+    for _, p2 in ipairs(type(cx) == 'table' and type(cx[3]) == 'table' and cx[3] or {}) do
+      if D.quest[p2] and forMe(p2) and sameSpot(p2, q) then return p2 end
+    end
+  end
+  local back, seenB, cur = {}, { [qid] = true }, qid
+  for _ = 1, 10 do
+    local pv = prevOf1(cur)
+    if not pv or seenB[pv] then break end
+    table.insert(back, 1, pv) seenB[pv] = true cur = pv
+  end
+  local chain = {}
+  for _, q in ipairs(back) do chain[#chain + 1] = q end
+  chain[#chain + 1] = qid
+  local seenF, nx = { [qid] = true }, nextOf(qid)
+  while nx and D.quest[nx] and not seenF[nx] and #chain < 15 do
+    chain[#chain + 1] = nx seenF[nx] = true
+    nx = nextOf(nx)
+  end
+  if #chain > 1 then
+    local sum, left = 0, 0
+    for _, q in ipairs(chain) do
+      local qv = R().value and R().value(q, false)
+      local xp = (qv and qv.xp) or (R().dbXP and R().dbXP(q)) or 0
+      sum = sum + xp
+      if not R().done(q) then left = left + xp end
+    end
+    out[#out + 1] = { head = ('Retez: %d kroku  |cff9aa6b8(zbyva \226\137\136%d XP z %d)|r'):format(#chain, left, sum) }
+    for i2, q in ipairs(chain) do
+      local qi = D.quest[q]
+      local gk, ek = giverOf(q), enderOf(q)
+      local route = (gk and R().npcName(gk) or '?') .. ((ek and ek ~= gk) and (' -> ' .. R().npcName(ek)) or '')
+      local s2 = q == qid and '|cffffd200<- tento|r' or state(q) or '|cff9aa6b8dalsi|r'
+      local tag = R().questTag and R().questTag(q)
+      local tg = (tag == 'dungeon' or tag == 'raid') and ' |cffff9933dungeon|r' or (tag == 'elite' and ' |cffff9933elitni|r' or '')
+      local qv = R().value and R().value(q, false)
+      local gp, gd = gk and firstSpot(gk, me)
+      out[#out + 1] = { icon = ICON.quest, title = ('%d. %s%s'):format(i2, q == qid and ('|cffffd200' .. (qi and qi[1] or '?') .. '|r') or (qi and qi[1] or '?'), tg),
+        sub = route .. '  ' .. s2, right = qv and R().valueText(qv) or '', right2 = yd(gd), p = gp, link = 'quest:' .. q,
+        open = q ~= qid and function() return X.quest(q) end or nil }
+    end
+    -- odmena na konci retezu
+    local last = chain[#chain]
+    if last ~= qid then
+      local lr = D.qrw[last]
+      local fin = {}
+      if type(lr) == 'table' then for _, k in ipairs({ 3, 4 }) do if type(lr[k]) == 'table' then for _, iid in ipairs(lr[k]) do fin[#fin + 1] = iid end end end end
+      for i3, iid in ipairs(fin) do if i3 > 4 then break end out[#out + 1] = itemRow(iid, 'odmena na konci retezu', me) end
+    end
+  end
+
+  -- 3) ODMENY tohoto questu
+  local rw = {}
+  local qr = D.qrw[qid]
+  if type(qr) == 'table' then for _, k in ipairs({ 3, 4 }) do if type(qr[k]) == 'table' then for _, iid in ipairs(qr[k]) do rw[#rw + 1] = iid end end end end
+  if not rw[1] then rw = rewards(qid) end
+  local fac = type(x[15]) == 'table' and x[15]
+  if #rw > 0 or fac then out[#out + 1] = { head = 'Odmeny' } end
+  for _, id in ipairs(rw) do out[#out + 1] = itemRow(id, (type(qr) == 'table' and type(qr[3]) == 'table') and 'na vyber' or 'odmena', me) end
+  if fac and fac[1] then
+    local get = GetFactionInfoByID or (C_Reputation and C_Reputation.GetFactionDataByID)
+    local fi = get and pc(get, fac[1])
+    local fname = type(fi) == 'table' and safe(fi.name) or (type(fi) == 'string' and fi) or ('frakce ' .. fac[1])
+    out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Note_02', title = fname, sub = 'reputace', right = ('|cff66ccff+%d|r'):format(fac[2] or 0) }
+  end
+
+  -- 4) ODEMKNE: questy mimo retez, ktere tenhle zpristupni
+  local inChain = {}
+  for _, q in ipairs(chain) do inChain[q] = true end
+  local opens = {}
+  for _, q in ipairs(X.unlocks(qid)) do if not inChain[q] then opens[#opens + 1] = q end end
+  if #opens > 0 then
+    out[#out + 1] = { head = 'Odemkne i' }
+    for i2, q in ipairs(opens) do if i2 > 8 then break end local r = qrow(q, me) if r then out[#out + 1] = r end end
+  end
+  -- predpoklady mimo retez
+  local pre = {}
+  for _, q in ipairs(type(x[3]) == 'table' and x[3] or {}) do if not inChain[q] then pre[#pre + 1] = q end end
+  if #pre > 0 then
+    out[#out + 1] = { head = 'Nejdriv musis mit hotove' }
+    for _, q in ipairs(pre) do local r = qrow(q, me) if r then out[#out + 1] = r end end
+  end
+  return out, info[1]
+end
+
 function X.unlocks(q)
   chainIdx()
   local out = {}
