@@ -316,6 +316,15 @@ local function xpFactor(qlvl)
   elseif d >= 7 then return 0.6 elseif d >= 6 then return 0.8 end
   return 1
 end
+-- XP questu z ForeverDB: u casti questu (hlavne level 50+) je hodnota 10x vetsi nez ve hre
+-- (Strange Sources 58000 vs 5800, median na levelu 60 66000 vs 6600). Nad 20000 -> deleno 10.
+function R.dbXP(qid)
+  local r = DB and DB.qrw and DB.qrw[qid]
+  local xp = type(r) == 'table' and tonumber(r[2]) or nil
+  if not xp then return nil end
+  if xp >= 20000 then xp = math.floor(xp / 10 + 0.5) end
+  return xp
+end
 local vcache = {}
 local UP = '|TInterface\\AddOns\\ClaudeMaster\\Textures\\UpgradeArrow:12:12|t'
 function R.value(qid, inLog)
@@ -327,7 +336,8 @@ function R.value(qid, inLog)
   if not v.xp or v.xp == 0 then
     local r = DB.qrw and DB.qrw[qid]
     local info = DB.quest[qid]
-    if type(r) == 'table' and r[2] then v.xp = math.floor(r[2] * xpFactor(info and info[2])) v.est = true end
+    local dx = R.dbXP(qid)
+    if dx then v.xp = math.floor(dx * xpFactor(info and info[2])) v.est = true end
   end
   -- odmeny (jen quest v logu - hra je zna presne): nejlepsi vylepseni podle vah gearu
   if inLog and GetQuestLogItemLink then

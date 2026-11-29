@@ -93,7 +93,7 @@ function X.leveling()
         local z = zones[s.map] or { map = s.map, n = 0, xp = 0, p = s }
         z.n = z.n + 1
         local r = D.qrw and D.qrw[qid]
-        z.xp = z.xp + ((type(r) == 'table' and r[2]) or 0)
+        z.xp = z.xp + (R().dbXP and R().dbXP(qid) or (type(r) == 'table' and r[2]) or 0)
         zones[s.map] = z
       end
     end
@@ -707,7 +707,9 @@ function X.quest(qid)
     local sum, money, hard = 0, 0, 0
     for _, q in ipairs(chain) do
       local r = D.qrw[q]
-      sum = sum + ((type(r) == 'table' and r[2]) or 0)
+      -- XP podle tveho levelu (u nizsich questu mene) a s opravou chyb databaze
+      local v = R().value and R().value(q, false)
+      sum = sum + ((v and v.xp) or (R().dbXP and R().dbXP(q)) or 0)
       money = money + ((type(r) == 'table' and tonumber(r[1])) or 0)
     end
     out[#out + 1] = { head = ('Cely retez dal: %d kroku, \226\137\136%d XP'):format(#chain, sum) }
