@@ -34,7 +34,7 @@ end
 ------------------------------------------------------------------------------------------
 -- Celou databazi (~40 MB) neni dobre drzet v pameti kvuli tooltipum (zpomaluje GC = trhane FPS).
 -- Proto se z ni jednou vytahne mala cache retezcu (ns.db.fdbc) a ta se pouziva i v dalsich sezenich.
-local CACHE_SCHEMA = 11   -- zvysit pri kazde zmene obsahu cache (kontrola i ulozeni pouzivaji tuto hodnotu)
+local CACHE_SCHEMA = 12   -- zvysit pri kazde zmene obsahu cache (kontrola i ulozeni pouzivaji tuto hodnotu)
 local function FDB() return ns.Route and ns.Route.DB and ns.Route.DB() end
 local function fdbVersion()
   local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
@@ -84,10 +84,12 @@ function MD.buildCache()
       if sa ~= sb then return sa > sb end
       return a.id < b.id
     end)
-    local parts = {}
-    for i = 1, math.min(6, #l) do
-      local d = l[i]
-      parts[i] = ('%d~%s~%s~%s'):format(d.id, ('%.2f'):format(d.chance):gsub('%.?0+$', ''), d.kind, d.name:gsub('[~;]', ''))
+    -- vsechny questove predmety (az 12) + 6 nejlepsich ostatnich
+    local parts, nq, no = {}, 0, 0
+    for _, d in ipairs(l) do
+      local take = false
+      if d.kind == 'q' then nq = nq + 1 take = nq <= 12 else no = no + 1 take = no <= 6 end
+      if take then parts[#parts + 1] = ('%d~%s~%s~%s'):format(d.id, ('%.2f'):format(d.chance):gsub('%.?0+$', ''), d.kind, d.name:gsub('[~;]', '')) end
     end
     drops[npc] = table.concat(parts, ';')
   end
