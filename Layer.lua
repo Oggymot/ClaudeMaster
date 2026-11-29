@@ -140,7 +140,7 @@ end
 local f = CreateFrame('Frame')
 for _, e in ipairs({ 'PLAYER_TARGET_CHANGED', 'UPDATE_MOUSEOVER_UNIT', 'NAME_PLATE_UNIT_ADDED', 'UNIT_PHASE', 'PLAYER_SOFT_INTERACT_CHANGED',
   'ZONE_CHANGED_NEW_AREA', 'PLAYER_ENTERING_WORLD', 'GROUP_ROSTER_UPDATE',
-  'SHARD_TRANSFER_IMMINENT', 'SHARD_TRANSFER', 'SHARD_TRANSFER_CANCELLED' }) do
+  'SHARD_TRANSFER_IMMINENT', 'SHARD_TRANSFER', 'SHARD_TRANSFER_CANCELLED', 'NAME_PLATE_UNIT_REMOVED' }) do
   pcall(f.RegisterEvent, f, e)
 end
 -- partak v jinem shardu / layeru: UnitPhaseReason (hra)
@@ -160,8 +160,47 @@ local function checkParty()
     end
   end
 end
-local groupN, loginAt = 0, GetTime()
 local ICON = 'Interface\\Icons\\Spell_Arcane_PortalDalaran'
+local loginAt = GetTime()
+-- TICHA zmena layeru (hra nic neposle, treba i v boji): "svet se obnovi" = vetsina jmenovek naraz zmizi
+-- a objevi se nove. Podminky: aspon 5 a 70 % jmenovek do 0.7 s, hrac se skoro nehnul, neleti, ne hned po nacteni.
+local plates, plateN, gone, quietAt, lastQuiet = {}, 0, {}, nil, -99
+local function myPos() return ns.Route and ns.Route.playerPos and ns.Route.playerPos() end
+local function plateAdded(u)
+  if not plates[u] then plates[u] = true plateN = plateN + 1 end
+  -- po hromadnem zmizeni prichazi nove: potvrzeni
+  if quietAt and GetTime() - quietAt.t < 4 then
+    quietAt.added = quietAt.added + 1
+    if quietAt.added >= 3 then
+      local q = quietAt
+      quietAt = nil
+      local now = GetTime()
+      if now - lastQuiet > 60 and now - lastTransfer > 15 and now - loginAt > 15 and ns.db and ns.db.layerTips ~= false then
+        lastQuiet = now
+        ns.toast('|cff66ccffNejspis zmena layeru|r - svet kolem tebe se obnovil (zmizelo ' .. q.n .. ' jmenovek naraz)', ICON)
+        restart(myZone(), false)
+      end
+    end
+  end
+end
+local function plateRemoved(u)
+  if not plates[u] then return end
+  local dead = safeBool(pc(UnitIsDead, u)) == true
+  plates[u] = nil plateN = plateN - 1
+  if dead then return end
+  local now = GetTime()
+  gone[#gone + 1] = now
+  while gone[1] and now - gone[1] > 0.7 do table.remove(gone, 1) end
+  if #gone == 1 then gone.before = plateN + 1 gone.pos = myPos() end
+  if #gone >= 5 and #gone >= 0.7 * (gone.before or 99) and not quietAt then
+    local onTaxi = UnitOnTaxi and safeBool(pc(UnitOnTaxi, 'player')) == true
+    local p0, p1 = gone.pos, myPos()
+    local moved = (p0 and p1 and p0.c == p1.c) and math.sqrt((p0.x - p1.x) ^ 2 + (p0.y - p1.y) ^ 2) or 999
+    if not onTaxi and moved < 20 and not inInstance() then quietAt = { t = now, n = #gone, added = 0 } end
+    gone = {}
+  end
+end
+local groupN = 0
 local function evictLeft()
   if type(GetEvictionTimeRemaining) ~= 'function' then return nil end
   local left = safeNum(pc(GetEvictionTimeRemaining))
@@ -169,6 +208,8 @@ local function evictLeft()
 end
 f:SetScript('OnEvent', function(_, e, u)
   local tips = ns.db and ns.db.layerTips ~= false
+  if e == 'NAME_PLATE_UNIT_REMOVED' then local uu = safe(u) if type(uu) == 'string' then pcall(plateRemoved, uu) end return end
+  if e == 'NAME_PLATE_UNIT_ADDED' then local uu = safe(u) if type(uu) == 'string' then pcall(plateAdded, uu) end end
   if e == 'SHARD_TRANSFER_IMMINENT' then
     local left = evictLeft()
     if tips then ns.toast(left and ('|cffffd200Hra te za %d s presune na jiny layer|r (svet se obnovi)'):format(math.floor(left + 0.5))
@@ -205,6 +246,7 @@ f:SetScript('OnEvent', function(_, e, u)
 end)
 function LY.recv() end   -- starsi verze posilaly LY^
 LY._seen = seen
+LY._plate = function(add, u) if add then plateAdded(u) else plateRemoved(u) end end
 LY._restart = function(hop) restart(myZone(), hop) end
 function LY.current()
   local z = zones[myZone() or 0]
