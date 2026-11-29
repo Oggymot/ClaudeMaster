@@ -1,91 +1,106 @@
 -- ClaudeMaster: layer (WoW Forever layering)
---  * layer = cislo serveru v GUID mobu ("Creature-0-SERVER-instance-zona-npc-spawn"); bere se z jmenovek a cile
---  * zmena (5 ruznych mobu) -> notifikace "Layer: 12 -> 31"
---  * v parte se posila partakovi: "Cherri je na jinem layeru"
+--  * GUID mobu: Creature-0-server-instance-ZONEUID-npc-spawn. ZONEUID = layer, ale JEN v ramci jedne zony
+--    (kazda zona ma na stejnem layeru jine cislo) -> sleduje se pro aktualni zonu, pri zmene zony se zacina znovu
+--    (stejne jako Forever addony Capa / MMT)
+--  * zmena layeru v te same zone: potvrdi ji 5 ruznych mobu za sebou -> notifikace
+--  * partak na jinem layeru: hra to rekne sama (UnitPhaseReason = Sharding)
 local ADDON, ns = ...
 if not ns.enabled then return end
-local pc, safe = ns.pc, ns.safe
+local pc, safe, safeNum = ns.pc, ns.safe, ns.safeNum
 
 local LY = {}
 ns.Layer = LY
-local cur, cand, candN, candAt = {}, nil, 0, 0   -- cur[instance] = layer
-local peers = {}
-LY.cur = cur
-
--- GUID: Creature-0-SERVER-INSTANCE-ZONE-NPC-SPAWN. Cast ZONE se na Foreveru meni skoro s kazdym mobem (neni to layer),
--- layer = SERVER (kazdy layer bezi jako jina kopie mapy)
+local zoneKey, cur = nil, nil
+local cand, candN, candG, candAt = nil, 0, {}, 0
 local samples = {}
+
+local function myZone()
+  local m = C_Map and safeNum(pc(C_Map.GetBestMapForUnit, 'player'))
+  -- podzona / mesto -> zona (at prechod do vesnice neni "jina zona")
+  local guard = 0
+  while m and guard < 5 do
+    local i = C_Map.GetMapInfo and pc(C_Map.GetMapInfo, m)
+    local t = type(i) == 'table' and safeNum(i.mapType)
+    if not t or t <= 3 then break end
+    m = safeNum(i.parentMapID) guard = guard + 1
+  end
+  return m
+end
+local function inInstance()
+  local _, itype = pc(GetInstanceInfo)
+  itype = safe(itype)
+  return itype and itype ~= 'none'
+end
 local function parse(guid)
   if type(guid) ~= 'string' then return nil end
   local kind, server, inst, zone, npc = guid:match('^(%a+)%-%d+%-(%d+)%-(%d+)%-(%d+)%-(%d+)%-')
   if kind ~= 'Creature' and kind ~= 'Vehicle' then return nil end
-  table.insert(samples, 1, ('srv %s / inst %s / zona %s / npc %s'):format(server, inst, zone, npc))
+  table.insert(samples, 1, ('srv %s / inst %s / zoneUID %s / npc %s'):format(server, inst, zone, npc))
   while #samples > 8 do table.remove(samples) end
-  return tonumber(inst), tonumber(server), guid
+  zone = tonumber(zone)
+  if not zone or zone == 0 then return nil end
+  return zone
 end
-local function myInst()
-  local _, itype, _, _, _, _, _, iid = pc(GetInstanceInfo)
-  if safe(itype) and safe(itype) ~= 'none' then return nil end   -- v instanci (dungeon) se layer neresi
-  return tonumber(safe(iid))
-end
-local function send()
-  local D = ns.Duo
-  local inst = myInst()
-  if inst and cur[inst] and D and D.rawSend and IsInGroup and IsInGroup() then D.rawSend(('LY^%d:%d'):format(inst, cur[inst])) end
-end
-local function check(name)
-  local inst = myInst()
-  local p = peers[name]
-  if not (inst and p and cur[inst] and p.inst == inst) then return end
-  if p.layer ~= cur[inst] then
-    ns.toast(('|cffff9933%s je na jinem layeru|r (%d, ty %d) - pozvete se znovu do party / prelogujte'):format(name, p.layer, cur[inst]), 'Interface\\Icons\\Spell_Arcane_PortalDalaran')
-  end
-end
-function LY.recv(name, msg)
-  local inst, layer = msg:match('^LY%^(%d+):(%d+)')
-  if not inst then return end
-  local old = peers[name]
-  peers[name] = { inst = tonumber(inst), layer = tonumber(layer), at = GetTime() }
-  if not old or old.layer ~= peers[name].layer then check(name) end
-end
-local candG = {}
-local function sample(inst, zone, guid)
-  if not (inst and zone) then return end
+local function sample(zone, guid)
+  if not zone or inInstance() then return end
+  local zk = myZone()
+  if zk ~= zoneKey then zoneKey, cur, cand, candN, candG = zk, nil, nil, 0, {} end   -- nova zona: znovu
+  if cur == zone then cand, candN, candG = nil, 0, {} return end
+  if cur == nil then cur = zone return end
   local now = GetTime()
-  if cur[inst] == zone then cand, candN, candG = nil, 0, {} return end
-  if cur[inst] == nil then
-    cur[inst] = zone
-    send()
-    return
-  end
-  -- zmena az kdyz ji potvrdi 5 ruznych mobu za sebou (a mezitim neprislo stare cislo)
   if cand == zone and now - candAt < 60 then
     if not candG[guid] then candG[guid] = true candN = candN + 1 end
   else cand, candN, candG = zone, 1, { [guid] = true } end
   candAt = now
   if candN >= 5 then
-    local old = cur[inst]
-    cur[inst], cand, candN = zone, nil, 0
+    cur, cand, candN, candG = zone, nil, 0, {}
     if ns.db and ns.db.layerTips ~= false then
-      ns.toast(('|cff66ccffLayer zmenen:|r %d -> %d'):format(old, zone), 'Interface\\Icons\\Spell_Arcane_PortalDalaran')
+      ns.toast('|cff66ccffZmena layeru|r v teto zone', 'Interface\\Icons\\Spell_Arcane_PortalDalaran')
     end
-    send()
-    for nm in pairs(peers) do check(nm) end
   end
 end
 local f = CreateFrame('Frame')
-for _, e in ipairs({ 'NAME_PLATE_UNIT_ADDED', 'PLAYER_TARGET_CHANGED', 'UPDATE_MOUSEOVER_UNIT', 'GROUP_ROSTER_UPDATE' }) do pcall(f.RegisterEvent, f, e) end
+for _, e in ipairs({ 'PLAYER_TARGET_CHANGED', 'UPDATE_MOUSEOVER_UNIT', 'NAME_PLATE_UNIT_ADDED', 'ZONE_CHANGED_NEW_AREA', 'PLAYER_ENTERING_WORLD', 'UNIT_PHASE' }) do
+  pcall(f.RegisterEvent, f, e)
+end
+-- partak v jinem shardu / layeru: UnitPhaseReason (hra)
+local phaseWarned = {}
+local function checkParty()
+  if not (UnitPhaseReason and ns.db and ns.db.layerTips ~= false) then return end
+  local shard = Enum and Enum.PhaseReason and Enum.PhaseReason.Sharding or 1
+  for i = 1, 4 do
+    local u = 'party' .. i
+    local nm = safe(pc(UnitName, u))
+    if type(nm) == 'string' then
+      local r = safeNum(pc(UnitPhaseReason, u))
+      if r == shard and not phaseWarned[nm] then
+        phaseWarned[nm] = true
+        ns.toast(('|cffff9933%s je na jinem layeru|r - pozvete se znovu do party'):format(nm), 'Interface\\Icons\\Spell_Arcane_PortalDalaran')
+      elseif r ~= shard then phaseWarned[nm] = nil end
+    end
+  end
+end
 f:SetScript('OnEvent', function(_, e, u)
-  if e == 'GROUP_ROSTER_UPDATE' then if C_Timer then C_Timer.After(2, send) end return end
+  if e == 'ZONE_CHANGED_NEW_AREA' or e == 'PLAYER_ENTERING_WORLD' then zoneKey, cur = nil, nil return end
+  if e == 'UNIT_PHASE' then if C_Timer then C_Timer.After(1, checkParty) end return end
   local unit = (e == 'PLAYER_TARGET_CHANGED' and 'target') or (e == 'UPDATE_MOUSEOVER_UNIT' and 'mouseover') or safe(u)
   if type(unit) ~= 'string' then return end
-  local inst, zone, guid = parse(safe(pc(UnitGUID, unit)))
-  if inst and inst == myInst() then sample(inst, zone, guid) end
+  local g = safe(pc(UnitGUID, unit))
+  sample(parse(g), g)
 end)
+function LY.recv() end   -- starsi verze posilaly LY^ (uz se nepouziva)
 function LY.say()
-  local inst = myInst()
-  ns.say(inst and cur[inst] and ('Layer: %d (mapa %d)'):format(cur[inst], inst) or 'Layer zatim neznam (zamer nejakeho moba).')
-  for nm, p in pairs(peers) do ns.say(('  %s: layer %d'):format(nm, p.layer)) end
-  ns.say('Posledni vzorky z GUID mobu (pro ladeni):')
+  ns.say(cur and ('Layer v teto zone: %d'):format(cur) or 'Layer zatim neznam (zamer nejakeho moba).')
+  ns.say('(cislo plati jen pro tuhle zonu - kazda zona ma na stejnem layeru jine)')
+  if UnitPhaseReason then
+    for i = 1, 4 do
+      local nm = safe(pc(UnitName, 'party' .. i))
+      if type(nm) == 'string' then
+        local r = safeNum(pc(UnitPhaseReason, 'party' .. i))
+        ns.say(('  %s: %s'):format(nm, r and ('jina faze / layer (duvod %d)'):format(r) or 'stejny layer'))
+      end
+    end
+  end
+  ns.say('Posledni vzorky z GUID mobu:')
   for _, x in ipairs(samples) do ns.say('  ' .. x) end
 end
