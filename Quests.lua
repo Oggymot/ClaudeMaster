@@ -591,7 +591,15 @@ end
 -- quest chybi partakovi uz aspon WAIT sekund (mezitim si ho muze vzit sam)
 local WAIT = 90
 Q.since = {}
+-- partak quest uz ma? (zivy log z trasy - RL^/RU^ - je novejsi nez odpoved QW)
+local function peerHas(name, id)
+  local R = ns.Route
+  local pl = R and R.peerLogs and (R.peerLogs[name] or R.peerLogs[(name or ''):gsub('%-.*$', '')])
+  return pl and pl.q and pl.q[id] ~= nil and GetTime() - (pl.at or 0) < 300
+end
+Q.peerHas = peerHas
 local function waited(name, id)
+  if peerHas(name, id) then return false end
   local t = Q.since[name .. ':' .. id]
   return t and GetTime() - t >= WAIT
 end
@@ -600,7 +608,8 @@ local function announceDue()
   for name, w in pairs(Q.wants) do
     for id in pairs(w.ids) do
       local k = name .. ':' .. id
-      if not announced[k] and waited(name, id) and titleOf(id) and not (Q.offeredTo and Q.offeredTo(name, id)) then
+      if peerHas(name, id) then w.ids[id] = nil
+      elseif not announced[k] and waited(name, id) and titleOf(id) and not (Q.offeredTo and Q.offeredTo(name, id)) then
         announced[k] = true
         ns.say(('|cffffd100Quest:|r %s nema |cffffff00%s|r - sdilej (klik na tip v panelu nebo /cm sdilej)'):format(
           name, titleOf(id)))
