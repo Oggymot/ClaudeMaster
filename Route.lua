@@ -863,10 +863,35 @@ local function cname(c) return c and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_C
 local SKILLNAME = { [185] = 'Cooking', [129] = 'First Aid', [356] = 'Fishing', [171] = 'Alchemy', [164] = 'Blacksmithing',
   [333] = 'Enchanting', [202] = 'Engineering', [182] = 'Herbalism', [165] = 'Leatherworking', [186] = 'Mining',
   [393] = 'Skinning', [197] = 'Tailoring', [755] = 'Jewelcrafting', [773] = 'Inscription' }
+-- predchozi krok retezu: quest A ma qx[7] = B (dalsi) -> B jde vzit az po odevzdani A
+-- (ForeverDB u B tuhle podminku casto neuvadi: Cleansed Water Returns to Felwood -> Dousing the Flames of Protection)
+local prevIdx
+local function prevOf(qid)
+  if not prevIdx then
+    prevIdx = {}
+    for q, x in pairs(DB.qx) do
+      local nx = type(x) == 'table' and tonumber(x[7])
+      if nx and nx ~= q then prevIdx[nx] = prevIdx[nx] or {} table.insert(prevIdx[nx], q) end
+    end
+  end
+  return prevIdx[qid]
+end
 local function moreOk(qid, inLog, depth)
   local x = DB.qx[qid]
   if type(x) ~= 'table' then return true end
   inLog = inLog or {}
+  local pv = prevOf(qid)
+  if pv then
+    -- staci jeden odevzdany z predchozich, ktere jsou pro tebe (questy pro jinou rasu / tridu se nepocitaji)
+    local mine, ok = 0, false
+    for _, p in ipairs(pv) do
+      if R.classOk(p) then
+        mine = mine + 1
+        if done(p) then ok = true break end
+      end
+    end
+    if mine > 0 and not ok then return false end
+  end
   -- (pravidlo "alternativni cesty se vylucuji" odebrano: byl to odhad, ve hre to tak byt nemusi)
   if type(x[4]) == 'table' and x[4][1] then
     local any = false
