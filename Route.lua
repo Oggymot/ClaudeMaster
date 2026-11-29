@@ -728,7 +728,8 @@ function R.plan()
   local myZone = zoneOf(me.map)
   -- sam (bez party): elitni / dungeonove ukoly az na konec
   local solo = not (IsInGroup and IsInGroup())
-  while #left > 0 and #route < 14 do
+  -- rezim A (vsechny questy): vic kroku
+  while #left > 0 and #route < ((ns.db and ns.db.routeAll) and 40 or 14) do
     local bi, bp, bd, bk, hi, hp, hd, hk
     local anyFree = false
     if solo then for _, s in ipairs(left) do if not s.tag then anyFree = true break end end end
@@ -1409,6 +1410,8 @@ local function applyLook(f)
   if f.btns then
     f.btns.c.t:SetTextColor(cfg().routeCompact and 1 or 0.55, cfg().routeCompact and 0.82 or 0.6, cfg().routeCompact and 0 or 0.7)
     f.btns.a.t:SetTextColor(tr and 1 or 0.55, tr and 0.82 or 0.6, tr and 0 or 0.7)
+    local al = cfg().routeAll
+    if f.btns.all then f.btns.all.t:SetTextColor(al and 1 or 0.55, al and 0.82 or 0.6, al and 0 or 0.7) end
   end
 end
 local function build()
@@ -1470,6 +1473,9 @@ local function build()
   f.btns.c = hb('K', 'Kompaktni rezim', 'Jeden radek na krok, bez podrobnosti (ty jsou v tooltipu).', function()
     cfg().routeCompact = not cfg().routeCompact or nil applyLook(f) R.refresh() end)
   f.btns.c:SetPoint('RIGHT', f.btns.a, 'LEFT', -2, 0)
+  f.btns.all = hb('A', 'Vsechny questy', 'Ukaze vsechny questy z logu (i ty daleko a bez zname polohy), porad po zonach. Znovu klik = jen trasa.', function()
+    cfg().routeAll = not cfg().routeAll or nil applyLook(f) R.refresh() end)
+  f.btns.all:SetPoint('RIGHT', f.btns.c, 'LEFT', -2, 0)
   -- zmena velikosti (sirka + max. vyska), kolecko = posun
   local grip = CreateFrame('Button', nil, f)
   grip:SetSize(14, 14) grip:SetPoint('BOTTOMRIGHT', -1, 1) grip:SetFrameLevel(f:GetFrameLevel() + 10)
@@ -1969,14 +1975,15 @@ local function collect()
         end
       end
       R.lastPick = pick
-      if false and R.noPos and R.noPos[1] then   -- sekce "Bez polohy" schovana (na prani)
-        add({ head = 'Bez polohy / dalsi' })
+      -- rezim A: i questy bez zname polohy (jinak schovane)
+      if cfg().routeAll and R.noPos and R.noPos[1] then
+        add({ head = ('|cff9aa6b8Bez polohy (%d)|r'):format(#R.noPos) })
         for _, st in ipairs(R.noPos) do
           local k2 = KIND[st.kind]
           local v2 = R.value(st.q.id, true)
           add({ text = k2[1] .. ' |cffb0b0b0' .. st.q.title .. '|r', ctext = k2[1] .. ' |cffb0b0b0' .. st.q.title .. '|r', right = R.valueText(v2, true),
             qid = st.q.id, label = st.q.title, here = false, color = { '', 0.5, 0.5, 0.5 },
-            tt = { qid = st.q.id, title = st.q.title, v = v2, action = (st.kind == 'turnin' and 'Odevzdat' or 'Splnit') .. ' - poloha neni v databazi ani ve hre (nebo trasa ma uz 14 kroku)' } })
+            tt = { qid = st.q.id, title = st.q.title, v = v2, action = (st.kind == 'turnin' and 'Odevzdat' or 'Splnit') .. ' - poloha neni v databazi ani ve hre' } })
         end
       end
       if R.mapPinsRefresh then pcall(R.mapPinsRefresh) end
@@ -2124,7 +2131,8 @@ function R.refresh()
   local w = W()
   local np = #R.peers()
   frame:SetWidth(w)
-  frame.title:SetText((np > 0 and ('Trasa questu |cff66ccff- parta (%d)|r'):format(np + 1) or 'Trasa questu')
+  local ttl = cfg().routeAll and 'Vsechny questy' or 'Trasa questu'
+  frame.title:SetText((np > 0 and (ttl .. ' |cff66ccff- parta (%d)|r'):format(np + 1) or ttl)
     .. (((frame.scroll or 0) > 0) and ('  |cffffd200^%d nahore|r'):format(frame.scroll) or ''))
   frame.sum:SetText(sum) frame.sum:SetShown(not compact)
   local maxH = cfg().routeH
