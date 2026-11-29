@@ -1792,6 +1792,7 @@ local function collect()
         end
         local rowZone = zk
         if supId and s.q.id == supId then b.focus = true end
+        if s.d and (not b.d or s.d < b.d) then b.d = s.d end   -- nejblizsi krok zony od tebe
         b.n = b.n + 1
         target = b.rows
         local firstRow = #b.rows + 1
@@ -1971,7 +1972,12 @@ local function collect()
         for ri = firstRow, #b.rows do b.rows[ri].zc = rowZone end
         if dname and b.rows[firstRow] and b.rows[firstRow].tt then b.rows[firstRow].tt.dungeon = dname end
       end
-      -- dungeony az na konec
+      -- poradi zon: sledovany quest, tvoje zona, pak podle vzdalenosti nejblizsiho kroku od tebe; dungeony na konci
+      table.sort(border, function(a, b2)
+        if (a.focus or false) ~= (b2.focus or false) then return a.focus == true end
+        if (a.here or false) ~= (b2.here or false) then return a.here == true end
+        return (a.d or 99999) < (b2.d or 99999)
+      end)
       if buckets.dng then border[#border + 1] = buckets.dng end
       -- poskladat zony: aktualni zona a zona sledovaneho questu rozbalene, ostatni sbalene (klik prepne)
       target = lines
