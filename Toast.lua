@@ -27,8 +27,8 @@ local function newRow()
   r:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8', edgeFile = 'Interface\\Buttons\\WHITE8X8', edgeSize = 1 })
   local T = ns.THEME or {}
   local bg = T.bg or { 0.05, 0.06, 0.08 }
-  r:SetBackdropColor(bg[1], bg[2], bg[3], 0.78)
-  r:SetBackdropBorderColor(0.3, 0.55, 0.8, 0.5)
+  r:SetBackdropColor(bg[1], bg[2], bg[3], 0.45)
+  r:SetBackdropBorderColor(0.3, 0.55, 0.8, 0.25)
   r.icon = r:CreateTexture(nil, 'ARTWORK') r.icon:SetSize(16, 16) r.icon:SetPoint('LEFT', 4, 0)
   r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   r.text = r:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightSmall')
@@ -54,7 +54,7 @@ local function newRow()
         layout()
         return
       end
-      self:SetAlpha(a)
+      self:SetAlpha(a * 0.9)
     end
   end)
   return r
@@ -73,7 +73,7 @@ function ns.toast(text, icon)
   if not r then r = newRow() pool[#pool + 1] = r end
   r.free = false
   r.born = now
-  r:SetAlpha(1)
+  r:SetAlpha(0.9)
   r.icon:SetTexture(icon or 'Interface\\Icons\\INV_Misc_Note_01')
   r.text:SetText(text)
   r:SetHeight(math.max(22, (r.text:GetStringHeight() or 12) + 8))
