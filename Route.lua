@@ -761,7 +761,7 @@ function R.plan()
     pos = bp.w
   end
   -- sledovany (oznaceny) quest vzdy nahoru, i kdyz je daleko
-  local sup = ns.Quests and ns.Quests.superId and ns.Quests.superId()
+  local sup = R.activeId()
   if sup then
     local top, rest = {}, {}
     for _, st in ipairs(route) do table.insert(st.q.id == sup and top or rest, st) end
@@ -1007,8 +1007,17 @@ end
 
 -- aktivovat quest jako ve hre (zluta oblast na mape, sipka, nahore v seznamu); kdyz ho hra na mape
 -- nezna (casto na Foreveru) nebo neni v logu, sipka na misto z databaze. Shift = otevrit mapu.
+-- aktivni quest pro trasu: sledovany hrou, jinak posledni aktivovany z trasy (u questu bez polohy ve hre
+-- se misto sledovani questu nastavi sipka na misto -> hra pak zadny quest nesleduje)
+function R.activeId()
+  local sup = ns.Quests and ns.Quests.superId and ns.Quests.superId()
+  if sup then return sup end
+  local f = R.focusQid
+  if f and QL.GetLogIndexForQuestID and (safeNum(pc(QL.GetLogIndexForQuestID, f)) or 0) > 0 then return f end
+end
 function R.focus(qid, p, title)
   local inLog = qid and QL.GetLogIndexForQuestID and (safeNum(pc(QL.GetLogIndexForQuestID, qid)) or 0) > 0
+  R.focusQid = inLog and qid or nil
   if inLog then
     local w = QL.GetQuestWatchType and pc(QL.GetQuestWatchType, qid)
     if w == nil and QL.AddQuestWatch and not InCombatLockdown() then pc(QL.AddQuestWatch, qid) end
@@ -1033,6 +1042,8 @@ function R.focus(qid, p, title)
   elseif p then
     R.waypoint(p, title)
   end
+  -- trasa: hned rozbalit cile aktivovaneho questu
+  if C_Timer and frame and frame:IsShown() and not InCombatLockdown() then C_Timer.After(0.15, function() pcall(R.refresh) end) end
   -- Shift: otevrit mapu na zone cile
   if IsShiftKeyDown and IsShiftKeyDown() and p and p.map and not InCombatLockdown() then
     if WorldMapFrame and not WorldMapFrame:IsShown() and ToggleWorldMap then pcall(ToggleWorldMap) end
@@ -1528,7 +1539,7 @@ local function collect()
         local where = s.p and mapName(s.p.map) or '?'
         local isHere = here(s.p)
         -- sekce: nejdriv aktualni zona, pak ostatni
-        local supId = ns.Quests and ns.Quests.superId and ns.Quests.superId()
+        local supId = R.activeId()
         if i == 1 and not isHere and supId and s.q.id == supId then
           add({ head = 'Sledovany: ' .. where })
         elseif isHere and not shownHere then
@@ -1861,7 +1872,7 @@ function R.refresh()
   local y, odd = compact and -26 or -42, false
   local start = math.min(frame.scroll or 0, math.max(0, #lines - 1))
   frame.scroll = start
-  local sup = ns.Quests and ns.Quests.superId and ns.Quests.superId()
+  local sup = R.activeId()
   if compact then
     -- kompaktne: cile (pocty) jen u aktualne sledovaneho questu, ostatni sbalene
     local f = {}
@@ -1994,7 +2005,7 @@ local function buildIcon()
           if n > 14 then break end
           if l.head then GameTooltip:AddLine(l.head, 0.4, 0.8, 1)
           else
-            local sup = ns.Quests and ns.Quests.superId and ns.Quests.superId()
+            local sup = R.activeId()
             GameTooltip:AddDoubleLine((sup and l.qid == sup and '|cffffd200>|r ' or '') .. (l.ctext or l.text), l.right2 or '', 1, 1, 1, 0.6, 0.6, 0.6)
           end
         elseif not l.small and l.text then
@@ -2082,7 +2093,7 @@ pcall(qev.RegisterEvent, qev, 'QUEST_LOG_UPDATE')
 pcall(qev.RegisterEvent, qev, 'SUPER_TRACKING_CHANGED')
 -- sdileny focus v parte: kdo zmeni aktivni quest, tomu druhemu se aktivuje taky (kdyz ho ma)
 local lastFocus, applying = nil, false
-local function curSuper() return ns.Quests and ns.Quests.superId and ns.Quests.superId() end
+local function curSuper() return R.activeId() end
 function R.recvFocus(name, msg)
   if not ns.db or ns.db.partyFocus == false then return end
   local id = tonumber(msg:match('^RF%^(%d+)'))

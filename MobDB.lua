@@ -34,7 +34,7 @@ end
 ------------------------------------------------------------------------------------------
 -- Celou databazi (~40 MB) neni dobre drzet v pameti kvuli tooltipum (zpomaluje GC = trhane FPS).
 -- Proto se z ni jednou vytahne mala cache retezcu (ns.db.fdbc) a ta se pouziva i v dalsich sezenich.
-local CACHE_SCHEMA = 10   -- zvysit pri kazde zmene obsahu cache (kontrola i ulozeni pouzivaji tuto hodnotu)
+local CACHE_SCHEMA = 11   -- zvysit pri kazde zmene obsahu cache (kontrola i ulozeni pouzivaji tuto hodnotu)
 local function FDB() return ns.Route and ns.Route.DB and ns.Route.DB() end
 local function fdbVersion()
   local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
@@ -105,10 +105,20 @@ function MD.buildCache()
   end
   local lv = {}
   for id in pairs(drops) do local n = D.npc[id] if n and n[3] then lv[id] = (n[3]) .. ',' .. (n[4] or n[3]) end end
+  -- rasa postavy: questy jen pro druhou frakci (maska ras x[1], napr. 77 = aliance, 178 = horda) vynechat
+  local _, _, rid = pc(UnitRace, 'player')
+  rid = safeNum(rid)
+  local rbit = rid and 2 ^ (rid - 1)
+  local function raceOk(x)
+    local m = tonumber(x[1])
+    if not (m and rbit) then return true end
+    m = m % 4294967296
+    return m == 0 or math.floor(m / rbit) % 2 == 1
+  end
   local start = {}
   for item, qid in pairs(D.start or {}) do
     local q = D.quest[qid]
-    if q and q[1] then start[item] = ('%d|%d|%d|%s'):format(qid, q[3] or 1, q[2] or 0, q[1]) end
+    if q and q[1] and raceOk(type(D.qx[qid]) == 'table' and D.qx[qid] or {}) then start[item] = ('%d|%d|%d|%s'):format(qid, q[3] or 1, q[2] or 0, q[1]) end
   end
   -- zony questu: kde se plni (cil, moby, zdroje itemu) a kde se odevzdava -> "1425,1446|1453"
   local cont = {}
@@ -159,7 +169,7 @@ function MD.buildCache()
   for qid, info in pairs(D.quest) do
     local x = type(D.qx[qid]) == 'table' and D.qx[qid] or {}
     local items = type(x[10]) == 'table' and x[10] or nil
-    if items and items[1] then
+    if items and items[1] and raceOk(x) then
       local gk, any
       for _, k in ipairs(D.qg[qid] or {}) do
         any = true
