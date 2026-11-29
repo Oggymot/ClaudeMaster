@@ -2290,10 +2290,25 @@ do
   end
   local function setupPin(b)
     b.t = b:CreateTexture(nil, 'OVERLAY') b.t:SetAllPoints() b.t:SetTexture('Interface\\GossipFrame\\AvailableQuestIcon')
+    b.cnt = b:CreateFontString(nil, 'OVERLAY', 'NumberFontNormalSmall') b.cnt:SetPoint('BOTTOMRIGHT', 4, -2)
     b:SetScript('OnEnter', function(self)
       local q = self.q
       if not q then return end
       GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+      -- vic questu na jednom miste (jeden NPC): seznam
+      local g = self.group
+      if g and #g > 1 then
+        GameTooltip:AddLine(('%d questu - %s'):format(#g, q.npc or '?'), 1, 0.82, 0)
+        for i, e in ipairs(g) do
+          if i > 15 then GameTooltip:AddLine(('... a dalsich %d'):format(#g - 15), 0.7, 0.7, 0.7) break end
+          local r2, g2, b2 = diffColor(e.lvl)
+          if R.isRepeatable(e.id) then r2, g2, b2 = 0.3, 0.65, 1 end
+          GameTooltip:AddDoubleLine(('[%d] %s'):format(e.lvl or 0, e.title), e.v and e.v.xp and e.v.xp > 0 and (e.v.xp .. ' XP') or '', r2, g2, b2, 1, 0.82, 0)
+        end
+        GameTooltip:AddLine('Klik: sipka  -  Pravy klik: podrobnosti prvniho', 0.45, 0.5, 0.58)
+        GameTooltip:Show()
+        return
+      end
       GameTooltip:AddLine(('[%d] %s'):format(q.lvl or 0, q.title), diffColor(q.lvl))
       if R.isRepeatable(q.id) then GameTooltip:AddLine('Opakovatelny quest', 0.3, 0.65, 1) end
       GameTooltip:AddLine('Vzit u: ' .. (q.npc or '?'), 1, 1, 1)
@@ -2377,6 +2392,7 @@ do
     local om = OM and OM.major == 1 and (OM.version or 0) >= 2 and OM.IsStitched and OM.IsStitched()
     local lvl = canvas:GetFrameLevel() + 2000
     if om and OM.ArtTopLevel then local a = safeNum(pc(OM.ArtTopLevel)) if a then lvl = math.max(lvl, a + 10) end end
+    local placed = {}
     for _, q in ipairs(list or {}) do
       local w = q.p and q.p.w
       local x, y
@@ -2389,10 +2405,21 @@ do
         if x and y and not (x >= 0 and x <= 1 and y >= 0 and y <= 1) then x, y = nil, nil end
       end
       do
+        -- stejne misto (jeden NPC) = jeden vykricnik s poctem
+        local key = x and y and (math.floor(x * 400 + 0.5) .. ':' .. math.floor(y * 400 + 0.5))
+        local same = key and placed[key]
+        if same then
+          table.insert(same.group, q)
+          same.cnt:SetText(#same.group)
+          x, y = nil, nil
+        end
         if x and y then
           n = n + 1
           local b = pin(n, canvas)
           b.q = q
+          b.group = { q }
+          b.cnt:SetText('')
+          placed[key] = b
           b:SetSize(sz, sz)
           b:SetFrameLevel(lvl)
           b:ClearAllPoints() b:SetPoint('CENTER', canvas, 'TOPLEFT', x * W, -y * H)
@@ -2445,6 +2472,7 @@ do
     for _, b in ipairs(mpins) do b:Hide() end
     local sn, cs = math.sin(facing), math.cos(facing)
     local n = 0
+    local mplaced = {}
     for _, q in ipairs(mmList) do
       local w = q.p and q.p.w
       if w and CreateVector2D then
@@ -2453,11 +2481,17 @@ do
         if qx and qy then
           local dx, dy = (qx - px) * mw, (qy - py) * mh   -- yardy: vychod +, jih +
           if rot then dx, dy = dx * cs - dy * sn, dx * sn + dy * cs end
-          if dx * dx + dy * dy < (radius * 0.95) ^ 2 then
+          local mkey = math.floor(qx * 2000 + 0.5) .. ':' .. math.floor(qy * 2000 + 0.5)
+          local same = mplaced[mkey]
+          if same then
+            table.insert(same.group, q) same.cnt:SetText(#same.group)
+          elseif dx * dx + dy * dy < (radius * 0.95) ^ 2 then
             n = n + 1
             local b = mpins[n]
             if not b then b = CreateFrame('Button', nil, MM) setupPin(b) mpins[n] = b end
             b.q = q
+            b.group = { q } b.cnt:SetText('')
+            mplaced[mkey] = b
             b:SetSize(13, 13) b:SetFrameLevel(MM:GetFrameLevel() + 5)
             b:ClearAllPoints() b:SetPoint('CENTER', MM, 'CENTER', dx / radius * half, -dy / radius * half)
             R.paintPin(b, q)
