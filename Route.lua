@@ -2078,6 +2078,10 @@ function R.refresh()
       if compact then r.right:SetPoint('RIGHT', -6, 0) else r.right:SetPoint('TOPRIGHT', -6, -3) end
       r.text:ClearAllPoints() r.sub:SetText((not compact) and l.sub or '')
       r.stripe:SetShown(l.color ~= nil and not l.head)
+      -- odsazeni: hlavicka zony vlevo, kroky pod ni posunute doprava (pruh i pozadi)
+      local IND = l.head and 0 or 12
+      r.stripe:ClearAllPoints() r.stripe:SetPoint('TOPLEFT', IND, 0) r.stripe:SetPoint('BOTTOMLEFT', IND, 0)
+      r.bg:ClearAllPoints() r.bg:SetPoint('TOPLEFT', IND, 0) r.bg:SetPoint('BOTTOMRIGHT')
       local focus = sup and l.qid == sup and not l.small and not l.head
       local herePlus = l.here and not focus and not l.small and not l.head
       r.stripe:SetWidth(focus and 4 or 2)
@@ -2089,13 +2093,13 @@ function R.refresh()
       r.text:SetAlpha(1) r.sub:SetAlpha(1) r.right:SetAlpha(1) r.num:SetAlpha(1)
       if l.head then
         r.bg:SetColorTexture(0, 0, 0, 0)
-        r.text:SetPoint('BOTTOMLEFT', 4, 3) r.text:SetText('|cff66ccff' .. l.head .. '|r')
+        r.text:SetPoint('BOTTOMLEFT', 0, 3) r.text:SetText('|cff66ccff' .. l.head .. '|r')
         odd = false
       elseif l.small or l.msg then
         r.bg:SetColorTexture(0, 0, 0, 0)
         r.right:ClearAllPoints() r.right:SetPoint('RIGHT', -6, 0)
         local rw = (l.right and l.right ~= '') and (r.right:GetStringWidth() or 0) + 8 or 0
-        r.text:SetPoint('LEFT', 4, 0) r.text:SetText(l.text or l.msg) r.text:SetWidth(w - 24 - rw)
+        r.text:SetPoint('LEFT', 4 + IND, 0) r.text:SetText(l.text or l.msg) r.text:SetWidth(w - 24 - IND - rw)
         local dim = l.here == false and 0.55 or 1   -- pod krokem z jine zony: taky tlumene
         r.text:SetAlpha(dim) r.right:SetAlpha(dim)
       else
@@ -2110,7 +2114,7 @@ function R.refresh()
         if l.qid and R.flash and R.flash[l.qid] and GetTime() < R.flash[l.qid] then r.bg:SetColorTexture(0.25, 1, 0.4, 0.25 * a) end
         r.text:SetAlpha(dim) r.sub:SetAlpha(dim) r.right:SetAlpha(dim) r.num:SetAlpha(dim)
         local rw = math.max(r.right:GetStringWidth() or 0, compact and 0 or (r.right2:GetStringWidth() or 0))
-        local left = 10
+        local left = 10 + IND
         if compact then r.text:SetPoint('LEFT', left, 0) else r.text:SetPoint('TOPLEFT', left, -3) end
         r.text:SetText(compact and l.ctext or l.text) r.text:SetWidth(w - 24 - left - rw - 8)
         r.sub:ClearAllPoints() r.sub:SetPoint('BOTTOMLEFT', left, 3) r.sub:SetWidth(w - 24 - left - rw - 8)
