@@ -1977,8 +1977,12 @@ local function collect()
       R.lastPick = pick
       -- rezim A: i questy bez zname polohy (jinak schovane)
       if cfg().routeAll and R.noPos and R.noPos[1] then
-        add({ head = ('|cff9aa6b8Bez polohy (%d)|r'):format(#R.noPos) })
-        for _, st in ipairs(R.noPos) do
+        -- sbalitelne jako zony (klic 'nopos'; ve vychozim stavu sbalene)
+        local zo = cfg().routeZoneOpen or {}
+        local npOpen = zo.nopos == true
+        add({ head = ('|cff9aa6b8Bez polohy (%d)|r%s'):format(#R.noPos, npOpen and '' or '  |cff9aa6b8[+]|r'),
+          zoneKey = 'nopos', zoneOpen = npOpen, tip = npOpen and 'Klik = sbalit' or 'Klik = rozbalit' })
+        for _, st in ipairs(npOpen and R.noPos or {}) do
           local k2 = KIND[st.kind]
           local v2 = R.value(st.q.id, true)
           add({ text = k2[1] .. ' |cffb0b0b0' .. st.q.title .. '|r', ctext = k2[1] .. ' |cffb0b0b0' .. st.q.title .. '|r', right = R.valueText(v2, true),
