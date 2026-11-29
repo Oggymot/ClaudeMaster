@@ -163,24 +163,28 @@ end
 local ICON = 'Interface\\Icons\\Spell_Arcane_PortalDalaran'
 local loginAt = GetTime()
 -- TICHA zmena layeru (hra nic neposle, treba i v boji): "svet se obnovi" = vetsina jmenovek naraz zmizi
--- a objevi se nove. Podminky: aspon 5 a 70 % jmenovek do 0.7 s, hrac se skoro nehnul, neleti, ne hned po nacteni.
+-- a objevi se nove. Podminky: aspon 70 % jmenovek (min. 2) do 0.7 s, hrac se skoro nehnul, neleti, ne hned po nacteni;
+-- nahlasi se hned, jak se objevi 3 nove, jinak po 4 s i bez nich.
 local plates, plateN, gone, quietAt, lastQuiet = {}, 0, {}, nil, -99
 local function myPos() return ns.Route and ns.Route.playerPos and ns.Route.playerPos() end
+local function quietFire()
+  local q = quietAt
+  if not q then return end
+  quietAt = nil
+  local now = GetTime()
+  if now - lastQuiet > 60 and now - lastTransfer > 15 and now - loginAt > 15 and ns.db and ns.db.layerTips ~= false then
+    lastQuiet = now
+    ns.toast('|cff66ccffNejspis zmena layeru|r - svet kolem tebe se obnovil (zmizelo ' .. q.n .. ' jmenovek naraz'
+      .. (q.added >= 3 and (', ' .. q.added .. ' novych') or '') .. ')', ICON)
+    restart(myZone(), false)
+  end
+end
 local function plateAdded(u)
   if not plates[u] then plates[u] = true plateN = plateN + 1 end
-  -- po hromadnem zmizeni prichazi nove: potvrzeni
+  -- po hromadnem zmizeni prichazi nove: potvrzeni hned
   if quietAt and GetTime() - quietAt.t < 4 then
     quietAt.added = quietAt.added + 1
-    if quietAt.added >= 3 then
-      local q = quietAt
-      quietAt = nil
-      local now = GetTime()
-      if now - lastQuiet > 60 and now - lastTransfer > 15 and now - loginAt > 15 and ns.db and ns.db.layerTips ~= false then
-        lastQuiet = now
-        ns.toast('|cff66ccffNejspis zmena layeru|r - svet kolem tebe se obnovil (zmizelo ' .. q.n .. ' jmenovek naraz)', ICON)
-        restart(myZone(), false)
-      end
-    end
+    if quietAt.added >= 3 then quietFire() end
   end
 end
 local function plateRemoved(u)
@@ -192,11 +196,16 @@ local function plateRemoved(u)
   gone[#gone + 1] = now
   while gone[1] and now - gone[1] > 0.7 do table.remove(gone, 1) end
   if #gone == 1 then gone.before = plateN + 1 gone.pos = myPos() end
-  if #gone >= 5 and #gone >= 0.7 * (gone.before or 99) and not quietAt then
+  if #gone >= 2 and #gone >= 0.7 * (gone.before or 99) and not quietAt then
     local onTaxi = UnitOnTaxi and safeBool(pc(UnitOnTaxi, 'player')) == true
     local p0, p1 = gone.pos, myPos()
     local moved = (p0 and p1 and p0.c == p1.c) and math.sqrt((p0.x - p1.x) ^ 2 + (p0.y - p1.y) ^ 2) or 999
-    if not onTaxi and moved < 20 and not inInstance() then quietAt = { t = now, n = #gone, added = 0 } end
+    if not onTaxi and moved < 20 and not inInstance() then
+      quietAt = { t = now, n = #gone, added = 0 }
+      -- bez novych jmenovek nahlasit po 4 s
+      local mine = quietAt
+      if C_Timer then C_Timer.After(4, function() if quietAt == mine then quietFire() end end) end
+    end
     gone = {}
   end
 end
