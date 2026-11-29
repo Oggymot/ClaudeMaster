@@ -557,7 +557,7 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
   p.add(checkbox(p.c, 'Notifikace vlevo nahore (misto chatu)', 'Automaticke hlasky (respawn, partak dokoncil quest, trener, layer, nasazeno, opraveno...) jako male notifikace vlevo nahore. '
     .. 'Tahem za notifikaci je presunes, pravy klik zavre.',
     function() return db.toasts ~= false end, function(v) db.toasts = (not v) and false or nil end))
-  p.add(checkbox(p.c, 'Hlasit partaka na jinem layeru', 'Kdyz je partak v parte na jinem layeru (rekne to hra), ukaze notifikaci. /cm layer = stav.',
+  p.add(checkbox(p.c, 'Hlasit zmenu layeru', 'Zmena layeru (pozna podle questgiveru / obchodniku, layery v zone oznaci A, B, C...) a partak na jinem layeru (rekne hra). /cm layer = stav.',
     function() return db.layerTips ~= false end, function(v) db.layerTips = (not v) and false or nil end))
   p.section('Vybaveni', 'Addon hodnoti itemy podle vah statu tveho buildu (zalozka Build).')
   p.add(checkbox(p.c, 'Sipky a hodnoceni v batohu a tooltipu', 'Zelena sipka = lepsi pro tebe, v tooltipu o kolik %.',
