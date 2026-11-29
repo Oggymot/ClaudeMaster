@@ -1505,10 +1505,33 @@ function R.questBrief(G, qid)
     if i > 4 then break end
     todo[#todo + 1] = 'Zabit: ' .. ((DB.npc[nid] and DB.npc[nid][1]) or ('#' .. nid))
   end
+  local dungeon
   for i, iid in ipairs(type(x[10]) == 'table' and x[10] or {}) do
     if i > 4 then break end
-    todo[#todo + 1] = 'Ziskat: ' .. ((DB.item[iid] and DB.item[iid][1]) or ('#' .. iid))
+    -- odkud: nejlepsi drop (u dungeonu nazev dungeonu)
+    local src = ''
+    local dl = DB.drop[iid]
+    if dl then
+      local bn, bc = nil, 0
+      for j = 1, #dl - 1, 2 do if (dl[j + 1] or 0) > bc then bn, bc = dl[j], dl[j + 1] end end
+      if bn then
+        local ins = R.instance and R.instance('c' .. bn)
+        if ins and not spots('c' .. bn)[1] then
+          src = (' |cffff9933(%s, dungeon %s)|r'):format(npcName('c' .. bn), ins.name or '?')
+          dungeon = ins.name
+        else src = (' |cff9aa6b8(%s)|r'):format(npcName('c' .. bn)) end
+      end
+    elseif DB.odrop and DB.odrop[iid] then src = ' |cff9aa6b8(sebrat)|r' end
+    todo[#todo + 1] = 'Ziskat: ' .. ((DB.item[iid] and DB.item[iid][1]) or ('#' .. iid)) .. src
   end
+  for i, nid in ipairs(type(x[8]) == 'table' and x[8] or {}) do
+    local ins = R.instance and not spots('c' .. nid)[1] and R.instance('c' .. nid)
+    if ins then dungeon = ins.name break end
+  end
+  -- zona questu je dungeon (ForeverDB dng podle oblasti)
+  local zd = DB.dng and tonumber(x[11]) and DB.dng[tonumber(x[11])]
+  if not dungeon and type(zd) == 'table' and zd[1] then dungeon = zd[1] end
+  if dungeon then G:AddLine('|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:13:13|t Dungeon quest: ' .. dungeon, 1, 0.6, 0.3) end
   local qe = DB.qe[qid] and DB.qe[qid][1]
   local qg = DB.qg[qid] and DB.qg[qid][1]
   if not todo[1] and qe and qe ~= qg then todo[1] = 'Dojit za: ' .. npcName(qe) end
