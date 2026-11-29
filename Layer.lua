@@ -1,4 +1,7 @@
 -- ClaudeMaster: layer (WoW Forever layering)
+-- HLAVNI ZDROJ: hra sama - Forever ma system presunu mezi layery (podle addonu LayerSwap):
+--   SHARD_TRANSFER_IMMINENT (+ GetEvictionTimeRemaining = odpocet), SHARD_TRANSFER (presunuto), SHARD_TRANSFER_CANCELLED
+-- Otisky GUID nize jen pojmenovavaji layery (A, B...) a poznaji navrat; hlaseni zmeny dela udalost hry.
 -- Forever cisla v GUID micha (zadne "cislo layeru"), ale kazdy konkretni NPC ma na kazdem layeru JINE GUID
 -- (stejny princip jako addon LayerAnarchy):
 --  * v kazde zone si addon pamatuje layery A, B, C... = sady GUID, ktere na nich videl
@@ -63,8 +66,11 @@ local function add(r, guid, npc, friendlyUnique)
   if not r.guids[guid] then r.guids[guid] = true r.n = r.n + 1 end
   if friendlyUnique then r.npc[npc] = guid end
 end
+local lastTransfer = -99
 local function announce(old, new, fresh)
   if not (ns.db and ns.db.layerTips ~= false) or not old or old == new then return end
+  -- Forever hlasi presun sam (SHARD_TRANSFER) -> odhady z GUID uz nehlasit (jen pojmenovavaji layery pro /cm layer)
+  if type(GetEvictionTimeRemaining) == 'function' or GetTime() - lastTransfer < 30 then return end
   ns.toast(('|cff66ccffZmena layeru:|r %s -> %s%s'):format(old.letter or '?', new.letter or '?', fresh and ' (novy)' or ''),
     'Interface\\Icons\\Spell_Arcane_PortalDalaran')
 end
@@ -133,7 +139,8 @@ local function seen(unit)
 end
 local f = CreateFrame('Frame')
 for _, e in ipairs({ 'PLAYER_TARGET_CHANGED', 'UPDATE_MOUSEOVER_UNIT', 'NAME_PLATE_UNIT_ADDED', 'UNIT_PHASE', 'PLAYER_SOFT_INTERACT_CHANGED',
-  'ZONE_CHANGED_NEW_AREA', 'PLAYER_ENTERING_WORLD', 'GROUP_ROSTER_UPDATE' }) do
+  'ZONE_CHANGED_NEW_AREA', 'PLAYER_ENTERING_WORLD', 'GROUP_ROSTER_UPDATE',
+  'SHARD_TRANSFER_IMMINENT', 'SHARD_TRANSFER', 'SHARD_TRANSFER_CANCELLED' }) do
   pcall(f.RegisterEvent, f, e)
 end
 -- partak v jinem shardu / layeru: UnitPhaseReason (hra)
@@ -153,11 +160,36 @@ local function checkParty()
     end
   end
 end
-local groupN = 0
+local groupN, loginAt = 0, GetTime()
+local ICON = 'Interface\\Icons\\Spell_Arcane_PortalDalaran'
+local function evictLeft()
+  if type(GetEvictionTimeRemaining) ~= 'function' then return nil end
+  local left = safeNum(pc(GetEvictionTimeRemaining))
+  return (left and left > 0) and left or nil
+end
 f:SetScript('OnEvent', function(_, e, u)
+  local tips = ns.db and ns.db.layerTips ~= false
+  if e == 'SHARD_TRANSFER_IMMINENT' then
+    local left = evictLeft()
+    if tips then ns.toast(left and ('|cffffd200Hra te za %d s presune na jiny layer|r (svet se obnovi)'):format(math.floor(left + 0.5))
+      or '|cffffd200Hra te za chvili presune na jiny layer|r', ICON) end
+    return
+  elseif e == 'SHARD_TRANSFER_CANCELLED' then
+    if tips then ns.toast('Presun na jiny layer zrusen', ICON) end
+    return
+  elseif e == 'SHARD_TRANSFER' then
+    -- presun do 10 s po prihlaseni patri k prihlaseni (neni to zmena)
+    if GetTime() - loginAt > 10 then
+      lastTransfer = GetTime()
+      if tips then ns.toast('|cff66ccffZmena layeru|r - hra te presunula na jiny layer', ICON) end
+    end
+    if C_Timer then C_Timer.After(1, function() restart(myZone(), false) end) end
+    return
+  end
   if e == 'UNIT_PHASE' then if C_Timer then C_Timer.After(1, checkParty) end return end
   -- mozna zmena layeru: prichod do zony / nacitaci obrazovka / pripojeni do party (hop)
   if e == 'ZONE_CHANGED_NEW_AREA' or e == 'PLAYER_ENTERING_WORLD' then
+    if e == 'PLAYER_ENTERING_WORLD' then loginAt = GetTime() end
     if C_Timer then C_Timer.After(1, function() restart(myZone()) end) end
     return
   end
@@ -183,7 +215,9 @@ function LY.say()
   local zc = zones[myZone() or 0]
   if zc and zc.cur and zc.cur.provisional then ns.say(('Overuji layer v teto zone (%d / %d GUID)...'):format(zc.cur.n, SETTLE)) end
   ns.say(l and ('Layer v teto zone: %s (znamych layeru tu: %d)'):format(l, n) or 'Layer zatim neznam - najed mysi na par NPC (questgivery, obchodniky).')
-  ns.say('(pismena plati od prihlaseni a jen pro tuhle zonu; zmenu pozna podle questgiveru / obchodniku)')
+  ns.say('(pismena plati od prihlaseni a jen pro tuhle zonu; zmenu hlasi hra sama - presun mezi layery)')
+  local left = evictLeft()
+  if left then ns.say(('Hra te za %d s presune na jiny layer.'):format(math.floor(left + 0.5))) end
   if UnitPhaseReason then
     for i = 1, 4 do
       local nm = safe(pc(UnitName, 'party' .. i))
