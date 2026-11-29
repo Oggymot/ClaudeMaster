@@ -387,6 +387,8 @@ PAGES[#PAGES + 1] = { key = 'party', name = 'Parta', icon = 'Interface\\Icons\\A
     function() return db.partyFocus ~= false end, function(v) db.partyFocus = v end))
   p.add(checkbox(p.c, 'Sipka sama na dalsi krok trasy', 'Kdyz splnis nebo odevzdas sledovany quest, sipka se prepne na dalsi krok trasy.',
     function() return db.routeAutoNext ~= false end, function(v) db.routeAutoNext = (not v) and false or nil end))
+  p.add(checkbox(p.c, 'Mazat sipku po dosazeni cile', 'Sipku, kterou nastavil addon, smaze, kdyz dorazis na misto (15 yd), promluvis s NPC u cile, splnis cil nebo odevzdas quest. Tvoje vlastni sipky nechava.',
+    function() return db.routeWpAuto ~= false end, function(v) db.routeWpAuto = (not v) and false or nil end))
   p.add(checkbox(p.c, 'Hlasit, kdyz partak dokonci quest', 'Zvuk a zprava v chatu, kdyz partak (s ClaudeMasterem) dokonci spolecny quest nebo ho odevzda driv nez ty.',
     function() return db.routeNotify ~= false end, function(v) db.routeNotify = (not v) and false or nil end))
   p.add(checkbox(p.c, 'Vykricniky questu na mape', 'Na svetove mape barevne vykricniky u questu "Po ceste muzes vzit" z trasy (barva = obtiznost jako ve hre). Klik = sipka.',

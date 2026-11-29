@@ -1017,6 +1017,53 @@ function R.waypoint(p, title)
   pc(C_Map.SetUserWaypoint, pt)
   if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pc(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end
   ns.toast('Sipka: ' .. (title or '?'), 'Interface\\Minimap\\Tracking\\None')
+  -- zapamatovat: addon ji sam smaze, az dorazis / promluvis s NPC / odevzdas quest
+  R.wp = { map = p.map, x = p.x / 1000, y = p.y / 1000, w = p.w or world(p.map, p.x, p.y), title = title, qid = R.focusQid, at = GetTime() }
+end
+-- smazat sipku nastavenou addonem (jen kdyz je to porad ta nase)
+function R.clearWaypoint(why)
+  local wp = R.wp
+  R.wp = nil
+  if not wp or not (C_Map and C_Map.ClearUserWaypoint) then return end
+  local cur = C_Map.GetUserWaypoint and pc(C_Map.GetUserWaypoint)
+  if type(cur) == 'table' then
+    local m = safeNum(cur.uiMapID)
+    local pos = cur.position
+    local cx, cy = pos and safeNum(pos.x), pos and safeNum(pos.y)
+    if m ~= wp.map or not cx or math.abs(cx - wp.x) > 0.002 or math.abs(cy - wp.y) > 0.002 then return end   -- uz je to jina sipka
+  elseif C_Map.HasUserWaypoint and not pc(C_Map.HasUserWaypoint) then return end
+  pc(C_Map.ClearUserWaypoint)
+  ns.toast(('Hotovo: %s - sipka odebrana%s'):format(wp.title or 'cil', why and (' (' .. why .. ')') or ''), 'Interface\\RaidFrame\\ReadyCheck-Ready')
+end
+do
+  local wf, acc = CreateFrame('Frame'), 0
+  for _, e in ipairs({ 'GOSSIP_SHOW', 'QUEST_GREETING', 'QUEST_DETAIL', 'QUEST_PROGRESS', 'QUEST_COMPLETE', 'MERCHANT_SHOW',
+    'TAXIMAP_OPENED', 'TRAINER_SHOW', 'QUEST_TURNED_IN', 'QUEST_LOG_UPDATE', 'LOOT_OPENED' }) do pcall(wf.RegisterEvent, wf, e) end
+  local function near(r)
+    local wp = R.wp
+    local me = wp and wp.w and playerPos()
+    return me and dist(me, wp.w) < r
+  end
+  wf:SetScript('OnEvent', function(_, e, a1)
+    local wp = R.wp
+    if not wp or (ns.db and ns.db.routeWpAuto == false) then return end
+    if e == 'QUEST_TURNED_IN' then
+      if safeNum(a1) == wp.qid then R.clearWaypoint('quest odevzdan') end
+    elseif e == 'QUEST_LOG_UPDATE' then
+      -- cil questu splnen: sipka na misto plneni uz neni potreba
+      if wp.qid and QL.IsComplete and safeBool(pc(QL.IsComplete, wp.qid)) == true and GetTime() - wp.at > 2 then R.clearWaypoint('cil splnen') end
+    elseif near(35) then
+      R.clearWaypoint('promluvil(a) jsi s NPC')
+    end
+  end)
+  wf:SetScript('OnUpdate', function(_, el)
+    acc = acc + el
+    if acc < 1 then return end
+    acc = 0
+    local wp = R.wp
+    if not wp or (ns.db and ns.db.routeWpAuto == false) or GetTime() - wp.at < 3 then return end
+    if near(15) then R.clearWaypoint('jsi na miste') end
+  end)
 end
 
 -- aktivovat quest jako ve hre (zluta oblast na mape, sipka, nahore v seznamu); kdyz ho hra na mape
