@@ -1907,6 +1907,14 @@ local function collect()
           add({ small = true, here = isHere or false, tt = ott, text = ('        %s %s%s%s'):format(ico, oci ~= '' and (oci .. ' ') or '', o.q.title, tag), right = ov and R.valueText(ov, true) or '',
             p = o.p, label = o.q.title, qid = o.q.id,
             tip = ('Na stejnem miste %s i: %s'):format(o.kind == 'turnin' and 'odevzdat' or 'splnit', o.q.title) .. ' (' .. table.concat(who, ' + ') .. ')' })
+          -- aktivovany (klikem) quest na stejnem miste: rozbalit jeho cile
+          if supId and o.q.id == supId and o.kind == 'obj' and o.mine then
+            for oi, ob in ipairs(objectives(o.q.id)) do
+              if oi > 4 then break end
+              add({ small = true, obj = true, here = isHere or false, qid = o.q.id, p = o.p, label = o.q.title,
+                text = ('              %s%s%s|r'):format(ob.done and '|cff40ff60' or '|cffdddddd', ob.need and ((ob.have or 0) .. '/' .. ob.need .. ' ') or '- ', ob.text) })
+            end
+          end
         end
         -- navazujici quest: radek jen u sledovaneho questu, jinak jen v tooltipu kroku
         if s.next and not (supId and s.q.id == supId) then
