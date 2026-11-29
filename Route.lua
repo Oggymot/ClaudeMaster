@@ -1169,18 +1169,60 @@ function R.objSources0(qid, from)
     local p, d = nearest({ 'c' .. nid }, from)
     if p and d < 99999 then out[#out + 1] = { text = 'Zabit: ' .. npcName('c' .. nid), p = p, d = d } end
   end
-  for _, iid in ipairs(type(x[10]) == 'table' and x[10] or {}) do
+  -- zdroj itemu: drop z moba (sance > 0), objekt (rostlina / truhla), obchodnik, nebo odmena jineho questu
+  -- (napr. Videre Elixir = odmena questu u Gregana, ktery chce Evoroot z Un'Goro) -> mezikrok "nejdriv"
+  local function itemSources(iid, depth, label)
+    local it = DB.item[iid]
+    local nm = it and it[1] or 'item'
     local dl = DB.drop[iid]
     local best, bd, bch, bn
     if dl then
       for j = 1, math.min(#dl - 1, 16), 2 do
-        local p, d = nearest({ 'c' .. dl[j] }, from)
-        -- blizko a s dobrou sanci: skore = sance / vzdalenost
-        if p and d < 99999 and (not best or (dl[j + 1] / (d + 200)) > (bch / (bd + 200))) then best, bd, bch, bn = p, d, dl[j + 1], dl[j] end
+        if (dl[j + 1] or 0) > 0 then
+          local p, d = nearest({ 'c' .. dl[j] }, from)
+          if p and d < 99999 and (not best or (dl[j + 1] / (d + 200)) > (bch / (bd + 200))) then best, bd, bch, bn = p, d, dl[j + 1], dl[j] end
+        end
       end
     end
-    local it = DB.item[iid]
-    if best then out[#out + 1] = { text = ('%s: %s (%.0f %%)'):format(it and it[1] or 'item', npcName('c' .. bn), bch / 100), p = best, d = bd } end
+    if best then out[#out + 1] = { text = ('%s%s: %s (%.0f %%)'):format(label or '', nm, npcName('c' .. bn), bch / 100), p = best, d = bd, pre = depth > 0, item = nm } return end
+    local od = DB.odrop and DB.odrop[iid]
+    if od then
+      local keys = {}
+      for j = 1, math.min(#od - 1, 10), 2 do keys[#keys + 1] = 'o' .. od[j] end
+      local p, d, k = nearest(keys, from)
+      if p and d < 99999 then out[#out + 1] = { text = ('%s%s: sebrat (%s)'):format(label or '', nm, npcName(k)), p = p, d = d, pre = depth > 0, item = nm } return end
+    end
+    local vs = DB.vend and DB.vend[iid]
+    if vs then
+      local keys = {}
+      for _, n in ipairs(vs) do if factionOk('c' .. n) then keys[#keys + 1] = 'c' .. n end end
+      local p, d, k = nearest(keys, from)
+      if p and d < 99999 then out[#out + 1] = { text = ('%s%s: koupit u %s'):format(label or '', nm, npcName(k)), p = p, d = d, pre = depth > 0, item = nm } return end
+    end
+    -- odmena jineho questu: kde ho vzit + co k nemu potrebujes (jedna uroven)
+    local rq = DB.rew and DB.rew[iid]
+    if rq and depth < 2 then
+      for _, q2 in ipairs(rq) do
+        if q2 ~= qid then
+          -- zadavatel: NPC prednostne (u nekterych questu je mezi zadavateli i objekt)
+          local gk = {}
+          for _, k0 in ipairs(DB.qg[q2] or {}) do if k0:sub(1, 1) == 'c' and factionOk(k0) then gk[#gk + 1] = k0 end end
+          if not gk[1] then gk = DB.qg[q2] or {} end
+          local p, d, k = nearest(gk, from)
+          if p and d < 99999 then
+            out[#out + 1] = { text = ('%s%s: dostanes u %s'):format(label or '', nm, npcName(k)), p = p, d = d, pre = depth > 0, item = nm }
+            local x2 = DB.qx[q2]
+            for _, i2 in ipairs(type(x2) == 'table' and type(x2[10]) == 'table' and x2[10] or {}) do
+              if (safeNum(pc(GetItemCount, i2)) or 0) == 0 then itemSources(i2, depth + 1, 'nejdriv ') end
+            end
+            return
+          end
+        end
+      end
+    end
+  end
+  for _, iid in ipairs(type(x[10]) == 'table' and x[10] or {}) do
+    itemSources(iid, 0)
   end
   return out
 end
@@ -1637,11 +1679,14 @@ local function collect()
           end
         end
         -- odkud cil: nejblizsi mob / zdroj itemu
+        local preRows
         if s.kind == 'obj' and s.mine then
           local src = R.objSources(s.q.id, R.lastMe)
           if src[1] then
             tt.src = {}
             for j = 1, math.min(#src, 4) do tt.src[j] = { src[j].text, yd(src[j].d) } end
+            -- mezikroky (item na quest se ziska jinde): radky pod krokem, klik = sipka
+            for _, e in ipairs(src) do if e.pre then preRows = preRows or {} preRows[#preRows + 1] = e end end
           end
         end
         local pv = (pvp and (pvpIcon() .. ' ') or '') .. (ci ~= '' and (ci .. ' ') or '')
@@ -1661,6 +1706,12 @@ local function collect()
           if nobj > 4 then break end
           add({ small = true, obj = true, here = isHere or false, qid = s.q.id, p = s.p, label = s.q.title,
             text = ('        %s%s%s|r%s'):format(o.done and '|cff40ff60' or '|cffdddddd', o.need and ((o.have or 0) .. '/' .. o.need .. ' ') or '- ', o.text, peerTxt(i)) })
+        end
+        for pi, e in ipairs(preRows or {}) do
+          if pi > 2 then break end
+          add({ small = true, here = isHere or false, p = e.p, label = e.item, detailFirst = false,
+            tip = 'Nejdriv potrebujes: ' .. e.text .. '\nKlik = sipka', right = yd(e.d),
+            text = ('        |TInterface\\ChatFrame\\ChatFrameExpandArrow:12:12|t |cffffd200%s|r'):format(e.text) })
         end
         -- quest ma jen partak (moje cile nezname): aspon jeho pocty
         if not obj[1] and peerAny then
