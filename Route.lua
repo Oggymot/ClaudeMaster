@@ -2551,7 +2551,8 @@ do
       end
       do
         -- stejne misto (jeden NPC) = jeden vykricnik s poctem
-        local key = x and y and (math.floor(x * 400 + 0.5) .. ':' .. math.floor(y * 400 + 0.5))
+        -- seskupit vykricniky blize nez ~14 px na obrazovce
+        local key = x and y and (math.floor(x * W * sc / 14 + 0.5) .. ':' .. math.floor(y * H * sc / 14 + 0.5))
         local same = key and placed[key]
         if same then
           table.insert(same.group, q)
@@ -2565,9 +2566,12 @@ do
           b.group = { q }
           b.cnt:SetText('')
           placed[key] = b
-          b:SetSize(sz, sz)
+          -- stala velikost na obrazovce: cely vykricnik (i s cislem) zmensit proti zoomu mapy
+          local scl = 1 / math.max(0.3, sc)
+          b:SetScale(scl)
+          b:SetSize(20, 20)
           b:SetFrameLevel(lvl)
-          b:ClearAllPoints() b:SetPoint('CENTER', canvas, 'TOPLEFT', x * W, -y * H)
+          b:ClearAllPoints() b:SetPoint('CENTER', canvas, 'TOPLEFT', x * W / scl, -y * H / scl)
           -- opakovatelny: modry vykricnik (jako ve hre), jinak barva obtiznosti
           R.paintPin(b, q)
           b:Show()
