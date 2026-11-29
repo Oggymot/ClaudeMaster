@@ -289,6 +289,11 @@ local function objective(qid, from)
       if keys[1] then
         local p, d = nearest(keys, from)
         if p then return p, d end
+        -- cil jen v dungeonu: vchod do dungeonu
+        for _, k in ipairs(keys) do
+          local ins = R.instance and R.instance(k)
+          if ins and ins.p and ins.p.w then return ins.p, dist(from, ins.p.w) end
+        end
       end
     end
     return nil
@@ -1313,6 +1318,7 @@ local function richTip(tt)
     if c then G:AddLine(R.classIcon(tt.qid) .. ' Class quest: ' .. cname(c) .. (mine and '' or ' |cffff5555(ne pro tebe)|r'), 0.85, 0.75, 1) end
   end
   G:AddDoubleLine(tt.action, tt.dist or '', 1, 1, 1, 0.7, 0.7, 0.7)
+  if tt.dungeon then G:AddLine('|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:13:13|t Dungeon: ' .. tt.dungeon, 1, 0.6, 0.3) end
   if tt.tag then
     G:AddLine(TAGICON[tt.tag] .. (tt.tag == 'elite' and ' Elitni / skupinovy quest' or (tt.tag == 'dungeon' and ' Dungeon quest' or ' Raid quest'))
       .. ((IsInGroup and IsInGroup()) and '' or ' |cff9aa6b8- sam: zarazeno az na konec|r'), 1, 0.6, 0.3)
@@ -1637,6 +1643,41 @@ local function hearthInfo()
   return bind, left
 end
 
+-- dungeon quest? -> nazev dungeonu (stitek hry, zona questu v ForeverDB dng, nebo cile jen v instanci)
+local dngc = {}
+function R.dungeonOf(qid)
+  if dngc[qid] ~= nil then return dngc[qid] or nil end
+  local name
+  local x = DB and DB.qx[qid]
+  if type(x) == 'table' then
+    local zd = DB.dng and tonumber(x[11]) and DB.dng[tonumber(x[11])]
+    if type(zd) == 'table' and zd[1] then name = zd[1] end
+    if not name then
+      local keys = {}
+      for _, nid in ipairs(type(x[8]) == 'table' and x[8] or {}) do keys[#keys + 1] = nid end
+      for _, iid in ipairs(type(x[10]) == 'table' and x[10] or {}) do
+        local dl = DB.drop[iid]
+        if dl then
+          local bn, bc = nil, 0
+          for j = 1, #dl - 1, 2 do if (dl[j + 1] or 0) > bc then bn, bc = dl[j], dl[j + 1] end end
+          if bn then keys[#keys + 1] = bn end
+        end
+      end
+      for _, nid in ipairs(keys) do
+        if not spots('c' .. nid)[1] then
+          local ins = R.instance('c' .. nid)
+          if ins then name = ins.name break end
+        end
+      end
+    end
+  end
+  if not name then
+    local t = R.questTag and R.questTag(qid)
+    if t == 'dungeon' or t == 'raid' then name = t == 'raid' and 'raid' or 'dungeon' end
+  end
+  dngc[qid] = name or false
+  return name
+end
 -- stala barva zony (pruh u kroku a v hlavicce)
 local ZCOL = { { 0.35, 0.8, 0.45 }, { 0.35, 0.65, 1 }, { 1, 0.65, 0.25 }, { 0.85, 0.45, 1 }, { 1, 0.85, 0.3 },
   { 0.3, 0.9, 0.9 }, { 1, 0.45, 0.45 }, { 0.7, 0.85, 0.35 } }
@@ -1680,14 +1721,20 @@ local function collect()
         local where = s.p and mapName(s.p.map) or '?'
         local isHere = here(s.p)
         local zk = (s.p and s.p.map and zoneOf(s.p.map)) or 0
-        local b = buckets[zk]
+        -- dungeonove cile: zvlastni sekce na konci (barva radku podle zony vchodu)
+        local dname = s.kind == 'obj' and R.dungeonOf(s.q.id)
+        local bkey = dname and 'dng' or zk
+        local b = buckets[bkey]
         if not b then
-          b = { zone = zk, name = zk ~= 0 and mapName(zk) or where, rows = {}, n = 0, xp = 0, d = s.d, here = isHere }
-          buckets[zk] = b border[#border + 1] = b
+          b = { zone = bkey, name = dname and 'Dungeony' or (zk ~= 0 and mapName(zk) or where), rows = {}, n = 0, xp = 0, d = s.d, here = isHere and not dname, dng = dname and true or nil }
+          buckets[bkey] = b
+          if not dname then border[#border + 1] = b end
         end
+        local rowZone = zk
         if supId and s.q.id == supId then b.focus = true end
         b.n = b.n + 1
         target = b.rows
+        local firstRow = #b.rows + 1
         local v = s.mine and R.value(s.q.id, true) or R.value(s.q.id, false)
         if s.mine and v and v.xp then b.xp = b.xp + v.xp end
         steps = steps + 1
@@ -1851,14 +1898,19 @@ local function collect()
             tip = 'Navazujici quest: ' .. s.next.title .. (s.next.where and ('\n' .. s.next.where .. (far and ' (daleko)' or ' (blizko)')) or ''),
             text = ('        |TInterface\\ChatFrame\\ChatFrameExpandArrow:12:12|t |cff9aa6b8dal:|r |cffd8d8d8%s|r'):format(s.next.title) })
         end
+        -- radky kroku: barva podle zony (i v sekci Dungeony); u dungeonu nazev do tooltipu
+        for ri = firstRow, #b.rows do b.rows[ri].zc = rowZone end
+        if dname and b.rows[firstRow] and b.rows[firstRow].tt then b.rows[firstRow].tt.dungeon = dname end
       end
+      -- dungeony az na konec
+      if buckets.dng then border[#border + 1] = buckets.dng end
       -- poskladat zony: aktualni zona a zona sledovaneho questu rozbalene, ostatni sbalene (klik prepne)
       target = lines
       local open = cfg().routeZoneOpen or {}
       for _, b in ipairs(border) do
         local isOpen = open[b.zone]
-        if isOpen == nil then isOpen = b.here or b.focus or false end
-        local c = R.zoneColor(b.zone)
+        if isOpen == nil then isOpen = b.here or b.focus or b.dng or false end
+        local c = b.dng and { 1, 0.45, 0.3 } or R.zoneColor(b.zone)
         local bar = ('|TInterface\\Buttons\\WHITE8X8:12:4:0:0:8:8:0:8:0:8:%d:%d:%d|t '):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255))
         add({ head = ('%s%s %s|r  |cff9aa6b8%d %s%s%s|r'):format(bar, isOpen and '|cff66ccff' or '|cff8fb8d8', b.name, b.n,
             b.n == 1 and 'krok' or (b.n < 5 and 'kroky' or 'kroku'), b.xp > 0 and ('  +' .. b.xp .. ' XP') or '',
@@ -1866,7 +1918,8 @@ local function collect()
           zoneKey = b.zone, zoneOpen = isOpen, tip = isOpen and 'Klik = sbalit zonu' or 'Klik = rozbalit zonu' })
         if isOpen then
           for _, l in ipairs(b.rows) do
-            if l.color and not l.small then l.color = { '', c[1], c[2], c[3] } end
+            local rc = l.zc and R.zoneColor(l.zc) or c
+            if l.color and not l.small then l.color = { '', rc[1], rc[2], rc[3] } end
             add(l)
           end
         end
