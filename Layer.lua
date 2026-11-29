@@ -44,58 +44,96 @@ local function unique(npc)
   uniq[npc] = n == 1
   return uniq[npc]
 end
-local function newRec(z)
-  local r = { letter = LETTERS:sub(#z.recs + 1, #z.recs + 1), guids = {}, npc = {}, n = 0 }
+local function newRec(z, provisional)
+  local r = { guids = {}, npc = {}, n = 0, provisional = provisional }
+  if not provisional then
+    r.letter = LETTERS:sub(#z.recs + 1, #z.recs + 1)
+    if r.letter == '' then r.letter = '?' end
+    z.recs[#z.recs + 1] = r
+  end
+  return r
+end
+local function settle(z, r)
+  r.provisional = nil
+  r.letter = LETTERS:sub(#z.recs + 1, #z.recs + 1)
   if r.letter == '' then r.letter = '?' end
   z.recs[#z.recs + 1] = r
-  return r
 end
 local function add(r, guid, npc, friendlyUnique)
   if not r.guids[guid] then r.guids[guid] = true r.n = r.n + 1 end
   if friendlyUnique then r.npc[npc] = guid end
 end
-local function announce(z, old, new, fresh)
-  if not (ns.db and ns.db.layerTips ~= false) then return end
-  ns.toast(('|cff66ccffZmena layeru:|r %s -> %s%s'):format(old and old.letter or '?', new.letter, fresh and ' (novy)' or ''),
+local function announce(old, new, fresh)
+  if not (ns.db and ns.db.layerTips ~= false) or not old or old == new then return end
+  ns.toast(('|cff66ccffZmena layeru:|r %s -> %s%s'):format(old.letter or '?', new.letter or '?', fresh and ' (novy)' or ''),
     'Interface\\Icons\\Spell_Arcane_PortalDalaran')
+end
+-- novy zacatek mereni (prichod do zony, prihlaseni, party): mozna jiny layer -> docasny zaznam,
+-- ktery se bud spoji se znamym layerem (najde se zname GUID), nebo po 12 neznamych GUID je to novy layer
+local SETTLE = 12
+local function restart(zk, hop)
+  local z = zk and zones[zk]
+  if not z then return end
+  if z.cur and not z.cur.provisional then z.prev = z.cur end
+  z.cur = newRec(z, true)
+  -- "novy layer" hlasit jen po pripojeni do party (hop); po prichodu do zony muzou byt nezname GUID jen jina cast zony
+  z.hop = hop
 end
 local function seen(unit)
   if inInstance() then return end
   local guid = safe(pc(UnitGUID, unit))
   if type(guid) ~= 'string' then return end
   local kind, server, inst, zuid, npc = guid:match('^(%a+)%-%d+%-(%d+)%-(%d+)%-(%d+)%-(%d+)%-')
-  if kind ~= 'Creature' then return end
+  if kind ~= 'Creature' and kind ~= 'Vehicle' then return end
   npc = tonumber(npc)
   table.insert(samples, 1, ('npc %s  GUID ...%s'):format(npc, guid:sub(-12)))
   while #samples > 8 do table.remove(samples) end
   local zk = myZone()
   if not zk then return end
   local z = zones[zk]
-  if not z then z = { recs = {} } zones[zk] = z end
+  if not z then z = { recs = {} } zones[zk] = z z.cur = newRec(z, true) end
   local friendly = safeBool(pc(UnitCanAttack, 'player', unit)) == false and safeBool(pc(UnitIsDead, unit)) ~= true
   local fu = friendly and unique(npc)
-  -- 1) GUID uz zname z nektereho layeru
+  -- 1) GUID (i nepratelskeho moba) uz zname z nektereho layeru
   for _, r in ipairs(z.recs) do
     if r.guids[guid] then
-      if z.cur ~= r then local old = z.cur z.cur = r announce(z, old, r, false) end
+      if z.cur ~= r then
+        local cur = z.cur
+        if cur.provisional then
+          -- docasny zaznam patri k tomuhle layeru: spojit
+          for g in pairs(cur.guids) do add(r, g) end
+          for nn, g in pairs(cur.npc) do r.npc[nn] = g end
+          z.cur = r
+          announce(z.prev, r, false)
+          z.prev = nil
+        else
+          z.cur = r
+          announce(cur, r, false)
+        end
+      end
       if fu then r.npc[npc] = guid end
       return
     end
   end
-  if not z.cur then z.cur = newRec(z) end
-  -- 2) jedinecny pratelsky NPC ma jine GUID nez na aktualnim layeru -> jiny layer
-  if fu and z.cur.npc[npc] and z.cur.npc[npc] ~= guid then
+  -- 2) jedinecny pratelsky NPC ma jine GUID nez na aktualnim (potvrzenem) layeru -> jiny layer hned
+  if fu and not z.cur.provisional and z.cur.npc[npc] and z.cur.npc[npc] ~= guid then
     local target
     for _, r in ipairs(z.recs) do if r.npc[npc] == guid then target = r end end
     local old = z.cur
-    local fresh = not target
     z.cur = target or newRec(z)
-    announce(z, old, z.cur, fresh)
+    announce(old, z.cur, not target)
   end
   add(z.cur, guid, npc, fu)
+  -- 3) docasny zaznam: 12 neznamych GUID = novy layer
+  if z.cur.provisional and z.cur.n >= SETTLE then
+    settle(z, z.cur)
+    if z.hop then announce(z.prev, z.cur, true) end
+    z.prev, z.hop = nil, nil
+  end
 end
 local f = CreateFrame('Frame')
-for _, e in ipairs({ 'PLAYER_TARGET_CHANGED', 'UPDATE_MOUSEOVER_UNIT', 'NAME_PLATE_UNIT_ADDED', 'UNIT_PHASE', 'PLAYER_SOFT_INTERACT_CHANGED' }) do
+for _, e in ipairs({ 'PLAYER_TARGET_CHANGED', 'UPDATE_MOUSEOVER_UNIT', 'NAME_PLATE_UNIT_ADDED', 'UNIT_PHASE', 'PLAYER_SOFT_INTERACT_CHANGED',
+  'ZONE_CHANGED_NEW_AREA', 'PLAYER_ENTERING_WORLD', 'GROUP_ROSTER_UPDATE' }) do
   pcall(f.RegisterEvent, f, e)
 end
 -- partak v jinem shardu / layeru: UnitPhaseReason (hra)
@@ -115,20 +153,35 @@ local function checkParty()
     end
   end
 end
+local groupN = 0
 f:SetScript('OnEvent', function(_, e, u)
   if e == 'UNIT_PHASE' then if C_Timer then C_Timer.After(1, checkParty) end return end
+  -- mozna zmena layeru: prichod do zony / nacitaci obrazovka / pripojeni do party (hop)
+  if e == 'ZONE_CHANGED_NEW_AREA' or e == 'PLAYER_ENTERING_WORLD' then
+    if C_Timer then C_Timer.After(1, function() restart(myZone()) end) end
+    return
+  end
+  if e == 'GROUP_ROSTER_UPDATE' then
+    local n = safeNum(pc(GetNumGroupMembers)) or 0
+    if n > groupN then restart(myZone(), true) end
+    groupN = n
+    return
+  end
   local unit = (e == 'PLAYER_TARGET_CHANGED' and 'target') or (e == 'UPDATE_MOUSEOVER_UNIT' and 'mouseover')
     or (e == 'PLAYER_SOFT_INTERACT_CHANGED' and 'softinteract') or safe(u)
   if type(unit) == 'string' then pcall(seen, unit) end
 end)
 function LY.recv() end   -- starsi verze posilaly LY^
 LY._seen = seen
+LY._restart = function(hop) restart(myZone(), hop) end
 function LY.current()
   local z = zones[myZone() or 0]
   return z and z.cur and z.cur.letter, z and #z.recs or 0
 end
 function LY.say()
   local l, n = LY.current()
+  local zc = zones[myZone() or 0]
+  if zc and zc.cur and zc.cur.provisional then ns.say(('Overuji layer v teto zone (%d / %d GUID)...'):format(zc.cur.n, SETTLE)) end
   ns.say(l and ('Layer v teto zone: %s (znamych layeru tu: %d)'):format(l, n) or 'Layer zatim neznam - najed mysi na par NPC (questgivery, obchodniky).')
   ns.say('(pismena plati od prihlaseni a jen pro tuhle zonu; zmenu pozna podle questgiveru / obchodniku)')
   if UnitPhaseReason then
