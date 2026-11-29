@@ -479,7 +479,7 @@ function R.recvLog(name, msg)
     for id, v in pairs(q) do
       if v == true and old.q[id] == false then
         local t = (DB and DB.quest[id] and DB.quest[id][1]) or ('#' .. id)
-        ns.say(('|cff66ccff%s|r ma hotovo: |cffffd200%s|r'):format(name, t))
+        ns.toast(('|cff66ccff%s|r ma hotovo: |cffffd200%s|r'):format(name, t), 'Interface\\RaidFrame\\ReadyCheck-Ready')
         R.flash = R.flash or {} R.flash[id] = GetTime() + 4
         -- vlastni zvuk (odlisny od zvuku hry pri tvem questu): "ping" jako ping na minimape
         if PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.MAP_PING) or 3175, 'Master') end
@@ -489,7 +489,7 @@ function R.recvLog(name, msg)
       if q[id] == nil and QL.GetLogIndexForQuestID and (safeNum(pc(QL.GetLogIndexForQuestID, id)) or 0) > 0
         and not (QL.IsComplete and safeBool(pc(QL.IsComplete, id))) then
         local t = (DB and DB.quest[id] and DB.quest[id][1]) or ('#' .. id)
-        ns.say(('|cff66ccff%s|r uz |cffffd200%s|r odevzdal(a) / zrusil(a) - tobe jeste chybi.'):format(name, t))
+        ns.toast(('|cff66ccff%s|r uz |cffffd200%s|r odevzdal(a) / zrusil(a) - tobe jeste chybi.'):format(name, t), 'Interface\\GossipFrame\\IncompleteQuestIcon')
       end
     end
   end
@@ -1002,7 +1002,7 @@ function R.waypoint(p, title)
   local pt = UiMapPoint.CreateFromCoordinates(p.map, p.x / 1000, p.y / 1000)
   pc(C_Map.SetUserWaypoint, pt)
   if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pc(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end
-  ns.say('Sipka: ' .. (title or '?'))
+  ns.toast('Sipka: ' .. (title or '?'), 'Interface\\Minimap\\Tracking\\None')
 end
 
 -- aktivovat quest jako ve hre (zluta oblast na mape, sipka, nahore v seznamu); kdyz ho hra na mape
@@ -1021,13 +1021,13 @@ function R.focus(qid, p, title)
     if known and C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then
       if C_Map and C_Map.ClearUserWaypoint then pc(C_Map.ClearUserWaypoint) end
       pc(C_SuperTrack.SetSuperTrackedQuestID, qid)
-      ns.say('Aktivni quest: ' .. (title or ('#' .. qid)))
+      ns.toast('Aktivni quest: ' .. (title or ('#' .. qid)), 'Interface\\GossipFrame\\AvailableQuestIcon')
     elseif p then
       if C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then pc(C_SuperTrack.SetSuperTrackedQuestID, qid) end
       R.waypoint(p, title)
     elseif C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then
       pc(C_SuperTrack.SetSuperTrackedQuestID, qid)
-      ns.say('Aktivni quest: ' .. (title or ('#' .. qid)) .. ' (polohu hra ani databaze nezna)')
+      ns.toast('Aktivni quest: ' .. (title or ('#' .. qid)) .. ' (polohu hra ani databaze nezna)', 'Interface\\GossipFrame\\AvailableQuestIcon')
     end
     if ns.Quests and ns.Quests.update then pcall(ns.Quests.update) end
   elseif p then
@@ -2457,7 +2457,7 @@ ev:SetScript('OnEvent', function()
     end
   end
   if #turn + #obj == 0 then return end
-  ns.say('|cffffd200Nez odletis:|r' .. (#turn > 0 and (' odevzdat tady ' .. table.concat(turn, ', ') .. '.') or '')
+  ns.toast('|cffffd200Nez odletis:|r' .. (#turn > 0 and (' odevzdat tady ' .. table.concat(turn, ', ') .. '.') or '')
     .. (#obj > 0 and (' Dokoncit tady: ' .. table.concat(obj, ', ') .. '.') or ''))
 end)
 

@@ -60,11 +60,11 @@ function T.say(levelUp)
       if i > 6 then names[#names + 1] = ('a dalsi %d'):format(#list - 6) break end
       names[#names + 1] = e.name .. (e.rank and (' (' .. e.rank .. ')') or '')
     end
-    ns.say(('|cffffd200Trener tridy:|r muzes se naucit %d %s za %s - %s'):format(#list, #list == 1 and 'kouzlo' or (#list < 5 and 'kouzla' or 'kouzel'),
+    ns.toast(('|cffffd200Trener tridy:|r muzes se naucit %d %s za %s - %s'):format(#list, #list == 1 and 'kouzlo' or (#list < 5 and 'kouzla' or 'kouzel'),
       money(sum), table.concat(names, ', ')))
   elseif levelUp and L % 2 == 0 then
     -- bez zaznamu z trenera: v Classicu ma kazda trida nova kouzla / ranky na kazdem sudem levelu
-    ns.say('|cffffd200Trener tridy:|r novy level ' .. L .. ' - u trenera na tebe nejspis cekaji nova kouzla. (Po navsteve trenera si addon seznam zapamatuje.)')
+    ns.toast('|cffffd200Trener tridy:|r novy level ' .. L .. ' - u trenera nejspis cekaji nova kouzla.', 'Interface\\Icons\\INV_Misc_Book_09')
   end
 end
 

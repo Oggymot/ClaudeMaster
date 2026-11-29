@@ -42,6 +42,7 @@ function ns.coin(c)
 end
 
 function ns.say(msg) print('|cff66ccffClaudeMaster|r: ' .. tostring(msg)) end
+function ns.toast(msg) ns.say(msg) end   -- Toast.lua nahradi notifikaci vlevo nahore
 function ns.inCombat()
   local v = safeBool(pc(UnitAffectingCombat, 'player'))
   if v == nil then v = InCombatLockdown and InCombatLockdown() or false end

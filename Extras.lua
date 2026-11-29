@@ -242,7 +242,7 @@ function Duo.send(c, plan)
   if uw == 1 and (Duo.lastUw or 0) == 0 then
     for nm, p in pairs(Duo.peers) do
       if p.cls == 'WARLOCK' and now - p.at < 15 then
-        ns.say(('|cff6fa8ffDochazi ti dech|r - pozadal jsem %s o Unending Breath.'):format(nm))
+        ns.toast(('|cff6fa8ffDochazi ti dech|r - pozadal jsem %s o Unending Breath.'):format(nm))
         break
       end
     end
@@ -259,7 +259,7 @@ function Duo.send(c, plan)
   for nm, p in pairs(Duo.peers) do
     if p.linked and now - p.at > 20 then
       p.linked = false
-      ns.say(('|cffffcc00Spojeni s addonem u %s ztraceno|r (zadna data 20 s).'):format(nm))
+      ns.toast(('|cffffcc00Spojeni s addonem u %s ztraceno|r (zadna data 20 s).'):format(nm), 'Interface\\FriendsFrame\\StatusIcon-Offline')
     end
   end
 end
@@ -336,6 +336,7 @@ dev:SetScript('OnEvent', function(_, _, prefix, msg, _, sender)
     return
   end
   -- questy partaka (QL^ = zabil moba s mym questovym lootem)
+  if k2 == 'LY' and msg:sub(1, 3) == 'LY^' then if ns.Layer and ns.Layer.recv then pcall(ns.Layer.recv, name, msg) end return end
   if msg:sub(1, 3) == 'RF^' then if ns.Route and ns.Route.recvFocus then pcall(ns.Route.recvFocus, name, msg) end return end
   if msg:sub(1, 3) == 'RL^' or msg:sub(1, 3) == 'RU^' or msg:sub(1, 3) == 'RQ^' or msg:sub(1, 3) == 'RS^' then if ns.Route and ns.Route.recvLog then pcall(ns.Route.recvLog, name, msg) end return end
   if msg:sub(1, 3) == 'QL^' then if ns.Quests and ns.Quests.recvLoot then ns.Quests.recvLoot(name, msg) end return end
@@ -357,7 +358,7 @@ dev:SetScript('OnEvent', function(_, _, prefix, msg, _, sender)
   local n = function(i) return tonumber(f[i]) end
   local old = Duo.peers[name]
   if not (old and old.linked) then
-    ns.say(('|cff66ee77Spojeno:|r addon u %s posila data (mana, HP, voda, healthstone). Stav: /cm duo'):format(name))
+    ns.toast(('|cff66ee77Spojeno:|r addon u %s posila data. Stav: /cm duo'):format(name), 'Interface\\FriendsFrame\\StatusIcon-Online')
   end
   Duo.peers[name] = { linked = true, n = ((old and old.n) or 0) + 1, name = name,
     cls = f[2], mana = (n(3) or -1) >= 0 and n(3) / 100 or nil, water = n(4) or 0, food = n(5) or 0,
@@ -479,7 +480,7 @@ local function checkNew()
   for _, name in ipairs(news) do
     local base = name:gsub(' %(.*%)$', '')
     if inAddon[name] or inAddon[base] then
-      ns.say(('|cff66ee77Nova schopnost: %s|r - addon ji zna a zacne ji doporucovat.'):format(name))
+      ns.toast(('|cff66ee77Nova schopnost: %s|r - addon ji zna a zacne ji doporucovat.'):format(name))
     else
       ns.say(('|cffffcc00Nova schopnost: %s|r - addon ji zatim nezna. Udelej /cm dump a posli mi ho.'):format(name))
       ns.db.newUnknown = ns.db.newUnknown or {}
@@ -626,7 +627,7 @@ kf:SetScript('OnEvent', function(_, _, unit, _, spellID)
       ns.db.noKick = ns.db.noKick or {}
       if not ns.db.noKick[spell] then
         ns.db.noKick[spell] = true
-        ns.say(('|cffffcc00%s nejde prerusit|r - zapamatovano, priste interrupt nenabidnu.'):format(spell))
+        ns.toast(('|cffffcc00%s nejde prerusit|r - zapamatovano, priste interrupt nenabidnu.'):format(spell))
       end
     end
   end)

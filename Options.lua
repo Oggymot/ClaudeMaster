@@ -554,6 +554,11 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
     function() return db.altTips ~= false end, function(v) db.altTips = (not v) and false or nil end))
   p.add(checkbox(p.c, 'Respawn mobu', 'Addon se uci, za jak dlouho se moby na miste znovu objevi. V tooltipu moba "Respawn ~5 min", pri cisteni tabora varovani "Respawn: X asi za 15 s".',
     function() return db.respawnOn ~= false end, function(v) db.respawnOn = (not v) and false or nil end))
+  p.add(checkbox(p.c, 'Notifikace vlevo nahore (misto chatu)', 'Automaticke hlasky (respawn, partak dokoncil quest, trener, layer, nasazeno, opraveno...) jako male notifikace vlevo nahore. '
+    .. 'Tahem za notifikaci je presunes, pravy klik zavre.',
+    function() return db.toasts ~= false end, function(v) db.toasts = (not v) and false or nil end))
+  p.add(checkbox(p.c, 'Hlasit zmenu layeru', 'Kdyz te hra presune na jiny layer (nebo je partak na jinem layeru), ukaze notifikaci. /cm layer = aktualni layer.',
+    function() return db.layerTips ~= false end, function(v) db.layerTips = (not v) and false or nil end))
   p.section('Vybaveni', 'Addon hodnoti itemy podle vah statu tveho buildu (zalozka Build).')
   p.add(checkbox(p.c, 'Sipky a hodnoceni v batohu a tooltipu', 'Zelena sipka = lepsi pro tebe, v tooltipu o kolik %.',
     function() return db.gearTips ~= false end, function(v) db.gearTips = (not v) and false or nil

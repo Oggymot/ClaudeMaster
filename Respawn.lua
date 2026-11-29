@@ -9,7 +9,7 @@ local pc, safe, safeNum, safeBool = ns.pc, ns.safe, ns.safeNum, ns.safeBool
 local RS = {}
 ns.Respawn = RS
 local deaths = {}   -- [npc@cell] = { t1, t2, ... } (jen tato session)
-local warned = {}
+local warned, warnedNpc = {}, {}
 
 local function npcOf(guid)
   if type(guid) ~= 'string' then return nil end
@@ -102,11 +102,13 @@ f:SetScript('OnUpdate', function(_, el)
           for _, t in ipairs(l) do
             local left = t + rt - now
             local wk = k .. t
-            if left > 0 and left <= 20 and not warned[wk] then
+            -- jedna hlaska na druh moba za minutu (driv kazda smrt zvlast = spam)
+            if left > 0 and left <= 20 and not warned[wk] and GetTime() - (warnedNpc[npc] or -99) > 60 then
               warned[wk] = true
+              warnedNpc[npc] = GetTime()
               local D = ns.Route and ns.Route.DB and ns.Route.DB()
               local nm = (D and D.npc[tonumber(npc)] and D.npc[tonumber(npc)][1]) or ('mob ' .. npc)
-              ns.say(('|cffff9933Respawn:|r %s asi za %d s'):format(nm, math.floor(left + 0.5)))
+              ns.toast(('|cffff9933Respawn:|r %s asi za %d s'):format(nm, math.floor(left + 0.5)), 'Interface\\Icons\\Spell_Holy_Resurrection')
             end
           end
         end

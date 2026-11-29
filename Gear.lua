@@ -1331,7 +1331,7 @@ function G.autoEquip()
       if u.boe then pendingBind = now end
       local okE = pcall(EquipItemByName, u.link, u.slot)
       if okE then
-        ns.say(('Nasazeno: %s%s (+%d %%)'):format(u.link, u.old and (' misto ' .. u.old) or '', math.floor(u.pct * 100 + 0.5)))
+        ns.toast(('Nasazeno: %s%s (+%d %%)'):format(u.link, u.old and (' misto ' .. u.old) or '', math.floor(u.pct * 100 + 0.5)))
         -- jednorucka / stit misto obouruckly: nasadit i parak
         if u.partner and C_Timer then
           local other = (u.slot == 16) and 17 or 16
@@ -1739,7 +1739,7 @@ function G.sellMarked(onlyJunk)
     local t = todo[i]
     if not t or not G.merchant then
       selling = false
-      if n > 0 then ns.say(('Prodano %d %s za %s'):format(n, n == 1 and 'vec' or 'veci', money(total))) end
+      if n > 0 then ns.toast(('Prodano %d %s za %s'):format(n, n == 1 and 'vec' or 'veci', money(total))) end
       return
     end
     local info = pc(getInfo, t.bag, t.slot)
@@ -1797,7 +1797,7 @@ local function repair()
   if cost <= 0 or not can then return end
   if (safeNum(GetMoney()) or 0) < cost then ns.say('Na opravu nemas dost penez (' .. money(cost) .. ')') return end
   pc(RepairAllItems, false)
-  ns.say('Opraveno za ' .. money(cost))
+  ns.toast('Opraveno za ' .. money(cost), 'Interface\\Icons\\Trade_BlackSmithing')
 end
 
 local sellBtn
