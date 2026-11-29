@@ -481,7 +481,15 @@ local function parse(id)
   -- ForeverDB ma prednost (Forever != classic); levely moba podle Foreveru
   local fd = fdbDrops(id)
   if fd then
-    r.drops, r.fdb = fd, true
+    -- questove dropy z klasickych dat, ktere ForeverDB u moba nema, ponechat (hra moba casto oznaci jako cil questu)
+    local merged, have = {}, {}
+    for _, d in ipairs(fd) do merged[#merged + 1] = d have[d.id] = true end
+    for _, d in ipairs(r.drops) do
+      if not have[d.id] and MD.questFor and MD.questFor(d.id) then
+        merged[#merged + 1] = { id = d.id, chance = d.chance, kind = 'q', name = d.name, classic = true }
+      end
+    end
+    r.drops, r.fdb = merged, true
     r.dlmin, r.dlmax = fdbLevels(id)
   end
   r.immPoly = has(r.mech, MECH.polymorph)
@@ -591,9 +599,11 @@ function MD.dropRows(r, level)
       local nm = d.name
       local gi = C_Item and C_Item.GetItemInfo and safe(pc(C_Item.GetItemInfo, d.id)) or safe(pc(GetItemInfo, d.id))
       if type(gi) == 'string' and gi ~= '' then nm = gi end
-      local ch = d.kind == 'q' and 'quest' or (d.chance >= 1 and ('%d %%'):format(math.floor(d.chance + 0.5)) or ('%.1f %%'):format(d.chance))
+      local pct = d.chance >= 1 and ('%d %%'):format(math.floor(d.chance + 0.5)) or ('%.1f %%'):format(d.chance)
+      local ch = d.kind == 'q' and ('quest ' .. pct) or pct
       local qf = MD.questFor and MD.questFor(d.id)
-      if qf then ch = qf.short
+      -- quest: sance + stav (mas quest / jde vzit); nazev questu je pod radkem
+      if qf then ch = pct .. '  ' .. qf.short .. (d.classic and ' |cff888888(classic)|r' or '')
       elseif MD.startsQuest and MD.startsQuest(d.id) then ch = ch .. ' |cffffd200(zacina quest)|r' end
       rows[#rows + 1] = { ('|c%s%s|r'):format(QCOL[d.kind] or 'ffffffff', nm), ch, qf = qf }
     end
