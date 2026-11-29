@@ -336,13 +336,13 @@ local function decide(c, s)
         local h = (php > 50 and hotLeft('Rejuvenation', 'player') <= 0 and ready('Rejuvenation')) and 'Rejuvenation' or bestHeal(false)
         if h and ready(h) then
           s.used.heal = true
-          return A(h, ('HP ~%d%%: %s (mana se doplni pitim)'):format(math.floor(php), h), 'spell', { unit = 'player' })
+          return A(h, ('HP \226\137\136%d%%: %s (mana se doplni pitim)'):format(math.floor(php), h), 'spell', { unit = 'player' })
         end
       end
     end
     if s.step == 1 and not c.eating and php < 50 then
       local fd = ns.Bags.best('food')
-      if fd then return A('item:' .. fd, ('HP ~%d%% - najez se'):format(math.floor(php)), 'item', { item = fd }) end
+      if fd then return A('item:' .. fd, ('HP \226\137\136%d%% - najez se'):format(math.floor(php)), 'item', { item = fd }) end
     end
     if s.step == 1 and c.manaKnown and c.mana < (db.drinkMana or 0.55) and not c.drinking and not c.hostile and caster then
       local w = ns.Bags.best('water')
@@ -471,7 +471,7 @@ local function decide(c, s)
     local h = (hotLeft('Regrowth', 'player') <= s.t and ready('Regrowth')) and 'Regrowth' or bestHeal(false)
     if h and ready(h) then
       s.used[h] = true
-      return A(h, ('HP ~%d%%: %s'):format(math.floor(php), h), 'spell', { unit = 'player', urgent = php < 25 })
+      return A(h, ('HP \226\137\136%d%%: %s'):format(math.floor(php), h), 'spell', { unit = 'player', urgent = php < 25 })
     end
   end
   -- mob te bije: Nature's Grasp (prvni uder ho zakoreni)
@@ -483,7 +483,7 @@ local function decide(c, s)
   if php < 70 and danger and hotLeft('Rejuvenation', 'player') <= s.t and ready('Rejuvenation')
     and (not c.manaKnown or s.mana > 0.3) and not c.healerUp then
     s.used.Rejuvenation = true
-    return A('Rejuvenation', ('HP ~%d%%: Rejuvenation'):format(math.floor(php)), 'spell', { unit = 'player' })
+    return A('Rejuvenation', ('HP \226\137\136%d%%: Rejuvenation'):format(math.floor(php)), 'spell', { unit = 'player' })
   end
   -- parta bez lecitele: zachran spoluhrace
   if c.group and not c.healerUp then

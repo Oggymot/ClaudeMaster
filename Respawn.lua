@@ -121,7 +121,7 @@ local function onUnit(tt, data)
   if not (ns.db and ns.db.respawnOn ~= false) then return end
   local npc = npcOf(type(data) == 'table' and safe(data.guid))
   local rt, n = npc and RS.time(npc)
-  if rt then tt:AddLine(('Respawn ~%s |cff888888(%dx videno)|r'):format(rt >= 90 and (math.floor(rt / 60 + 0.5) .. ' min') or (rt .. ' s'), n), 0.8, 0.6, 1) end
+  if rt then tt:AddLine(('Respawn \226\137\136%s |cff888888(%dx videno)|r'):format(rt >= 90 and (math.floor(rt / 60 + 0.5) .. ' min') or (rt .. ' s'), n), 0.8, 0.6, 1) end
 end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
   pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Unit, function(tt, data) pcall(onUnit, tt, data) end)

@@ -148,7 +148,7 @@ local function decide(c, s)
       end
       if petOk and c.petHP and c.petHP < 70 and ready('Mend Pet') and not s.used.mend then
         s.used.mend = true
-        return A('Mend Pet', ('Pet ma ~%d %% HP: Mend Pet pred dalsim pullem'):format(math.floor(c.petHP)))
+        return A('Mend Pet', ('Pet ma \226\137\136%d %% HP: Mend Pet pred dalsim pullem'):format(math.floor(c.petHP)))
       end
       if petOk and c.happy and c.happy < 3 and ready('Feed Pet') and not s.used.feed then
         s.used.feed = true
@@ -161,7 +161,7 @@ local function decide(c, s)
     end
     if s.step == 1 and php < 50 then
       local fd = ns.Bags.best('food')
-      if fd then return A('item:' .. fd, ('HP ~%d%% - najez se'):format(math.floor(php)), 'item', { item = fd }) end
+      if fd then return A('item:' .. fd, ('HP \226\137\136%d%% - najez se'):format(math.floor(php)), 'item', { item = fd }) end
     end
     if s.step == 1 and c.manaKnown and c.mana < (db.drinkMana or 0.55) and not c.hostile then
       local w = ns.Bags.best('water')
@@ -184,7 +184,7 @@ local function decide(c, s)
       -- pull: nejdriv pet, pak strelba (pet si moba "nabije", nepobezi k tobe)
       if petOk and not c.petOnTarget and not s.used.petattack then
         s.used.petattack = true
-        return petAttack("Pull: posli peta na moba (klik) a pockej ~2 s, az ho pet bije - pak strilej")
+        return petAttack("Pull: posli peta na moba (klik) a pockej \226\137\1362 s, az ho pet bije - pak strilej")
       end
       if ready("Hunter's Mark") and dotLeft("Hunter's Mark") <= 0 and not s.used.mark then
         s.used.mark = true
@@ -228,7 +228,7 @@ local function decide(c, s)
   -- pet umira
   if petOk and c.petHP and c.petHP < 35 and ready('Mend Pet') and not s.used.mend then
     s.used.mend = true
-    return A('Mend Pet', ('Pet ma ~%d %% HP: Mend Pet'):format(math.floor(c.petHP)), 'spell', { urgent = true })
+    return A('Mend Pet', ('Pet ma \226\137\136%d %% HP: Mend Pet'):format(math.floor(c.petHP)), 'spell', { urgent = true })
   end
   -- ja umiram bez peta
   if php < 30 and not petOk and ready('Feign Death') then

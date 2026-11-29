@@ -644,7 +644,7 @@ local function decide(c, s)
     end
     if s.step == 1 and c.php and c.php < 60 then
       local fd = ns.Bags.best('food')
-      if fd then return A('item:' .. fd, ('HP ~%d%% - najez se'):format(math.floor(c.php)), 'item', { item = fd }) end
+      if fd then return A('item:' .. fd, ('HP \226\137\136%d%% - najez se'):format(math.floor(c.php)), 'item', { item = fd }) end
     end
     return nil
   end
@@ -886,7 +886,7 @@ local function decide(c, s)
     and (dot('Immolate') > 0 or dot('Corruption') > 0)
     and can('Drain Life') and not c.moving and c.inRange ~= false and c.manaKnown and c.mana > 0.15
     and not (c.channel and c.castName == 'Drain Life') then
-    return A('Drain Life', ('HP ~%d%%: Drain Life (leci te, usetris jidlo)'):format(math.floor(c.php)))
+    return A('Drain Life', ('HP \226\137\136%d%%: Drain Life (leci te, usetris jidlo)'):format(math.floor(c.php)))
   end
   -- 14) wand misto filleru: DoTy moba dobiji / hned padne / chybi mana i HP (setri manu, HP a jidlo)
   if ns.known('Shoot') and not c.tough and not c.boss and not c.moving and c.inRange ~= false then

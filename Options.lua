@@ -554,7 +554,7 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
     function() return db.trainerTip ~= false end, function(v) db.trainerTip = (not v) and false or nil end))
   p.add(checkbox(p.c, 'V tooltipu itemu: kolik maji dalsi postavy', 'Addon si pamatuje batohy a banku vsech tvych postav na uctu. V tooltipu itemu napise "Mas i: Oggy 20 (banka 5)".',
     function() return db.altTips ~= false end, function(v) db.altTips = (not v) and false or nil end))
-  p.add(checkbox(p.c, 'Respawn mobu', 'Addon se uci, za jak dlouho se moby na miste znovu objevi. V tooltipu moba "Respawn ~5 min", pri cisteni tabora varovani "Respawn: X asi za 15 s".',
+  p.add(checkbox(p.c, 'Respawn mobu', 'Addon se uci, za jak dlouho se moby na miste znovu objevi. V tooltipu moba "Respawn \226\137\1365 min", pri cisteni tabora varovani "Respawn: X asi za 15 s".',
     function() return db.respawnOn ~= false end, function(v) db.respawnOn = (not v) and false or nil end))
   p.add(checkbox(p.c, 'Notifikace vlevo nahore (misto chatu)', 'Automaticke hlasky (respawn, partak dokoncil quest, trener, layer, nasazeno, opraveno...) jako male notifikace vlevo nahore. '
     .. 'Tahem za notifikaci je presunes, pravy klik zavre.',

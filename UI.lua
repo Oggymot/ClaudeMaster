@@ -973,7 +973,7 @@ local function status()
     :format(tostring(ns.manaProbe.ok), tostring(ns.targetProbe.ok), tostring(ns.playerProbe.ok), tostring(ns.scaleProbe.ok),
       tostring(ns.db.hpScale), C_CooldownViewer and 'ano' or 'ne'))
   local php, pex = ns.healthPct('player')
-  ns.say(('Tvoje HP: %s'):format(php and ((pex and 'primo ' or 'pasmo ~') .. math.floor(php) .. '%') or 'NEZNAME'))
+  ns.say(('Tvoje HP: %s'):format(php and ((pex and 'primo ' or 'pasmo \226\137\136') .. math.floor(php) .. '%') or 'NEZNAME'))
   local uh, uhp = pc(UnitHealth, 'player'), pc(UnitHealthPercent, 'player')
   ns.say(('UnitHealth: %s | UnitHealthPercent: %s'):format(ns.issecret(uh) and 'skryte' or tostring(uh),
     ns.issecret(uhp) and 'skryte' or tostring(uhp)))

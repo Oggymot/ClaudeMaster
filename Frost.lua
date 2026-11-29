@@ -319,7 +319,7 @@ local function decide(c, s)
       if s.step == 1 and c.manaKnown and c.mana < thresh then
         local w = ns.Bags.best('water')
         if w and not c.drinking then
-          return A('item:' .. w, need and ('Na tohoto moba obvykle padne ~%d%% many, mas %d%% - napij se')
+          return A('item:' .. w, need and ('Na tohoto moba obvykle padne \226\137\136%d%% many, mas %d%% - napij se')
             :format(math.floor(need * 100 + 0.5), math.floor(c.mana * 100)) or 'Malo many na pull - napij se', 'item', { item = w })
         end
       end
@@ -353,7 +353,7 @@ local function decide(c, s)
     -- HP: najist se
     if s.step == 1 and not c.eating and c.php and c.php < 60 then
       local fd = ns.Bags.best('food')
-      if fd then return A('item:' .. fd, ('HP ~%d%% - najez se'):format(math.floor(c.php)), 'item', { item = fd }) end
+      if fd then return A('item:' .. fd, ('HP \226\137\136%d%% - najez se'):format(math.floor(c.php)), 'item', { item = fd }) end
     end
     if c.manaKnown and c.mana < db.drinkMana and not c.drinking and s.step == 1 then
       if ready('Evocation') and c.mana < 0.4 and not c.hostile and c.enemies.combat == 0 then

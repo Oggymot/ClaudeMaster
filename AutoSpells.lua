@@ -216,7 +216,7 @@ function AS.pick(c, first)
         end
         if k == 'heal' and not healerUp and not urgentFirst then
           if php < 40 then
-            return { name = n, reason = ('HP ~%d%%: %s'):format(math.floor(php), n), kind = 'spell', unit = 'player',
+            return { name = n, reason = ('HP \226\137\136%d%%: %s'):format(math.floor(php), n), kind = 'spell', unit = 'player',
               urgent = php < 25, auto = true }
           end
           for _, m in ipairs((c.party and c.party.members) or {}) do

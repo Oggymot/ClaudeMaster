@@ -305,7 +305,7 @@ local BUILDS = {
     -- poradi = hodnota pro DPS (spocitano z popisu talentu Foreveru, lvl 46: fire SP 139, krit 8 %);
     -- addon vzdy nabidne prvni, ktery jde koupit, takze nizsi patra se doplni sama
     list = {
-      { 'Incinerate', 1, 'Hlavni kouzlo: ~+40 % damage za sekundu castu proti Searing Pain (+25 % s Immolate). Nejvetsi skok v celem stromu.' },
+      { 'Incinerate', 1, 'Hlavni kouzlo: \226\137\136+40 % damage za sekundu castu proti Searing Pain (+25 % s Immolate). Nejvetsi skok v celem stromu.' },
       { 'Bane', 5, 'Immolate a Incinerate o 0.5 s rychleji.' },
       { 'Ruin', 5, 'Krity Destruction kouzel 2x misto 1.5x.' },
       { 'Agonizing Flames', 3, '+10 % ke vsem Destruction kouzlum.' },
@@ -320,7 +320,7 @@ local BUILDS = {
       { 'Improved Life Tap', 2, 'Vic many z Life Tapu.' },
       { 'Intensity', 3, 'Solo: kdyz te mob bije, cast se v 70 % nezdrzi.' },
       { 'Amplify Curse', 1, 'Bane of Agony +50 % (addon ho pouziva). Malo, ale za 1 bod.' },
-      { 'Pandemic', 3, 'Krity Corruption a Agony 2x. Jen ~0.6 % celkoveho damage (DoTy krituji 8 %).' },
+      { 'Pandemic', 3, 'Krity Corruption a Agony 2x. Jen \226\137\1360.6 % celkoveho damage (DoTy krituji 8 %).' },
       { 'Bane of Havoc', 1, 'Jen na vic mobu: 15 % damage navic na druhy cil.' },
     },
     no = {
@@ -328,7 +328,7 @@ local BUILDS = {
       ['Improved Shadow Bolt'] = 'Shadow Bolt nepouzivas - Incinerate je lepsi.',
       ['Pyroclasm'] = 'Omraceni z Rain of Fire / Hellfire / Soul Fire - pro damage nic.',
       ['Molten Skin'] = 'Jen obrana (-10 % damage do tebe). Dobre, kdyz casto umiras; pro damage nic.',
-      ['Improved Drains'] = 'Drain Life / Drain Soul ti damage nedelaji (Drain Life je ~55 za sekundu proti ~270 u Incinerate). Jen leceni.',
+      ['Improved Drains'] = 'Drain Life / Drain Soul ti damage nedelaji (Drain Life je \226\137\13655 za sekundu proti \226\137\136270 u Incinerate). Jen leceni.',
       ['Soul Siphon'] = 'Jen pro Drain kouzla - ty damage nedelaji.',
       ['Fel Concentration'] = 'Jen pro Drain kouzla.',
       ['Unholy Power'] = 'Pet dela malou cast damage - +2 % za bod je skoro nic.',
