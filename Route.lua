@@ -751,7 +751,9 @@ function R.plan()
       local o = left[i]
       local p, d, k = locate(o, bp.w)
       -- dva cile "zabit / sebrat" blizko sebe (do 150 yd): plnit naraz
-      if p and (d < 40 or (k and k == bk) or (s.kind == 'obj' and o.kind == 'obj' and d < 150)) then
+      -- odevzdani blizko sebe (jeden tabor / mesto, do 120 yd) = jeden uzel
+      if p and (d < 40 or (k and k == bk) or (s.kind == 'obj' and o.kind == 'obj' and d < 150)
+        or (s.kind == 'turnin' and o.kind == 'turnin' and d < 120)) then
         table.remove(left, i)
         o.p, o.npc, o.mine = p, k, mineIn(o)
         table.insert(s.also, 1, o)
@@ -1293,6 +1295,7 @@ local function richTip(tt)
       .. ((IsInGroup and IsInGroup()) and '' or ' |cff9aa6b8- sam: zarazeno az na konec|r'), 1, 0.6, 0.3)
   end
   if tt.lvl then G:AddLine('|cff40ff60^|r Timto odevzdanim das dalsi level', 0.4, 1, 0.5) end
+  if tt.nextQ then G:AddLine('|TInterface\\ChatFrame\\ChatFrameExpandArrow:12:12|t Navazuje: ' .. tt.nextQ, 0.85, 0.85, 0.85) end
   if tt.qid and R.isRepeatable(tt.qid) then G:AddLine('Opakovatelny quest', 0.3, 0.65, 1) end
   if tt.gray then G:AddLine('Sedy quest: skoro zadne XP - zvaz ho zrusit', 0.6, 0.6, 0.6) end
   if tt.time then G:AddDoubleLine('Odhad casu', '\226\137\136' .. tt.time, 0.55, 0.6, 0.7, 1, 1, 1) end
@@ -1452,6 +1455,12 @@ local function build()
     b:SetHighlightTexture('Interface\\Buttons\\WHITE8X8', 'ADD') b:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.06)
     b:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     b:SetScript('OnClick', function(self, btn)
+      -- hlavicka zony: sbalit / rozbalit
+      if self.zoneKey then
+        cfg().routeZoneOpen = cfg().routeZoneOpen or {}
+        cfg().routeZoneOpen[self.zoneKey] = not self.zoneOpen
+        R.refresh() return
+      end
       -- navazujici quest: klik = detail; krok: klik = sipka, pravy klik = detail
       if btn == 'RightButton' and IsShiftKeyDown() and self.shareQ then R.askShare(self.shareQ, self.shareFrom) return end
       if self.qid and (btn == 'RightButton' or self.detailFirst) then openQuest(self.qid) return end
@@ -1605,9 +1614,15 @@ local function hearthInfo()
   return bind, left
 end
 
+-- stala barva zony (pruh u kroku a v hlavicce)
+local ZCOL = { { 0.35, 0.8, 0.45 }, { 0.35, 0.65, 1 }, { 1, 0.65, 0.25 }, { 0.85, 0.45, 1 }, { 1, 0.85, 0.3 },
+  { 0.3, 0.9, 0.9 }, { 1, 0.45, 0.45 }, { 0.7, 0.85, 0.35 } }
+function R.zoneColor(z) return ZCOL[((tonumber(z) or 0) % #ZCOL) + 1] end
+
 local function collect()
   local lines = {}
-  local function add(l) lines[#lines + 1] = l end
+  local target = lines
+  local function add(l) target[#target + 1] = l end
   local sumXP, steps = 0, 0
   local curXP, maxXP0 = safeNum(pc(UnitXP, 'player')), safeNum(pc(UnitXPMax, 'player'))
   local needXP = curXP and maxXP0 and maxXP0 > 0 and (maxXP0 - curXP) or nil
@@ -1635,20 +1650,23 @@ local function collect()
       end
       local myZone = R.lastMe and zoneOf(R.lastMe.map)
       local function here(p) return p and p.map and myZone and zoneOf(p.map) == myZone end
-      local shownHere, shownOther = false, false
+      -- kroky po zonach: kazda zona = sbalitelna hlavicka (pocet, XP, vzdalenost) + barevny pruh zony
+      local buckets, border = {}, {}
+      local supId = R.activeId()
       for i, s in ipairs(route) do
         local where = s.p and mapName(s.p.map) or '?'
         local isHere = here(s.p)
-        -- sekce: nejdriv aktualni zona, pak ostatni
-        local supId = R.activeId()
-        if i == 1 and not isHere and supId and s.q.id == supId then
-          add({ head = 'Sledovany: ' .. where })
-        elseif isHere and not shownHere then
-          add({ head = 'Tady: ' .. (myZone and mapName(myZone) or '?') }) shownHere = true
-        elseif not isHere and shownHere and not shownOther then
-          add({ head = 'Dalsi zony' }) shownOther = true
+        local zk = (s.p and s.p.map and zoneOf(s.p.map)) or 0
+        local b = buckets[zk]
+        if not b then
+          b = { zone = zk, name = zk ~= 0 and mapName(zk) or where, rows = {}, n = 0, xp = 0, d = s.d, here = isHere }
+          buckets[zk] = b border[#border + 1] = b
         end
+        if supId and s.q.id == supId then b.focus = true end
+        b.n = b.n + 1
+        target = b.rows
         local v = s.mine and R.value(s.q.id, true) or R.value(s.q.id, false)
+        if s.mine and v and v.xp then b.xp = b.xp + v.xp end
         steps = steps + 1
         if s.mine and s.kind == 'turnin' and v.xp then sumXP = sumXP + v.xp end
         local lvlHere = needXP and not lvlAt and sumXP >= needXP
@@ -1795,7 +1813,11 @@ local function collect()
             p = o.p, label = o.q.title, qid = o.q.id,
             tip = ('Na stejnem miste %s i: %s'):format(o.kind == 'turnin' and 'odevzdat' or 'splnit', o.q.title) .. ' (' .. table.concat(who, ' + ') .. ')' })
         end
-        if s.next then
+        -- navazujici quest: radek jen u sledovaneho questu, jinak jen v tooltipu kroku
+        if s.next and not (supId and s.q.id == supId) then
+          tt.nextQ = s.next.title .. (s.next.v and s.next.v.xp and s.next.v.xp > 0 and (' (' .. R.valueText(s.next.v, true) .. ')') or '')
+        end
+        if s.next and supId and s.q.id == supId then
           local far = s.next.far and s.next.far > 400
           local nq = DB.quest[s.next.id]
           local gv = DB.qg[s.next.id] and DB.qg[s.next.id][1]
@@ -1805,6 +1827,25 @@ local function collect()
               action = '|TInterface\\ChatFrame\\ChatFrameExpandArrow:14:14|t |cffd8d8d8Navazuje|r - vezmes u ' .. (gv and npcName(gv) or '?') },
             tip = 'Navazujici quest: ' .. s.next.title .. (s.next.where and ('\n' .. s.next.where .. (far and ' (daleko)' or ' (blizko)')) or ''),
             text = ('        |TInterface\\ChatFrame\\ChatFrameExpandArrow:12:12|t |cff9aa6b8dal:|r |cffd8d8d8%s|r'):format(s.next.title) })
+        end
+      end
+      -- poskladat zony: aktualni zona a zona sledovaneho questu rozbalene, ostatni sbalene (klik prepne)
+      target = lines
+      local open = cfg().routeZoneOpen or {}
+      for _, b in ipairs(border) do
+        local isOpen = open[b.zone]
+        if isOpen == nil then isOpen = b.here or b.focus or false end
+        local c = R.zoneColor(b.zone)
+        local bar = ('|TInterface\\Buttons\\WHITE8X8:12:4:0:0:8:8:0:8:0:8:%d:%d:%d|t '):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255))
+        add({ head = ('%s%s %s|r  |cff9aa6b8%d %s%s%s|r'):format(bar, isOpen and '|cff66ccff' or '|cff8fb8d8', b.name, b.n,
+            b.n == 1 and 'krok' or (b.n < 5 and 'kroky' or 'kroku'), b.xp > 0 and ('  +' .. b.xp .. ' XP') or '',
+            b.here and '' or (b.d and b.d < 99999 and ('  ' .. yd(b.d)) or '')) .. (isOpen and '' or '  |cff9aa6b8[+]|r'),
+          zoneKey = b.zone, zoneOpen = isOpen, tip = isOpen and 'Klik = sbalit zonu' or 'Klik = rozbalit zonu' })
+        if isOpen then
+          for _, l in ipairs(b.rows) do
+            if l.color and not l.small then l.color = { '', c[1], c[2], c[3] } end
+            add(l)
+          end
         end
       end
       local pick = {}
@@ -2005,6 +2046,7 @@ function R.refresh()
       r:SetHeight(h) r:ClearAllPoints() r:SetPoint('TOPLEFT', 6, y) y = y - h
       r.p, r.label, r.tip, r.qid, r.detailFirst, r.tt = l.p, l.label, l.tip, l.qid, l.detailFirst, l.tt
       r.shareQ, r.shareFrom = l.shareQ, l.shareFrom
+      r.zoneKey, r.zoneOpen = l.zoneKey, l.zoneOpen
       if compact and l.sub then r.tip = (l.sub .. (l.right2 and l.right2 ~= '' and (', ' .. l.right2) or '')) .. (l.tip and ('\n' .. l.tip) or '') end
       if l.objTip and l.objTip[1] then r.tip = (r.tip and (r.tip .. '\n') or '') .. '|cffffd200Cile:|r\n' .. table.concat(l.objTip, '\n') end
       r.num:SetText('')
