@@ -22,12 +22,12 @@ G.SPECS = {
     spcrit = { 4, 9 }, sphit = { 4.5, 12 }, mp5 = 1.2, armor = 0.003 },
   fire = { label = 'Fire Mage', sp = 1, firesp = 1, int = { 0.15, 0.25 }, spi = 0.05, sta = 0.2,
     spcrit = { 5, 11 }, sphit = { 4.8, 13 }, mp5 = 1, armor = 0.003 },
-  affli = { label = 'Affliction Warlock', sp = 1, shadowsp = 1, int = { 0.1, 0.2 }, spi = { 0.2, 0.25 }, sta = 0.4,
+  affli = { label = 'Affliction Warlock', sp = 1, shadowsp = 1, int = { 0.25, 0.3 }, spi = { 0.2, 0.25 }, sta = 0.4,
     spcrit = { 1.5, 4 }, sphit = { 3.5, 11 }, mp5 = 0.6, armor = 0.003 },
-  demo = { label = 'Demonology Warlock', sp = 1, shadowsp = 0.9, firesp = 0.2, int = { 0.15, 0.25 }, spi = 0.15, sta = 0.5,
+  demo = { label = 'Demonology Warlock', sp = 1, shadowsp = 0.9, firesp = 0.2, int = { 0.25, 0.3 }, spi = 0.2, sta = 0.5,
     spcrit = { 2.5, 6 }, sphit = { 3.3, 11 }, mp5 = 0.6, armor = 0.005 },
-  destro = { label = 'Destruction Warlock', sp = 1, shadowsp = 0.85, firesp = 0.35, int = { 0.1, 0.25 },
-    spi = { 0.15, 0.2 }, sta = 0.35, spcrit = { 2.9, 8 }, sphit = { 3.3, 11 }, mp5 = 0.6, armor = 0.003 },
+  destro = { label = 'Destruction Warlock', sp = 1, shadowsp = 0.9, firesp = 0.35, int = { 0.25, 0.3 },
+    spi = { 0.2, 0.2 }, sta = 0.35, spcrit = { 2.9, 8 }, sphit = { 3.3, 11 }, mp5 = 0.6, armor = 0.002 },
   -- ret (sila = 1 = 2 AP): spell power ~ 2 AP (Righteousness, Holy Strike, Judgement, Consecration)
   ret = { label = 'Retribution Paladin', str = 1, agi = 0.5, ap = 0.5, sp = 1, holysp = 1, sta = 0.4, int = 0.15,
     spi = 0.05, crit = 10, hit = 9, dps = 7, armor = 0.015, mp5 = 0.8, def = 0.3 },
@@ -52,7 +52,8 @@ G.SPECS = {
     armor = 0.01, sp = 0.2 },
   hunter = { label = 'Hunter', agi = 1, ap = 0.45, str = 0.05, int = 0.2, sta = 0.35, crit = 12, hit = 12, dps = 6,
     armor = 0.01, mp5 = 0.5 },
-  generic = { label = 'obecne', sta = 0.5, armor = 0.01, str = 0.5, agi = 0.5, int = 0.5, sp = 0.5 },
+  generic = { label = 'obecne', sta = 0.5, armor = 0.01, str = 0.5, agi = 0.5, int = 0.5, sp = 0.5,
+    shadowsp = 0.4, firesp = 0.4, frostsp = 0.4, arcanesp = 0.4, natsp = 0.4, holysp = 0.4 },
 }
 local CLASS_DEFAULT = { MAGE = 'frost', WARLOCK = 'destro', PALADIN = 'ret', DRUID = 'balance', SHAMAN = 'shhybrid', HUNTER = 'hunter' }
 
@@ -83,7 +84,7 @@ function G.weightsFor(s, lvl)
   for k, v in pairs(G.SPECS[s]) do
     if type(v) == 'table' then
       if t >= 0 then w[k] = v[1] + (v[2] - v[1]) * math.min(1, t)
-      else w[k] = v[1] * math.max(0.3, lvl / 45) end
+      else w[k] = v[1] * math.max(0.6, lvl / 45) end
     elseif type(v) == 'number' then w[k] = v end
   end
   wCache[s .. lvl] = w
@@ -104,6 +105,16 @@ local function parseLine(t, st)
   local v, k = t:match('^%+(%d+) (%a+)$')
   if v and STAT[k] then st[STAT[k]] = (st[STAT[k]] or 0) + num(v) return end
   v = t:match('^([%d,]+) Armor$') if v then st.armor = (st.armor or 0) + num(v) return end
+  -- zelene radky suffixu ("of Shadow Wrath" apod.): "+7 Shadow Spell Damage", "+12 Spell Damage", "+20 Healing Spells"
+  local sv, sch0 = t:match('^%+(%d+) (%a+) Spell Damage$')
+  if sv and SCHOOL[sch0] then st[SCHOOL[sch0]] = (st[SCHOOL[sch0]] or 0) + num(sv) return end
+  v = t:match('^%+(%d+) Spell Damage$') or t:match('^%+(%d+) Spell Power$') or t:match('^%+(%d+) Damage and Healing Spells$')
+    or t:match('^%+(%d+) Spell Damage and Healing$')
+  if v then st.sp = (st.sp or 0) + num(v) if t:find('Healing') then st.heal = (st.heal or 0) + num(v) end return end
+  v = t:match('^%+(%d+) Healing Spells$') or t:match('^%+(%d+) Healing$')
+  if v then st.heal = (st.heal or 0) + num(v) return end
+  sch0, sv = t:match('^Increases (%a+) spell damage by (%d+)')
+  if sch0 and SCHOOL[sch0] then st[SCHOOL[sch0]] = (st[SCHOOL[sch0]] or 0) + num(sv) return end
   v = t:match('^(%d+) Block$') if v then st.block = (st.block or 0) + num(v) return end
   v = t:match('%(([%d%.]+) damage per second%)') if v then st.dps = (st.dps or 0) + num(v) return end
   if not t:find('^Equip:') then return end
