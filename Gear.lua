@@ -26,7 +26,8 @@ G.SPECS = {
     spcrit = { 1.5, 4 }, sphit = { 3.5, 11 }, mp5 = 0.6, armor = 0.003 },
   demo = { label = 'Demonology Warlock', sp = 1, shadowsp = 0.9, firesp = 0.2, int = { 0.25, 0.3 }, spi = 0.2, sta = 0.5,
     spcrit = { 2.5, 6 }, sphit = { 3.3, 11 }, mp5 = 0.6, armor = 0.005 },
-  destro = { label = 'Destruction Warlock', sp = 1, shadowsp = 0.9, firesp = 0.35, int = { 0.25, 0.3 },
+  -- Forever: Destruction = ohen (Incinerate, Immolate, Conflagrate); stin jen Shadowburn / Searing... -> shadow skoro nic
+  destro = { label = 'Destruction Warlock', sp = 1, firesp = 0.9, shadowsp = 0.1, int = { 0.25, 0.3 },
     spi = { 0.2, 0.2 }, sta = 0.35, spcrit = { 2.9, 8 }, sphit = { 3.3, 11 }, mp5 = 0.6, armor = 0.002 },
   -- ret (sila = 1 = 2 AP): spell power ~ 2 AP (Righteousness, Holy Strike, Judgement, Consecration)
   ret = { label = 'Retribution Paladin', str = 1, agi = 0.5, ap = 0.5, sp = 1, holysp = 1, sta = 0.4, int = 0.15,
