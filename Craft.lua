@@ -519,7 +519,7 @@ local function consumeInfo(r)
   local peers = {}
   for name, p in pairs((G and G.peers) or {}) do
     if GetTime() - (p.at or 0) < 900 then
-      local v = useful(p.cls, G.weightsFor and G.weightsFor(p.spec, p.lvl))
+      local v = useful(p.cls, G.weightsFor and G.weightsFor(p.spec, p.lvl, true))
       if v > 0.3 then peers[#peers + 1] = { name = name, pct = 0.05, tag = true } end
     end
   end

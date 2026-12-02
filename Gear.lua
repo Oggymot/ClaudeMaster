@@ -26,8 +26,9 @@ G.SPECS = {
     spcrit = { 1.5, 4 }, sphit = { 3.5, 11 }, mp5 = 0.6, armor = 0.003 },
   demo = { label = 'Demonology Warlock', sp = 1, shadowsp = 0.9, firesp = 0.2, int = { 0.25, 0.3 }, spi = 0.2, sta = 0.5,
     spcrit = { 2.5, 6 }, sphit = { 3.3, 11 }, mp5 = 0.6, armor = 0.005 },
-  -- Forever: Destruction = ohen (Incinerate, Immolate, Conflagrate); stin jen Shadowburn / Searing... -> shadow skoro nic
-  destro = { label = 'Destruction Warlock', sp = 1, firesp = 0.9, shadowsp = 0.1, int = { 0.25, 0.3 },
+  -- Destruction: hlavni skola podle toho, co hrac hraje (viz weightsFor): bez Incinerate = Shadow Bolt (stin),
+  -- s Incinerate = ohen (Incinerate, Immolate, Conflagrate)
+  destro = { label = 'Destruction Warlock', sp = 1, shadowsp = 0.9, firesp = 0.35, int = { 0.25, 0.3 },
     spi = { 0.2, 0.2 }, sta = 0.35, spcrit = { 2.9, 8 }, sphit = { 3.3, 11 }, mp5 = 0.6, armor = 0.002 },
   -- ret (sila = 1 = 2 AP): spell power ~ 2 AP (Righteousness, Holy Strike, Judgement, Consecration)
   ret = { label = 'Retribution Paladin', str = 1, agi = 0.5, ap = 0.5, sp = 1, holysp = 1, sta = 0.4, int = 0.15,
@@ -75,11 +76,14 @@ function G.spec()
 end
 local wCache = {}
 -- vahy pro libovolny spec a level (i pro partaka v parte)
-function G.weightsFor(s, lvl)
+function G.weightsFor(s, lvl, peer)
   if s == 'custom' then return ns.db.gearWeights or {} end
   if not G.SPECS[s] then s = 'generic' end
   lvl = lvl or 60
-  if wCache[s .. lvl] then return wCache[s .. lvl] end
+  -- vlastni Destruction warlock s Incinerate: ohen hlavni, stin vedlejsi (Shadowburn)
+  local fire = not peer and s == 'destro' and ns.known and ns.known('Incinerate')
+  local key = s .. lvl .. (fire and 'f' or '')
+  if wCache[key] then return wCache[key] end
   local t = (lvl - 45) / 15
   local w = {}
   for k, v in pairs(G.SPECS[s]) do
@@ -88,7 +92,8 @@ function G.weightsFor(s, lvl)
       else w[k] = v[1] * math.max(0.6, lvl / 45) end
     elseif type(v) == 'number' then w[k] = v end
   end
-  wCache[s .. lvl] = w
+  if fire then w.firesp, w.shadowsp = 0.9, 0.35 end
+  wCache[key] = w
   return w
 end
 function G.weights() return G.weightsFor(G.spec(), safeNum(UnitLevel('player')) or 60) end
@@ -921,7 +926,7 @@ function G.peerUps(link, st, req, fl)
   local now = GetTime()
   for name, p in pairs(G.peers) do
     if now - p.at < 900 and inParty(name) and canUse(p.cls, p.lvl, link, loc, fl or {}) then
-      local new = G.score(st, G.weightsFor(p.spec, p.lvl))
+      local new = G.score(st, G.weightsFor(p.spec, p.lvl, true))
       local old
       if loc == 'INVTYPE_2HWEAPON' then old = (p.sc[16] or 0) + (p.sc[17] or 0)
       elseif (slots[1] == 16 or slots[1] == 17) and p.two then old = nil       -- vs obourucka: nesrovnavat
