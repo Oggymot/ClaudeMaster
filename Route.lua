@@ -844,10 +844,17 @@ local CLASSORDER = { 'WARRIOR', 'PALADIN', 'HUNTER', 'ROGUE', 'PRIEST', 'SHAMAN'
 local function hasBit(m, b) return math.floor(m / b) % 2 == 1 end
 local function myClass() local _, c = pc(UnitClass, 'player') return safe(c) end
 -- trida questu: nil = pro vsechny; jinak token classy (moje, kdyz je mezi nimi)
+-- kategorie questu misto zony (qx[11] zaporne) = tridni quest (Divine Grace: -262 = Priest)
+local SORTCLASS = { [-61] = 'WARLOCK', [-81] = 'WARRIOR', [-82] = 'SHAMAN', [-141] = 'PALADIN', [-161] = 'MAGE',
+  [-162] = 'ROGUE', [-261] = 'HUNTER', [-262] = 'PRIEST', [-263] = 'DRUID' }
 function R.questClass(qid)
   local x = DB and DB.qx and DB.qx[qid]
   local m = type(x) == 'table' and safeNum(x[2])
-  if not m or m <= 0 then return nil end
+  if not m or m <= 0 then
+    local sc = type(x) == 'table' and SORTCLASS[tonumber(x[11]) or 0]
+    if sc then return sc, sc == myClass() end
+    return nil
+  end
   local list = {}
   for _, c in ipairs(CLASSORDER) do if hasBit(m, CLASSBIT[c]) then list[#list + 1] = c end end
   if #list == 0 or #list >= 9 then return nil end
@@ -923,9 +930,12 @@ local function moreOk(qid, inLog, depth)
   end
   -- (pravidlo "alternativni cesty se vylucuji" odebrano: byl to odhad, ve hre to tak byt nemusi)
   if type(x[4]) == 'table' and x[4][1] then
-    local any = false
-    for _, p in ipairs(x[4]) do if done(p) or not DB.quest[p] then any = true break end end
-    if not any then return false end
+    -- aspon jeden z predchozich odevzdany; questy, ktere databaze nezna, se nepocitaji (kdyz zna aspon jeden)
+    local any, known = false, false
+    for _, p in ipairs(x[4]) do
+      if DB.quest[p] then known = true if done(p) then any = true break end end
+    end
+    if known and not any then return false end
   end
   if type(x[5]) == 'table' then
     for _, e in ipairs(x[5]) do if done(e) or inLog[e] then return false end end
