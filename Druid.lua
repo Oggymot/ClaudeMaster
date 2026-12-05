@@ -622,7 +622,17 @@ local MAXROWS = 6
 local function threatOf(u, mob)
   if not UnitExists(u) then return nil end
   local tanking, status, scaled = pc(UnitDetailedThreatSituation, u, mob)
-  return safeNum(scaled), safeNum(status), safeBool(tanking)
+  scaled, status, tanking = safeNum(scaled), safeNum(status), safeBool(tanking)
+  -- u jmenovek hra podrobny threat casto neda: aspon hruby stav (0 nizky, 1 vysoky, 2 drzis tesne, 3 drzis)
+  if scaled == nil then
+    local st = safeNum(pc(UnitThreatSituation, u, mob))
+    if st then
+      status = status or st
+      if tanking == nil then tanking = st >= 2 end
+      scaled = ({ [0] = 40, [1] = 85, [2] = 100, [3] = 100 })[st]
+    end
+  end
+  return scaled, status, tanking
 end
 local function classHex(u)
   local _, cls = UnitClass(u)
@@ -709,7 +719,8 @@ local function fill(b, m, prefix)
 end
 
 local function hostile(u)
-  return UnitExists(u) and safeBool(pc(UnitCanAttack, 'player', u)) and not safeBool(pc(UnitIsDead, u))
+  -- skryta odpoved (nil) moba nevyradi - jen jiste "neni nepritel" / "je mrtvy"
+  return UnitExists(u) and safeBool(pc(UnitCanAttack, 'player', u)) ~= false and safeBool(pc(UnitIsDead, u)) ~= true
 end
 
 local function updateBar()
@@ -730,8 +741,8 @@ local function updateBar()
     local plates = C_NamePlate and C_NamePlate.GetNamePlates and pc(C_NamePlate.GetNamePlates)
     for _, pl in ipairs(type(plates) == 'table' and plates or {}) do
       local u = pl.namePlateUnitToken or (pl.UnitFrame and pl.UnitFrame.unit)
-      if u and hostile(u) and not safeBool(pc(UnitIsUnit, u, 'target'))
-        and safeBool(pc(UnitAffectingCombat, u)) then
+      if u and hostile(u) and safeBool(pc(UnitIsUnit, u, 'target')) ~= true
+        and safeBool(pc(UnitAffectingCombat, u)) ~= false then
         local m = mobInfo(u)
         -- jen moby, ktere se tykaji nas (muj threat, nebo bije nekoho z party)
         local ours = m.mine ~= nil or m.tank == true or m.top ~= nil
