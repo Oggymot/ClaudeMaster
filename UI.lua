@@ -371,8 +371,8 @@ function UI.build()
   if UI.frame then return end
   local db = ns.db
   if db.compact == nil then db.compact = (ns.class == 'WARLOCK') end   -- warlock: jen ikony
-  -- warlock v kompaktnim rezimu: bez mana baru, vse v jedne rade (hlavni ikona jako ostatni)
-  UI.slim = db.compact and ns.class == 'WARLOCK'
+  -- skryty mana bar (moznost v Nastaveni) + kompaktni rezim: vse v jedne rade (hlavni ikona jako ostatni)
+  UI.slim = db.compact and db.hideMana == true
   if UI.slim then
     MAIN, MANA_H = SMALL, 0
     RIGHT_W = SMALL * 3 + SPACING + GAP
@@ -658,9 +658,9 @@ function UI.update(c, plan, util)
   local db = ns.db
   if util and UI.isDismissed(util) then util = nil end
 
-  -- mana (warlock v kompaktnim rezimu ji nepotrebuje videt)
+  -- mana bar: skryt jen kdyz si to hrac zapne v Nastaveni
   local manaBox = f.mana:GetParent()
-  local hideMana = db.compact and ns.class == 'WARLOCK'
+  local hideMana = db.hideMana == true
   if manaBox and manaBox:IsShown() == hideMana then manaBox:SetShown(not hideMana) end
   local okC, cur = pcall(UnitPower, 'player', 0)
   local okM, mx = pcall(UnitPowerMax, 'player', 0)

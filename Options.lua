@@ -285,9 +285,10 @@ PAGES[#PAGES + 1] = { key = 'panel', name = 'Panel', icon = 'Interface\\Icons\\I
     end, '%.2f x'), 10)
 
   p.section('Co panel ukazuje')
-  p.add(checkbox(p.c, 'Kompaktni: jen ikony', 'Bez textu pod ikonami, duvod je v tooltipu ikony.'
-    .. (ns.class == 'WARLOCK' and '\nU warlocka se velikost okna zmeni po /reload.' or ''),
+  p.add(checkbox(p.c, 'Kompaktni: jen ikony', 'Bez textu pod ikonami, duvod je v tooltipu ikony.',
     function() return db.compact end, function(v) db.compact = v end))
+  p.add(checkbox(p.c, 'Skryt mana bar', 'Panel bez pruhu many (treba warlock si manu hlida jinak). S kompaktnim rezimem se panel po /reload zmensi na jednu radu ikon.',
+    function() return db.hideMana == true end, function(v) db.hideMana = v or nil end))
   p.add(checkbox(p.c, 'Text doporuceni', 'Kratka veta, proc addon radi prave tohle kouzlo.',
     function() return db.showReason end, function(v) db.showReason = v end))
   p.add(checkbox(p.c, 'Info radky (moby, cil, stavy)', 'Kolik mobu, co ma cil, imunity, aggro...',
