@@ -135,6 +135,36 @@ local function wantBless(c)
   if pref and pref ~= 'auto' and ns.known(pref) then return pref end
   return ns.known('Blessing of Might') and 'Blessing of Might' or nil
 end
+-- Blessing pro spoluhrace podle tridy: caster / lecitel -> Wisdom, melee -> Might (Might casterum nic neda)
+local MANA = { PRIEST = true, MAGE = true, WARLOCK = true }
+local MELEE = { WARRIOR = true, ROGUE = true }
+local function blessFor(unit)
+  local _, cls = pc(UnitClass, unit)
+  cls = safe(cls)
+  local wis = ns.known('Blessing of Wisdom') and 'Blessing of Wisdom'
+  local might = ns.known('Blessing of Might') and 'Blessing of Might'
+  local kings = ns.known('Blessing of Kings') and 'Blessing of Kings'
+  if MANA[cls] then return wis or kings end
+  if MELEE[cls] then return might or kings end
+  -- hybridy (paladin, shaman, druid, hunter): Kings, jinak Might (melee) / Wisdom
+  return kings or might or wis
+end
+-- ma unit nejaky Blessing? (true / false; v boji nil)
+local function hasBlessing(unit)
+  if not (C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName) then return nil end
+  for _, n in ipairs(BLESS) do
+    local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, n, 'HELPFUL')
+    if not ok then return nil end
+    if a ~= nil then return true end
+  end
+  if ns.inCombat() then return nil end
+  return false
+end
+local function inRangeOf(spell, unit)
+  local id = ns.id(spell)
+  if not (id and C_Spell and C_Spell.IsSpellInRange) then return true end
+  return safeBool(pc(C_Spell.IsSpellInRange, id, unit)) ~= false
+end
 local function bestHeal(urgent)
   if urgent and ns.known('Flash of Light') then return 'Flash of Light' end
   if ns.known('Holy Light') then return 'Holy Light' end
@@ -228,6 +258,18 @@ local function decide(c, s)
     if c.bless == false and bl and not town and not s.used.bless and ready(bl) then
       s.used.bless = true
       return A(bl, 'Chybi Blessing', 'spell', { unit = 'player' })
+    end
+    -- Blessing na spoluhrace (bez Blessingu, v dosahu): podle tridy
+    if not s.used.blessP then
+      for _, m in ipairs((c.party and c.party.members) or {}) do
+        if m.alive and not m.unit:find('pet') then
+          local b2 = blessFor(m.unit)
+          if b2 and ready(b2) and hasBlessing(m.unit) == false and inRangeOf(b2, m.unit) then
+            s.used.blessP = true
+            return A(b2, ('%s nema Blessing: %s'):format(m.name or '?', b2:gsub('^Blessing of ', '')), 'spell', { unit = m.unit })
+          end
+        end
+      end
     end
     -- leceni party (mimo boj, nikdo jiny neleci)
     local pt = c.party or {}
@@ -325,6 +367,15 @@ local function decide(c, s)
         s.used['Blessing of Protection'] = true
         return A('Blessing of Protection', ('%s umira a mob ho bije: Blessing of Protection'):format(m.name or '?'), 'spell',
           { unit = m.unit, urgent = true })
+      end
+    end
+  end
+  -- spoluhrac skoro mrtvy (a ne ty): Lay on Hands na nej
+  if c.group and s.step == 1 and ready('Lay on Hands') and php > 40 then
+    for _, m in ipairs((c.party and c.party.members) or {}) do
+      if m.alive and m.veryLow and (m.mobs or 0) > 0 and not m.unit:find('pet') and ns.hpBelow(m.unit, 15) == true then
+        s.used['Lay on Hands'] = true
+        return A('Lay on Hands', ('%s umira: Lay on Hands na nej'):format(m.name or '?'), 'spell', { unit = m.unit, urgent = true })
       end
     end
   end
