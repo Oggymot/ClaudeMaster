@@ -212,7 +212,10 @@ function G.parse(data)
       fl.classes = fl.classes or t:match('^Classes: (.+)')
       if isRed(l.leftColor) or isRed(l.rightColor) then
         local lv = t:match('^Requires Level (%d+)')
-        if lv then reqLvl = tonumber(lv) elseif not t:find('^Durability') then blocked = true end
+        -- jen trvale prekazky (trida, rasa, profese, reputace); docasne cervene radky
+        -- jako "Cannot change equip status while in combat" nebo cooldown neblokuji
+        if lv then reqLvl = tonumber(lv)
+        elseif t:find('^Classes:') or t:find('^Races:') or t:find('^Requires ') then blocked = true end
       end
     end
     local r = safe(l.rightText)
