@@ -199,13 +199,40 @@ local function isRed(c)
 end
 -- data = tooltip data (C_TooltipInfo / postcall) -> staty, nelze nosit?, od levelu, priznaky
 -- priznaky: est = Use: odhad, unk = efekt nelze spocitat, bound = Soulbound, classes = "Classes:" radek
+-- setove bonusy: SETOF[st] = { name, k (nosis), n (celkem), b = { { th, st, active } } }
+local SETOF = setmetatable({}, { __mode = 'k' })
+G.SETOF = SETOF
+local function setLine(t, set)
+  local th, txt = t:match('^%((%d+)%) Set: (.+)$')
+  local active = false
+  if not txt then txt = t:match('^Set: (.+)$') active = txt ~= nil end
+  if not txt then return false end
+  local bst = {}
+  parseLine('Equip: ' .. txt, bst)
+  th = tonumber(th)
+  -- prah aktivniho bonusu hra neukaze -> pamatovat si ho z doby, kdy byl jeste neaktivni "(N) Set:"
+  local db = ns.db
+  if db then
+    db.setTh = db.setTh or {}
+    if th then db.setTh[txt] = th elseif db.setTh[txt] then th = db.setTh[txt] end
+  end
+  set.b[#set.b + 1] = { th = th, st = bst, active = active }
+  return true
+end
 function G.parse(data)
   if type(data) ~= 'table' or type(data.lines) ~= 'table' then return nil end
   local st, blocked, reqLvl, fl = {}, false, nil, {}
+  local set
   for _, l in ipairs(data.lines) do
     local t = safe(l.leftText)
     if type(t) == 'string' then
-      if t:find('^Use:') then useLine(t, st, fl)
+      local sn, sk, sn2 = t:match('^(.-) %((%d+)/(%d+)%)$')
+      if sn and tonumber(sn2) and tonumber(sn2) >= 2 and tonumber(sn2) <= 10 and not set then
+        set = { name = sn, k = tonumber(sk), n = tonumber(sn2), b = {} }
+      end
+      if set and t:find('Set: ') and setLine(t, set) then
+        -- setovy bonus: nepricitat k vlastnim statum itemu
+      elseif t:find('^Use:') then useLine(t, st, fl)
       elseif t:find('^Chance on hit:') then fl.unk = true
       else
         local before = total(st)
@@ -225,6 +252,13 @@ function G.parse(data)
     end
     local r = safe(l.rightText)
     if type(r) == 'string' and isRed(l.rightColor) then blocked = true end   -- napr. "Plate" cervene = neumis
+  end
+  if set and #set.b > 0 then
+    -- aktivni bonusy bez znameho prahu: posledni aktivni = prave tolik kusu, kolik nosis (ten by se ztratil)
+    local act = {}
+    for _, b in ipairs(set.b) do if b.active and not b.th then act[#act + 1] = b end end
+    for i, b in ipairs(act) do b.th = (i == #act) and set.k or math.max(1, set.k - 1) b.guess = true end
+    SETOF[st] = set fl.set = set
   end
   return st, blocked, reqLvl, fl
 end
@@ -285,7 +319,7 @@ local function equipped()
     local link = safe(pc(GetInventoryItemLink, 'player', slot))
     if link then
       local st = G.parse(tipData('inv', slot, nil, link))
-      t[slot] = { link = link, st = st, score = G.score(st), loc = equipLocOf(link) }
+      t[slot] = { link = link, st = st, score = G.score(st), loc = equipLocOf(link), set = st and SETOF[st] }
     end
   end
   eqCache, eqAt = t, GetTime()
@@ -325,6 +359,37 @@ local function bagBest()
   bbCache, bbAt = r, GetTime()
   return r
 end
+-- hodnota setovych bonusu s prahem v (from, to]
+local function setBonus(set, from, to, w)
+  local v = 0
+  for _, b in ipairs(set and set.b or {}) do
+    if b.th and b.th > from and b.th <= to then v = v + G.score(b.st, w) end
+  end
+  return v
+end
+-- kolik kusu ktereho setu mas na sobe
+local function setCounts(eq)
+  local c = {}
+  for _, e in pairs(eq) do if e.set then c[e.set.name] = (c[e.set.name] or 0) + 1 end end
+  return c
+end
+-- zisk / ztrata setovych bonusu, kdyz novy item nahradi item ve slotu: +novemu, +staremu
+local function setDelta(st, eq, slot, w)
+  local ns0 = SETOF[st]
+  local old = eq[slot] and eq[slot].set
+  local cnt = setCounts(eq)
+  local gain, loss = 0, 0
+  if ns0 and not (old and old.name == ns0.name) then
+    local c = cnt[ns0.name] or 0
+    gain = setBonus(ns0, c, c + 1, w)
+  end
+  if old and not (ns0 and ns0.name == old.name) then
+    local c = cnt[old.name] or 0
+    loss = setBonus(old, c - 1, c, w)
+  end
+  return gain, loss
+end
+G.setDelta = setDelta
 function G.compare(link, st)
   local loc = equipLocOf(link)
   local slots = loc and SLOTS[loc]
@@ -336,12 +401,23 @@ function G.compare(link, st)
     local mh, oh = eq[16], eq[17]
     old = (mh and mh.score or 0) + (oh and oh.score or 0)
     oldLink, slot = mh and mh.link, 16
+    local g, l = setDelta(st, eq, 16)
+    new, old = new + g, old + l
   else
     for _, s in ipairs(slots) do
       local e = eq[s]
       local sc = e and e.score or 0
       if e and e.link == link then return nil end      -- to uz mas na sobe
+      -- vcetne setovych bonusu, ktere by se ztratily / ziskaly
+      local g, l = setDelta(st, eq, s)
+      sc = sc + l - g
       if old == nil or sc < old then old, oldLink, slot = sc, e and e.link, s end
+    end
+    -- zpet na skutecne skore: zisk setu patri novemu itemu
+    do
+      local g, l = setDelta(st, eq, slot)
+      old = old - l + g
+      new, old = new + g, old + l
     end
     -- jednorucni zbran / stit misto obouruckly: porovnat dvojici (s nejlepsim parakem z batohu) s obouruckou
     local mh = eq[16]
@@ -424,7 +500,7 @@ local function onItemTip(tt, data)
   end
 end
 function G.myTip(tt, link, st, blocked, req, fl)
-  local pct, oldLink, _, _, _, partner = G.compare(link, st)
+  local pct, oldLink, slot, _, _, partner = G.compare(link, st)
   if fl.unk and equipLocOf(link) and SLOTS[equipLocOf(link)] then
     tt:AddLine('|cff9aa6b8CM: efekt (proc / Use) nelze spocitat - jen staty|r')
   end
@@ -445,6 +521,16 @@ function G.myTip(tt, link, st, blocked, req, fl)
   end
   if fl.est and not blocked then txt = txt .. ' |cffffcc00(odhad Use:)|r' end
   tt:AddLine(txt)
+  -- setove bonusy, ktere by se ziskaly / ztratily
+  if slot and not blocked then
+    local g, l = setDelta(st, equipped(), slot)
+    if g > 0 or l > 0 then
+      local parts = {}
+      if g > 0 then parts[#parts + 1] = '|cff40ff60ziskas setovy bonus|r' end
+      if l > 0 then parts[#parts + 1] = '|cffff6060prisel(a) bys o setovy bonus|r' end
+      tt:AddLine('|cff9aa6b8CM: vcetne setu - |r' .. table.concat(parts, ', '))
+    end
+  end
 end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
   pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tt, data) pcall(onItemTip, tt, data) end)
