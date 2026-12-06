@@ -118,6 +118,18 @@ end
 ------------------------------------------------------------------------------------------
 -- Dropy pro tebe: itemy z mobu tveho levelu, ktere jsou vylepsenim (po kouskach - hodnoceni cte tooltipy)
 ------------------------------------------------------------------------------------------
+local SLOTNAME = { INVTYPE_HEAD = 'Hlava', INVTYPE_NECK = 'Krk', INVTYPE_SHOULDER = 'Ramena', INVTYPE_CLOAK = 'Plast',
+  INVTYPE_CHEST = 'Hrud', INVTYPE_ROBE = 'Hrud', INVTYPE_WRIST = 'Zapesti', INVTYPE_HAND = 'Ruce', INVTYPE_WAIST = 'Pas',
+  INVTYPE_LEGS = 'Nohy', INVTYPE_FEET = 'Boty', INVTYPE_FINGER = 'Prsten', INVTYPE_TRINKET = 'Trinket',
+  INVTYPE_WEAPON = 'Zbran', INVTYPE_2HWEAPON = 'Obouruc', INVTYPE_WEAPONMAINHAND = 'Zbran', INVTYPE_WEAPONOFFHAND = 'Offhand',
+  INVTYPE_SHIELD = 'Stit', INVTYPE_HOLDABLE = 'Offhand', INVTYPE_RANGED = 'Dalkova', INVTYPE_RANGEDRIGHT = 'Dalkova', INVTYPE_THROWN = 'Dalkova',
+  INVTYPE_RELIC = 'Relikvie' }
+local SLOTORDER = { 'Hlava', 'Krk', 'Ramena', 'Plast', 'Hrud', 'Zapesti', 'Ruce', 'Pas', 'Nohy', 'Boty', 'Prsten', 'Trinket',
+  'Zbran', 'Obouruc', 'Offhand', 'Stit', 'Dalkova', 'Relikvie' }
+X.SLOTS = SLOTORDER
+local INST = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+local function slotOf(id) local loc = INST and select(4, pc(INST, id)) return type(loc) == 'string' and SLOTNAME[loc] or nil end
+local MAXLIST = 150
 local dropJob
 -- pada aspon z jednoho moba, ktery je ve hre dostupny (ne Naxx, AQ, MC...)
 local function openDrop(id)
@@ -126,7 +138,7 @@ local function openDrop(id)
   for j = 1, #dl - 1, 2 do if (dl[j + 1] or 0) > 0 and R().srcOpen(dl[j]) then return true end end
   return false
 end
-function X.drops(done)
+function X.drops(done, slot)
   local D = DB()
   local L = lvl()
   local G = ns.Gear
@@ -137,7 +149,9 @@ function X.drops(done)
   local cands = {}
   for id, it in pairs(D.item) do
     local q, req, cls = it[2], it[3], it[5]
-    if (q or 0) >= 2 and (cls == 2 or cls == 4) and req and req >= L - 4 and req <= L + 2 and D.drop[id] and openDrop(id) then
+    -- s vybranym slotem siroke rozpeti (vsechny moznosti), jinak jen blizko tveho levelu
+    if (q or 0) >= 2 and (cls == 2 or cls == 4) and req and req >= L - (slot and 12 or 4) and req <= L + 2 and D.drop[id]
+      and (not slot or slotOf(id) == slot) and openDrop(id) then
       cands[#cands + 1] = id
     end
   end
@@ -157,7 +171,7 @@ function X.drops(done)
       local st, blocked = G.parse(data)
       if st and not blocked then
         local pct = safeNum(pc(G.compare, link, st))
-        if pct and pct > 0.05 then
+        if pct and pct > (slot and 0.005 or 0.05) then
           -- nejlepsi zdroj: nejvyssi sance
           local dl, bestNpc, bestCh = D.drop[id], nil, 0
           for j = 1, #dl - 1, 2 do if dl[j + 1] > bestCh and R().srcOpen(dl[j]) then bestNpc, bestCh = dl[j], dl[j + 1] end end
@@ -170,17 +184,17 @@ function X.drops(done)
     local out = {}
     local me = R().playerPos()
     for k, r in ipairs(res) do
-      if k > 20 then break end
+      if k > MAXLIST then break end
       local key = r.npc and ('c' .. r.npc)
       local p, d, wtxt = nil, nil, '?'
       if key then p, d, wtxt = locate(key, me) end
       local npc = key and R().npcName(key) or '?'
       out[#out + 1] = { icon = itemIcon(r.id), title = itemName(r.id),
-        sub = ('pada z %s (%.1f %%), %s'):format(npc, (r.ch or 0) / 100, wtxt),
+        sub = ('%spada z %s (%.1f %%), %s'):format(slot and '' or ((slotOf(r.id) or '?') .. ' - '), npc, (r.ch or 0) / 100, wtxt),
         right = ('|cff40ff60+%d %%|r'):format(math.floor(r.pct * 100 + 0.5)), right2 = yd(d),
         p = p, link = 'item:' .. r.id, open = function() return X.item(r.id) end }
     end
-    if #out == 0 then out[1] = { text = '|cff9aa6b8Zadny drop pro tvuj level by pro tebe nebyl vylepsenim.|r' } end
+    if #out == 0 then out[1] = { text = '|cff9aa6b8Zadny drop pro tvuj level by pro tebe nebyl vylepsenim' .. (slot and (' (' .. slot .. ')') or '') .. '.|r' } end
     done(out)
   end
   step()
@@ -190,14 +204,6 @@ end
 ------------------------------------------------------------------------------------------
 -- Seznam prani: nejlepsi dosazitelny item na kazdy slot (questy, dropy, obchodnici) pro level az +6
 ------------------------------------------------------------------------------------------
-local SLOTNAME = { INVTYPE_HEAD = 'Hlava', INVTYPE_NECK = 'Krk', INVTYPE_SHOULDER = 'Ramena', INVTYPE_CLOAK = 'Plast',
-  INVTYPE_CHEST = 'Hrud', INVTYPE_ROBE = 'Hrud', INVTYPE_WRIST = 'Zapesti', INVTYPE_HAND = 'Ruce', INVTYPE_WAIST = 'Pas',
-  INVTYPE_LEGS = 'Nohy', INVTYPE_FEET = 'Boty', INVTYPE_FINGER = 'Prsten', INVTYPE_TRINKET = 'Trinket',
-  INVTYPE_WEAPON = 'Zbran', INVTYPE_2HWEAPON = 'Obouruc', INVTYPE_WEAPONMAINHAND = 'Zbran', INVTYPE_WEAPONOFFHAND = 'Offhand',
-  INVTYPE_SHIELD = 'Stit', INVTYPE_HOLDABLE = 'Offhand', INVTYPE_RANGED = 'Dalkova', INVTYPE_RANGEDRIGHT = 'Dalkova', INVTYPE_THROWN = 'Dalkova',
-  INVTYPE_RELIC = 'Relikvie' }
-local SLOTORDER = { 'Hlava', 'Krk', 'Ramena', 'Plast', 'Hrud', 'Zapesti', 'Ruce', 'Pas', 'Nohy', 'Boty', 'Prsten', 'Trinket',
-  'Zbran', 'Obouruc', 'Offhand', 'Stit', 'Dalkova', 'Relikvie' }
 local wishJob
 local function srcOf(id)
   local D = DB()
@@ -212,18 +218,18 @@ local function srcOf(id)
     if bn then return ('pada z %s (%.1f %%)'):format(R().npcName('c' .. bn), bc / 100), 'd', bn end
   end
 end
-function X.wishlist(done)
+function X.wishlist(done, slot)
   local D = DB()
   local L = lvl()
   local G = ns.Gear
   if not (G and G.parse and G.compare and C_TooltipInfo and C_TooltipInfo.GetItemByID) then
     return { { text = '|cff9aa6b8Hodnoceni gearu neni k dispozici.|r' } }
   end
-  local inst = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
   local cands = {}
   for id, it in pairs(D.item) do
     local q, req, cls = it[2], it[3], it[5]
-    if (q or 0) >= 2 and (cls == 2 or cls == 4) and req and req >= L - 3 and req <= L + 6
+    if (q or 0) >= 2 and (cls == 2 or cls == 4) and req and req >= L - (slot and 12 or 3) and req <= L + 6
+      and (not slot or slotOf(id) == slot)
       and ((D.rew and D.rew[id]) or (D.vend and D.vend[id]) or (D.drop[id] and openDrop(id))) then
       cands[#cands + 1] = id
       if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
@@ -232,7 +238,7 @@ function X.wishlist(done)
   if wishJob then wishJob.cancel = true end
   local job = { cancel = false }
   wishJob = job
-  local best = {}
+  local best, all = {}, {}
   local i = 0
   local function step()
     if job.cancel then return end
@@ -240,21 +246,31 @@ function X.wishlist(done)
     while i < #cands and n < 40 do
       i, n = i + 1, n + 1
       local id = cands[i]
-      local loc = inst and select(4, pc(inst, id))
-      local slot = type(loc) == 'string' and SLOTNAME[loc]
-      if slot then
+      local sl = slotOf(id)
+      if sl then
         local st, blocked = G.parse(pc(C_TooltipInfo.GetItemByID, id))
         if st and not blocked then
           local pct = safeNum(pc(G.compare, 'item:' .. id, st))
-          if pct and pct > 0.03 and (not best[slot] or pct > best[slot].pct) then best[slot] = { id = id, pct = pct } end
+          if pct and pct > (slot and 0.005 or 0.03) then
+            if slot then all[#all + 1] = { id = id, pct = pct }
+            elseif not best[sl] or pct > best[sl].pct then best[sl] = { id = id, pct = pct } end
+          end
         end
       end
     end
     if i < #cands then C_Timer.After(0.05, step) return end
     local out = {}
     local me = R().playerPos()
-    for _, slot in ipairs(SLOTORDER) do
-      local b = best[slot]
+    -- vybrany slot: vsechny moznosti serazene; jinak nejlepsi na kazdy slot
+    local order = {}
+    if slot then
+      table.sort(all, function(a, b) return a.pct > b.pct end)
+      for k, e in ipairs(all) do if k > MAXLIST then break end order[#order + 1] = { slot, e } end
+    else
+      for _, sn in ipairs(SLOTORDER) do if best[sn] then order[#order + 1] = { sn, best[sn] } end end
+    end
+    for _, o in ipairs(order) do
+      local slot, b = o[1], o[2]
       if b then
         local src, kind, who = srcOf(b.id)
         local p, d

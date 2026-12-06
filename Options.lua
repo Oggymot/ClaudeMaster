@@ -618,11 +618,15 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   p.add(eb, 8)
   -- filtry (aktivni zvyrazneny)
   local filters, active = {}, nil
+  local slotSel, slotRow, slotBtns = nil, nil, {}
   local function paint(b)
     if b == active then b:SetBackdropColor(accent(0.45)) b:SetBackdropBorderColor(accent(1))
     else b:SetBackdropColor(accent(0.12)) b:SetBackdropBorderColor(accent(0.5)) end
   end
-  local function activate(b) active = b for _, f in ipairs(filters) do paint(f) end end
+  local function activate(b)
+    active = b for _, f in ipairs(filters) do paint(f) end
+    if slotRow and not (b and b.bySlot) then slotRow:Hide() end
+  end
   -- hlavicka vysledku
   local head = CreateFrame('Frame', nil, p.c) head:SetSize(CW, 22)
   head.t = label(head, '', 11, 0.75, 0.78, 0.85) head.t:SetPoint('BOTTOMLEFT', 2, 5)
@@ -734,31 +738,61 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   end)
   eb:SetScript('OnEscapePressed', eb.ClearFocus)
   eb:SetScript('OnEnterPressed', eb.ClearFocus)
-  local function filter(text, w, what, fn, desc)
+  -- filtr podle slotu (jen pro Dropy pro tebe a Seznam prani): slotSel, slotRow vyse
+  local function filter(text, w, what, fn, desc, bySlot)
     local b
     b = button(p.c, text, w, function()
       if not ready() then return end
       activate(b)
-      view(fn(function(list) if active == b and cur and cur.what == what then cur.list = list show(list, what) end end), what)
+      if slotRow then slotRow:SetShown(bySlot == true) end
+      local wh = (bySlot and slotSel) and (what .. ' - ' .. slotSel) or what
+      view(fn(function(list) if active == b and cur and cur.what == wh then cur.list = list show(list, wh) end end, bySlot and slotSel or nil), wh)
     end, desc)
+    b.bySlot = bySlot
     b:HookScript('OnLeave', function() paint(b) end)
     filters[#filters + 1] = b
     return b
   end
   p.row(filter('Kde levelit', 110, 'Kde levelit', function() return ns.Explore.leveling() end,
       'Oblasti s nejvic questy pro tvuj level a kolik XP daji.'),
-    filter('Dropy pro tebe', 120, 'Dropy pro tebe', function(cb) return ns.Explore.drops(cb) end,
-      'Zelene a lepsi itemy z mobu tveho levelu, ktere jsou pro tebe vylepsenim (podle vah gearu). Pocita se par vterin.'),
+    filter('Dropy pro tebe', 120, 'Dropy pro tebe', function(cb, sl) return ns.Explore.drops(cb, sl) end,
+      'Zelene a lepsi itemy z mobu tveho levelu, ktere jsou pro tebe vylepsenim (podle vah gearu). Pocita se par vterin. Pod tlacitky muzes vybrat slot.', true),
     filter('Blizko', 80, 'Blizko', function() return ns.Explore.nearby() end, 'Questy k vzeti a rare moby pobliz.'),
     filter('Moje questy', 100, 'Moje questy', function() return ns.Explore.active() end,
       'Questy v logu: hotove k odevzdani nahore, pak rozpracovane podle vzdalenosti. Klik = detail (cile, retez, co odemkne).'),
-    filter('Seznam prani', 110, 'Seznam prani', function(cb) return ns.Explore.wishlist(cb) end,
-      'Nejlepsi dosazitelny item na kazdy slot pro tvuj level az +6 (odmeny z questu, dropy, obchodnici) podle vah gearu. Pocita se par vterin.'),
+    filter('Seznam prani', 110, 'Seznam prani', function(cb, sl) return ns.Explore.wishlist(cb, sl) end,
+      'Nejlepsi dosazitelny item na kazdy slot pro tvuj level az +6 (odmeny z questu, dropy, obchodnici) podle vah gearu. Pocita se par vterin. Vyber slot = vsechny moznosti pro nej.', true),
     filter('Suroviny', 90, 'Suroviny', function() return ns.Explore.gather() end,
       'Byliny a rudy pobliz podle tveho skillu (Herbalism / Mining) a kde farmit materialy, ktere chybi do planu profese.'),
     button(p.c, 'Trasa questu', 110, function() if ns.Route then ns.Route.toggle() end end, 'Okno s trasou questu (/cm trasa).'))
+  -- radek slotu: klik = jen tenhle slot (vsechny moznosti), znovu klik / Vse = zpet
+  do
+    local list = { 'Vse' }
+    for _, sn in ipairs(ns.Explore and ns.Explore.SLOTS or {}) do list[#list + 1] = sn end
+    local function paintSlots()
+      for _, sb in ipairs(slotBtns) do
+        local on = (sb.slot == slotSel) or (sb.slot == 'Vse' and slotSel == nil)
+        sb:SetBackdropColor(accent(on and 0.45 or 0.08)) sb:SetBackdropBorderColor(accent(on and 1 or 0.35))
+      end
+    end
+    for _, sn in ipairs(list) do
+      local sb
+      sb = button(p.c, sn, math.max(44, #sn * 7 + 14), function()
+        if sn == 'Vse' or slotSel == sn then slotSel = nil else slotSel = sn end
+        paintSlots()
+        if active and active.bySlot then active:Click() end
+      end, sn == 'Vse' and 'Vsechny sloty.' or ('Jen ' .. sn .. ': vsechny moznosti pro tenhle slot (sirsi rozpeti levelu), serazene podle vylepseni. Znovu klik = vse.'))
+      sb:SetHeight(20) sb.text:SetFont(FONT, 10, '')
+      sb.slot = sn
+      sb:HookScript('OnLeave', paintSlots)
+      slotBtns[#slotBtns + 1] = sb
+    end
+    slotRow = p.row(unpack(slotBtns))
+    paintSlots()
+    slotRow:Hide()
+  end
   p.add(head, 6)
-  for i = 1, 30 do
+  for i = 1, 160 do
     local r = CreateFrame('Button', nil, p.c)
     r:SetSize(CW, RH)
     r.bg = r:CreateTexture(nil, 'BACKGROUND') r.bg:SetAllPoints()
