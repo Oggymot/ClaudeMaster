@@ -1015,6 +1015,7 @@ local HELP = {
   '/cm profese - vypis okna profese (pri otevrene profesi)',
   '/cm uklid - co v batohu prodat / zahodit',
   '/cm sada - prehodit gear z batohu na aktualni spec (dual spec)',
+  '/cm aukce - vypsat nabidky z aukce, jak je posila server (ladeni rychleho nakupu)',
   '/cm profil - profily nastaveni (ulozit / nacist / smazat <jmeno>) pro vsechny postavy',
   '/cm layer - na jakem layeru jsi ty a partak',
   '/cm hp - stav mereni vlastniho HP + reset (kdyz addon hlasi spatne HP)',
@@ -1088,6 +1089,8 @@ SlashCmdList.CLAUDEMASTER = function(msg)
     if C_Timer then C_Timer.After(2, function() if ns.hpProbeInfo then ns.say('HP po resetu: ' .. ns.hpProbeInfo()) end end) end
   elseif cmd == 'uklid' or cmd == 'cleanup' then
     if ns.Gear and ns.Gear.cleanupSay then ns.Gear.cleanupSay() end
+  elseif cmd == 'aukce' or cmd == 'ahdump' then
+    if ns.Craft and ns.Craft.ahDump then ns.Craft.ahDump() end
   elseif cmd == 'sada' or cmd == 'gearset' then
     if ns.GearSets then ns.GearSets.apply() end
   elseif cmd == 'trener' or cmd == 'trainer' then

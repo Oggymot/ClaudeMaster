@@ -1809,7 +1809,7 @@ local function itemSearch(key)
     if b and b > 0 then
       l[#l + 1] = { u = b / math.max(1, q), q = q }
       local aid = safeNum(r.auctionID)
-      if aid then raw[#raw + 1] = { aid = aid, q = q, b = b, own = safeBool(r.containsOwnerItem) == true } end
+      if aid then raw[#raw + 1] = { aid = aid, q = q, b = b, bid = safeNum(r.bidAmount), min = safeNum(r.minBid), own = safeBool(r.containsOwnerItem) == true } end
     end
   end
   C.ahRaw = { mode = 'new', key = key, id = id, rows = raw }
@@ -1849,21 +1849,25 @@ local function parseCoin(t)
   return any and math.floor(sum + 0.5) or nil
 end
 local function rowKey(r) return r.aid or r.idx end
+local function want() local n = bf and tonumber(bf.want:GetText()) return (n and n > 0) and n or nil end
+-- nejvyhodnejsi nabidka: cena za kus, ktery jeste potrebujes (velky stack navic se nepocita jako levny)
 local function nextRow()
   local raw = C.ahRaw
   if not (raw and raw.rows) then return nil end
   local lim = bf and parseCoin(bf.max:GetText())
-  local best
+  local w = want()
+  local need = w and math.max(1, w - boughtQ) or nil
+  local best, bestC
   for _, r in ipairs(raw.rows) do
     local k = rowKey(r)
     if not r.own and not bought[k] and not dead[k] and r.b > 0 then
-      local u = r.b / math.max(1, r.q)
-      if (not lim or u <= lim + 0.01) and (not best or u < best.b / math.max(1, best.q)) then best = r end
+      local q = math.max(1, r.q)
+      local c = r.b / (need and math.min(q, need) or q)
+      if (not lim or r.b / q <= lim + 0.01) and (not bestC or c < bestC or (c == bestC and q < best.q)) then best, bestC = r, c end
     end
   end
   return best
 end
-local function want() local n = bf and tonumber(bf.want:GetText()) return (n and n > 0) and n or nil end
 local function money() return safeNum(pc(GetMoney)) or 0 end
 local function refresh()
   if not bf then return end
@@ -1875,7 +1879,7 @@ local function refresh()
   bf.title:SetText('Rychly nakup: ' .. (itemName(raw.id) or '?'))
   local status = ('Koupeno: %d ks%s'):format(boughtQ, w and (' z ' .. w) or '')
   if w and boughtQ >= w then
-    bf.btn:SetText('Hotovo') bf.btn:Disable()
+    bf.btn:SetText('Hotovo - klik = kupovat znovu') bf.btn:Enable()
     bf.text:SetText(status .. '  |cff40ff60- hotovo|r')
   elseif pending then
     bf.btn:SetText('Kupuji...') bf.btn:Disable()
@@ -1894,16 +1898,23 @@ local function finish(ok)
   if not pending then return end
   local r = pending
   pending = nil
-  if ok then bought[rowKey(r)] = true boughtQ = boughtQ + r.q else dead[rowKey(r)] = true end
+  if ok then
+    bought[rowKey(r)] = true boughtQ = boughtQ + r.q
+    local paid = r.m0 and (r.m0 - money()) or nil
+    ns.say(('Aukce: koupeno - nabidka %s, zaplaceno %s |cff9aa6b8(API: mnozstvi %s, aukce #%s)|r'):format(exactCoin(r.b),
+      paid and exactCoin(paid) or '?', tostring(r.q), tostring(r.aid or r.idx)))
+  else dead[rowKey(r)] = true end
   -- stare rozhrani: po nakupu se indexy posunou -> prohledat znovu je jistejsi; tady jen zahodime radky
   if C.ahRaw and C.ahRaw.mode == 'old' and ok then dead = {} bought = {} C.ahRaw.rows = {} end
   refresh()
 end
 local function buy()
   if pending then return end
-  local r = nextRow()
   local w = want()
-  if not r or (w and boughtQ >= w) then refresh() return end
+  if w and boughtQ >= w then boughtQ = 0 refresh() return end
+  local r = nextRow()
+  if not r then refresh() return end
+  r.m0 = money()
   local raw = C.ahRaw
   local A = C_AuctionHouse
   pending = r
@@ -1968,5 +1979,23 @@ end
 bev:SetScript('OnEvent', function(_, e)
   if not pending then return end
   -- penize ubyly / nakup potvrzen = koupeno; chyba (uz prodano, malo penez) = nabidku preskocit
-  if e == 'AUCTION_HOUSE_PURCHASE_COMPLETED' or e == 'PLAYER_MONEY' then finish(true) else finish(false) end
+  if e == 'AUCTION_HOUSE_PURCHASE_COMPLETED' then finish(true)
+  elseif e == 'PLAYER_MONEY' then
+    -- jen kdyz ubylo aspon tolik, kolik stala nabidka (ne jiny pohyb penez)
+    if pending.m0 and pending.m0 - money() >= pending.b - 1 then finish(true) end
+  else finish(false) end
 end)
+
+-- /cm aukce: vypis prvnich radku vysledku tak, jak je posila server (na ladeni rychleho nakupu)
+function C.ahDump()
+  local raw = C.ahRaw
+  if not (raw and raw.rows and raw.rows[1]) then ns.say('Aukce: nejdriv vyhledej item v aukci.') return end
+  ns.say(('Aukce: %s, %d nabidek (%s rozhrani):'):format(itemName(raw.id) or '?', #raw.rows, raw.mode))
+  local l = {}
+  for i, r in ipairs(raw.rows) do l[i] = r end
+  table.sort(l, function(a, b) return a.b < b.b end)
+  for i = 1, math.min(8, #l) do
+    local r = l[i]
+    ns.say(('  %d) buyout %s, mnozstvi %s, bid %s, minBid %s%s'):format(i, exactCoin(r.b), tostring(r.q), tostring(r.bid), tostring(r.min), r.own and ' (tvoje)' or ''))
+  end
+end
