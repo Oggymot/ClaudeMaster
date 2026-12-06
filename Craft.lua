@@ -1770,7 +1770,7 @@ end
 local function oldList()
   local N, IL, II = api('GetNumAuctionItems'), api('GetAuctionItemLink'), api('GetAuctionItemInfo')
   if not (N and IL and II) then return end
-  local by = {}
+  local by, rawBy = {}, {}
   for i = 1, safeNum(pc(N, 'list')) or 0 do
     local id = itemId(safe(pc(IL, 'list', i)))
     local r = { pc(II, 'list', i) }
@@ -1778,11 +1778,13 @@ local function oldList()
     if id and count and count > 0 and buyout and buyout > 0 then
       by[id] = by[id] or {}
       table.insert(by[id], { u = buyout / count, q = count })
+      rawBy[id] = rawBy[id] or {}
+      table.insert(rawBy[id], { idx = i, q = count, b = buyout, own = safe(r[14]) == safe(pc(UnitName, 'player')) })
     end
   end
   local best, bn
   for id, l in pairs(by) do remember(id, l) if not bn or #l > bn then best, bn = id, #l end end
-  if best then C.ahList = { id = best, list = by[best] } end
+  if best then C.ahList = { id = best, list = by[best] } C.ahRaw = { mode = 'old', id = best, rows = rawBy[best] } end
 end
 -- nove rozhrani (C_AuctionHouse): komodity a itemy
 local function commodity(id)
@@ -1799,23 +1801,172 @@ local function itemSearch(key)
   local A = C_AuctionHouse
   if not (A and A.GetNumItemSearchResults and type(key) == 'table') then return end
   local id = safeNum(key.itemID)
-  local l = {}
+  local l, raw = {}, {}
   for i = 1, safeNum(pc(A.GetNumItemSearchResults, key)) or 0 do
     local r = pc(A.GetItemSearchResultInfo, key, i)
     local q = type(r) == 'table' and safeNum(r.quantity) or 1
     local b = type(r) == 'table' and safeNum(r.buyoutAmount)
-    if b and b > 0 then l[#l + 1] = { u = b / math.max(1, q), q = q } end
+    if b and b > 0 then
+      l[#l + 1] = { u = b / math.max(1, q), q = q }
+      local aid = safeNum(r.auctionID)
+      if aid then raw[#raw + 1] = { aid = aid, q = q, b = b, own = safeBool(r.containsOwnerItem) == true } end
+    end
   end
+  C.ahRaw = { mode = 'new', key = key, id = id, rows = raw }
   remember(id, l)
 end
 local aev = CreateFrame('Frame')
 for _, e in ipairs({ 'AUCTION_ITEM_LIST_UPDATE', 'COMMODITY_SEARCH_RESULTS_UPDATED', 'ITEM_SEARCH_RESULTS_UPDATED',
   'AUCTION_HOUSE_CLOSED', 'AUCTION_HOUSE_SHOW' }) do pcall(aev.RegisterEvent, aev, e) end
 aev:SetScript('OnEvent', function(_, e, arg)
-  if e == 'AUCTION_HOUSE_CLOSED' then if af then af:Hide() end C.ahList = nil return end
+  if e == 'AUCTION_HOUSE_CLOSED' then if af then af:Hide() end C.ahList, C.ahRaw = nil, nil if C.buyHide then C.buyHide() end return end
   if ns.db and ns.db.craftHelp == false then return end
   if e == 'AUCTION_ITEM_LIST_UPDATE' then pcall(oldList)
   elseif e == 'COMMODITY_SEARCH_RESULTS_UPDATED' then pcall(commodity, safeNum(arg))
   elseif e == 'ITEM_SEARCH_RESULTS_UPDATED' then pcall(itemSearch, arg) end
   pcall(C.ahShow)
+  if C.buyUpdate then pcall(C.buyUpdate, e) end
+end)
+
+------------------------------------------------------------------------------------------
+-- Rychly nakup v aukci: kazdy klik (nebo klavesa s /click ClaudeMasterAHBuy) koupi nejlevnejsi nabidku
+-- bez potvrzovaciho okna - do limitu ceny za kus a do zadaneho poctu kusu.
+-- Blizzard dovoli jen jeden nakup na jeden skutecny klik / stisk klavesy, vic automatizovat nejde.
+------------------------------------------------------------------------------------------
+local bf
+local bought, dead, pending, boughtQ = {}, {}, nil, 0
+local function exactCoin(c) c = math.floor(c + 0.5) return ns.coin and ns.coin(c) or shortCoin(c) end
+local buyItem
+-- "1g 20s 5c", "75" (= medaky), "1.5s"
+local function parseCoin(t)
+  t = (t or ''):lower():gsub(',', '.')
+  if t:match('^%s*$') then return nil end
+  local sum, any = 0, false
+  for n, u in t:gmatch('([%d%.]+)%s*([gsc]?)') do
+    local v = tonumber(n)
+    if v then any = true sum = sum + v * ((u == 'g' and 10000) or (u == 's' and 100) or 1) end
+  end
+  return any and math.floor(sum + 0.5) or nil
+end
+local function rowKey(r) return r.aid or r.idx end
+local function nextRow()
+  local raw = C.ahRaw
+  if not (raw and raw.rows) then return nil end
+  local lim = bf and parseCoin(bf.max:GetText())
+  local best
+  for _, r in ipairs(raw.rows) do
+    local k = rowKey(r)
+    if not r.own and not bought[k] and not dead[k] and r.b > 0 then
+      local u = r.b / math.max(1, r.q)
+      if (not lim or u <= lim + 0.01) and (not best or u < best.b / math.max(1, best.q)) then best = r end
+    end
+  end
+  return best
+end
+local function want() local n = bf and tonumber(bf.want:GetText()) return (n and n > 0) and n or nil end
+local function money() return safeNum(pc(GetMoney)) or 0 end
+local function refresh()
+  if not bf then return end
+  local raw = C.ahRaw
+  if not (raw and raw.id) then bf:Hide() return end
+  if raw.id ~= buyItem then buyItem, bought, dead, boughtQ = raw.id, {}, {}, 0 bf.max:SetText('') end
+  local r = nextRow()
+  local w = want()
+  bf.title:SetText('Rychly nakup: ' .. (itemName(raw.id) or '?'))
+  local status = ('Koupeno: %d ks%s'):format(boughtQ, w and (' z ' .. w) or '')
+  if w and boughtQ >= w then
+    bf.btn:SetText('Hotovo') bf.btn:Disable()
+    bf.text:SetText(status .. '  |cff40ff60- hotovo|r')
+  elseif pending then
+    bf.btn:SetText('Kupuji...') bf.btn:Disable()
+  elseif r then
+    bf.btn:SetText(('Koupit %d ks za %s'):format(r.q, exactCoin(r.b)))
+    if r.b > money() then bf.btn:Disable() bf.text:SetText(status .. '  |cffff5555nemas dost penez|r')
+    else bf.btn:Enable() bf.text:SetText(status .. ('  |cff9aa6b8(%s/ks)|r'):format(exactCoin(r.b / math.max(1, r.q)))) end
+  else
+    bf.btn:SetText('Nic pod limitem') bf.btn:Disable()
+    bf.text:SetText(status .. '  |cff9aa6b8zvys limit nebo hledej znovu|r')
+  end
+  local host = _G.AuctionHouseFrame or _G.AuctionFrame
+  if host and host:IsShown() and not (ns.db and ns.db.craftHelp == false) then bf:Show() else bf:Hide() end
+end
+local function finish(ok)
+  if not pending then return end
+  local r = pending
+  pending = nil
+  if ok then bought[rowKey(r)] = true boughtQ = boughtQ + r.q else dead[rowKey(r)] = true end
+  -- stare rozhrani: po nakupu se indexy posunou -> prohledat znovu je jistejsi; tady jen zahodime radky
+  if C.ahRaw and C.ahRaw.mode == 'old' and ok then dead = {} bought = {} C.ahRaw.rows = {} end
+  refresh()
+end
+local function buy()
+  if pending then return end
+  local r = nextRow()
+  local w = want()
+  if not r or (w and boughtQ >= w) then refresh() return end
+  local raw = C.ahRaw
+  local A = C_AuctionHouse
+  pending = r
+  local ok
+  if raw.mode == 'new' and A and A.PlaceBid then ok = pcall(A.PlaceBid, r.aid, r.b)
+  elseif raw.mode == 'old' and PlaceAuctionBid then ok = pcall(PlaceAuctionBid, 'list', r.idx, r.b) end
+  if not ok then pending = nil dead[rowKey(r)] = true refresh() return end
+  -- stare rozhrani nema udalost "koupeno": po chvili to bereme jako hotove
+  local mine = r
+  C_Timer.After(raw.mode == 'old' and 0.6 or 2.5, function() if pending == mine then finish(raw.mode == 'old') end end)
+  refresh()
+end
+local function build()
+  local T = ns.THEME
+  bf = CreateFrame('Frame', 'ClaudeMasterAHBuyFrame', UIParent, 'BackdropTemplate')
+  bf:SetSize(280, 104)
+  bf:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+  bf:SetBackdropColor(T.bg[1], T.bg[2], T.bg[3], 0.94) bf:SetBackdropBorderColor(unpack(T.border))
+  bf:SetFrameStrata('HIGH')
+  bf.title = bf:CreateFontString(nil, 'OVERLAY', 'GameFontNormal') bf.title:SetPoint('TOPLEFT', 10, -8) bf.title:SetPoint('RIGHT', -10, 0)
+  bf.title:SetJustifyH('LEFT') bf.title:SetTextColor(unpack(T.title))
+  local function box(label, x, w, tip)
+    local l = bf:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightSmall') l:SetPoint('TOPLEFT', x, -30) l:SetText(label)
+    local e = CreateFrame('EditBox', nil, bf, 'InputBoxTemplate')
+    e:SetSize(w, 18) e:SetPoint('LEFT', l, 'RIGHT', 8, 0) e:SetAutoFocus(false)
+    e:SetScript('OnEnterPressed', e.ClearFocus) e:SetScript('OnEscapePressed', e.ClearFocus)
+    e:SetScript('OnTextChanged', function() refresh() end)
+    e:SetScript('OnEnter', function(self) GameTooltip:SetOwner(self, 'ANCHOR_TOP') GameTooltip:AddLine(tip, 1, 1, 1, true) GameTooltip:Show() end)
+    e:SetScript('OnLeave', GameTooltip_Hide)
+    return e
+  end
+  bf.max = box('Max/ks', 10, 70, 'Nejvyssi cena za kus, napr. "60c", "1s 20c" nebo "2g". Prazdne = bez limitu.')
+  bf.want = box('Kusu', 150, 50, 'Kolik kusu chces koupit celkem (prazdne = bez limitu). Pak se tlacitko zastavi.')
+  bf.btn = CreateFrame('Button', 'ClaudeMasterAHBuy', bf, 'UIPanelButtonTemplate')
+  bf.btn:SetSize(260, 26) bf.btn:SetPoint('TOPLEFT', 10, -54)
+  bf.btn:SetScript('OnClick', buy)
+  bf.btn:SetScript('OnEnter', function(self)
+    GameTooltip:SetOwner(self, 'ANCHOR_TOP')
+    GameTooltip:AddLine('Kazdy klik koupi nejlevnejsi nabidku (bez potvrzovaciho okna).', 1, 1, 1, true)
+    GameTooltip:AddLine('Blizzard dovoli jen jeden nakup na jeden klik. Tip: makro "/click ClaudeMasterAHBuy" na klavesu a mackat ji.', 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+  end)
+  bf.btn:SetScript('OnLeave', GameTooltip_Hide)
+  bf.text = bf:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightSmall') bf.text:SetPoint('TOPLEFT', 10, -86) bf.text:SetPoint('RIGHT', -10, 0)
+  bf.text:SetJustifyH('LEFT')
+  bf:Hide()
+end
+function C.buyHide() if bf then bf:Hide() end pending = nil end
+function C.buyUpdate(e)
+  if not C.ahRaw then return end
+  if not bf then build() end
+  -- pod info okno aukce (cena / plan), jinak k aukci
+  bf:ClearAllPoints()
+  if af and af:IsShown() then bf:SetPoint('TOPLEFT', af, 'BOTTOMLEFT', 0, -4)
+  else local host = _G.AuctionHouseFrame or _G.AuctionFrame if host then bf:SetPoint('TOPLEFT', host, 'TOPRIGHT', 8, -40) end end
+  refresh()
+end
+local bev = CreateFrame('Frame')
+for _, e in ipairs({ 'AUCTION_HOUSE_PURCHASE_COMPLETED', 'AUCTION_HOUSE_SHOW_ERROR', 'UI_ERROR_MESSAGE', 'PLAYER_MONEY' }) do
+  pcall(bev.RegisterEvent, bev, e)
+end
+bev:SetScript('OnEvent', function(_, e)
+  if not pending then return end
+  -- penize ubyly / nakup potvrzen = koupeno; chyba (uz prodano, malo penez) = nabidku preskocit
+  if e == 'AUCTION_HOUSE_PURCHASE_COMPLETED' or e == 'PLAYER_MONEY' then finish(true) else finish(false) end
 end)
