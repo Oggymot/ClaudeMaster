@@ -1957,8 +1957,11 @@ local function requote()
   if not (raw and raw.mode == 'com' and A and A.StartCommoditiesPurchase) or comPend then return end
   local n = comNeed()
   if n <= 0 then quote, qWait = nil, nil return end
-  qWait = { id = raw.id, qty = n, at = GetTime() }
-  if not pcall(A.StartCommoditiesPurchase, raw.id, n) then qWait = nil end
+  local w0 = { id = raw.id, qty = n, at = GetTime() }
+  qWait = w0
+  if not pcall(A.StartCommoditiesPurchase, raw.id, n) then qWait = nil return end
+  -- odpoved neprisla (chyba serveru) -> po 3 s tlacitko zase pusti
+  C_Timer.After(3, function() if qWait == w0 then qWait = nil fails = fails + 1 refresh() end end)
 end
 local function comDone(ok)
   if not comPend then return end
@@ -2008,8 +2011,15 @@ function comRefresh()
   local host = _G.AuctionHouseFrame or _G.AuctionFrame
   if host and host:IsShown() and not (ns.db and ns.db.craftHelp == false) then bf:Show() else bf:Hide() end
 end
+local lastCall = 0
 function comBuy()
   if comPend then return end
+  -- moc rychle klikani: server pak vraci "Internal auction error" -> mezi pozadavky aspon 0.5 s
+  if GetTime() - lastCall < 0.5 then return end
+  -- cena se zrovna zjistuje: pockat na odpoved (max 3 s)
+  if qWait and GetTime() - qWait.at < 3 then return end
+  qWait = nil
+  lastCall = GetTime()
   local w = want()
   if w and boughtQ >= w then boughtQ, fails = 0, 0 refresh() return end
   local A = C_AuctionHouse
@@ -2104,6 +2114,8 @@ bev:SetScript('OnEvent', function(_, e, a1, a2)
     elseif e == 'AUCTION_HOUSE_SHOW_ERROR' or e == 'UI_ERROR_MESSAGE' then comDone(false) end
     return
   end
+  -- chyba pri zjistovani ceny: necekat, dalsi klik to zkusi znovu
+  if qWait and e == 'AUCTION_HOUSE_SHOW_ERROR' then qWait = nil fails = fails + 1 refresh() return end
   if not pending then return end
   -- penize ubyly / nakup potvrzen = koupeno; chyba (uz prodano, malo penez) = nabidku preskocit
   if e == 'AUCTION_HOUSE_PURCHASE_COMPLETED' then finish(true)
