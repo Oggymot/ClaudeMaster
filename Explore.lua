@@ -119,6 +119,13 @@ end
 -- Dropy pro tebe: itemy z mobu tveho levelu, ktere jsou vylepsenim (po kouskach - hodnoceni cte tooltipy)
 ------------------------------------------------------------------------------------------
 local dropJob
+-- pada aspon z jednoho moba, ktery je ve hre dostupny (ne Naxx, AQ, MC...)
+local function openDrop(id)
+  local dl = DB().drop[id]
+  if not dl then return false end
+  for j = 1, #dl - 1, 2 do if (dl[j + 1] or 0) > 0 and R().srcOpen(dl[j]) then return true end end
+  return false
+end
 function X.drops(done)
   local D = DB()
   local L = lvl()
@@ -130,7 +137,7 @@ function X.drops(done)
   local cands = {}
   for id, it in pairs(D.item) do
     local q, req, cls = it[2], it[3], it[5]
-    if (q or 0) >= 2 and (cls == 2 or cls == 4) and req and req >= L - 4 and req <= L + 2 and D.drop[id] then
+    if (q or 0) >= 2 and (cls == 2 or cls == 4) and req and req >= L - 4 and req <= L + 2 and D.drop[id] and openDrop(id) then
       cands[#cands + 1] = id
     end
   end
@@ -153,7 +160,7 @@ function X.drops(done)
         if pct and pct > 0.05 then
           -- nejlepsi zdroj: nejvyssi sance
           local dl, bestNpc, bestCh = D.drop[id], nil, 0
-          for j = 1, #dl - 1, 2 do if dl[j + 1] > bestCh then bestNpc, bestCh = dl[j], dl[j + 1] end end
+          for j = 1, #dl - 1, 2 do if dl[j + 1] > bestCh and R().srcOpen(dl[j]) then bestNpc, bestCh = dl[j], dl[j + 1] end end
           res[#res + 1] = { id = id, pct = pct, npc = bestNpc, ch = bestCh }
         end
       end
@@ -201,7 +208,7 @@ local function srcOf(id)
   local dl = D.drop[id]
   if dl then
     local bn, bc = nil, 0
-    for j = 1, #dl - 1, 2 do if dl[j + 1] > bc then bn, bc = dl[j], dl[j + 1] end end
+    for j = 1, #dl - 1, 2 do if dl[j + 1] > bc and R().srcOpen(dl[j]) then bn, bc = dl[j], dl[j + 1] end end
     if bn then return ('pada z %s (%.1f %%)'):format(R().npcName('c' .. bn), bc / 100), 'd', bn end
   end
 end
@@ -217,7 +224,7 @@ function X.wishlist(done)
   for id, it in pairs(D.item) do
     local q, req, cls = it[2], it[3], it[5]
     if (q or 0) >= 2 and (cls == 2 or cls == 4) and req and req >= L - 3 and req <= L + 6
-      and ((D.rew and D.rew[id]) or (D.vend and D.vend[id]) or D.drop[id]) then
+      and ((D.rew and D.rew[id]) or (D.vend and D.vend[id]) or (D.drop[id] and openDrop(id))) then
       cands[#cands + 1] = id
       if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     end
@@ -369,7 +376,7 @@ function X.farm(id, me, n)
   for j = 1, #dl - 1, 2 do
     local nd = D.npc[dl[j]]
     local ml = nd and (nd[3] or nd[4]) or 0
-    if nd and ml <= L + 2 and ml >= L - 12 and (nd[5] or 0) ~= 1 then
+    if nd and ml <= L + 2 and ml >= L - 12 and (nd[5] or 0) ~= 1 and R().srcOpen(dl[j]) then
       local key = 'c' .. dl[j]
       local p, d = firstSpot(key, me)
       if p and d < 99999 then
@@ -877,8 +884,9 @@ function X.item(id)
       if k > 10 then break end
       local key = 'c' .. e.npc
       local n = D.npc[e.npc]
+      local why = R().srcClosedWhy and R().srcClosedWhy(key)
       local row = spotRow(ICON.rare, key, me,
-        ('%.1f %%%s'):format(e.ch / 100, n and n[3] and (', level ' .. n[3]) or ''))
+        ('%.1f %%%s'):format(e.ch / 100, n and n[3] and (', level ' .. n[3]) or '') .. (why and (' |cffff5555(' .. why .. ')|r') or ''))
       out[#out + 1] = row
     end
   end

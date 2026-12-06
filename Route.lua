@@ -195,6 +195,45 @@ function R.instance(key)
     end
   end
 end
+------------------------------------------------------------------------------------------
+-- Obsah WoW Forever: instance, ktere ve hre zatim nejsou, a ty, ktere se otevrou k datu
+-- (podle novinek; projit a aktualizovat pri kazde zmene obsahu - CONTENT.checked)
+------------------------------------------------------------------------------------------
+R.CONTENT = {
+  checked = '2026-12-06',
+  -- id instance (spw) -> nazev; ve WoW Forever nejsou ani na roadmape
+  locked = { [409] = 'Molten Core', [469] = 'Blackwing Lair', [309] = "Zul'Gurub",
+    [509] = "Ruins of Ahn'Qiraj", [531] = "Temple of Ahn'Qiraj", [533] = 'Naxxramas' },
+  -- otevre se k datu (UTC epoch); Onyxia, Barrow Deeps a Hyjal Summit 9. 12. 2026
+  opens = { [249] = 1796774400 },
+}
+local function now() return safeNum(pc(GetServerTime)) or (time and time()) or 0 end
+function R.instOpen(id)
+  local C = R.CONTENT
+  if C.locked[id] then return false end
+  local t = C.opens[id]
+  if t and now() < t then return false end
+  return true
+end
+-- zdroj (npc id nebo klic 'c123') je ve hre dostupny: aspon jeden spawn mimo zamcene instance
+function R.srcOpen(npc)
+  local key = type(npc) == 'number' and ('c' .. npc) or npc
+  local list = type(DB.spw) == 'table' and DB.spw[key]
+  if type(list) ~= 'table' or #list == 0 then return true end
+  for _, e in ipairs(list) do if R.instOpen(e[1]) then return true end end
+  return false
+end
+-- proc nedostupny: nazev instance + kdy (nebo nil)
+function R.srcClosedWhy(npc)
+  local key = type(npc) == 'number' and ('c' .. npc) or npc
+  local list = type(DB.spw) == 'table' and DB.spw[key]
+  if type(list) ~= 'table' or R.srcOpen(key) then return nil end
+  local id = list[1] and list[1][1]
+  local C = R.CONTENT
+  if C.locked[id] then return C.locked[id] .. ' - zatim neni ve hre' end
+  if C.opens[id] then return (INST[id] or 'instance') .. ' - otevre se ' .. date('%d.%m.', C.opens[id]) end
+  return 'zatim neni ve hre'
+end
 local function npcName(key)
   local id = tonumber(key:sub(2))
   local t = key:sub(1, 1) == 'c' and DB.npc[id] or DB.obj and DB.obj[id]
