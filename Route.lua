@@ -181,18 +181,76 @@ local function entrance(name)
   end
   return entr[name] or nil
 end
--- { id, name, p = vchod } nebo nil
+-- kridla dungeonu (jedna instance, vic casti s vlastnim vstupem): boss / mob -> kridlo
+local WINGS = {
+  [429] = { -- Dire Maul
+    East = { 'Zevrim Thornhoof', 'Hydrospawn', 'Lethtendris', 'Pusillin', 'Alzzin the Wildshaper', 'Isalien', 'Old Ironbark',
+      'Warpwood Crusher', 'Warpwood Treant', 'Warpwood Stomper', 'Warpwood Tangler', 'Phase Lasher', 'Fel Lash', 'Whip Lasher', 'Death Lash' },
+    West = { 'Tendris Warpwood', 'Illyanna Ravenoak', 'Magister Kalendris', "Immol'thar", 'Prince Tortheldrin', "Tsu'zee",
+      "Lord Hel'nurath", 'Revanchion', 'Highborne Summoner', 'Arcane Aberration', 'Mana Remnant', 'Eldreth Spectre',
+      'Eldreth Sorcerer', 'Eldreth Darter', 'Residual Monstrosity', 'Petrified Treant', 'Ironbark Protector', 'Skeletal Highborne' },
+    North = { "Guard Mol'dar", 'Stomper Kreeg', 'Guard Fengus', "Guard Slip'kik", 'Captain Kromcrush', "Cho'Rush the Observer",
+      'King Gordok', 'Gordok Brute', 'Gordok Mage-Lord', 'Gordok Warlock', 'Gordok Captain', 'Gordok Reaver', 'Carrion Swarmer' },
+  },
+  [189] = { -- Scarlet Monastery
+    Graveyard = { 'Interrogator Vishas', 'Bloodmage Thalnos', 'Ironspine', 'Azshir the Sleepless', 'Fallen Champion',
+      'Scarlet Torturer', 'Haunting Phantasm', 'Anguished Dead', 'Unfettered Spirit' },
+    Library = { 'Houndmaster Loksey', 'Arcanist Doan', 'Scarlet Adept', 'Scarlet Gallant', 'Scarlet Diviner', 'Scarlet Beastmaster', 'Scarlet Chaplain' },
+    Armory = { 'Herod', 'Scarlet Myrmidon', 'Scarlet Defender', 'Scarlet Protector', 'Scarlet Guardsman' },
+    Cathedral = { 'Scarlet Commander Mograine', 'High Inquisitor Whitemane', 'High Inquisitor Fairbanks', 'Scarlet Champion',
+      'Scarlet Centurion', 'Scarlet Abbot', 'Scarlet Monk', 'Scarlet Wizard', 'Scarlet Sorcerer' },
+  },
+  [229] = { -- Blackrock Spire
+    Lower = { 'Highlord Omokk', "Shadow Hunter Vosh'gajin", 'War Master Voone', 'Mother Smolderweb', 'Urok Doomhowl',
+      'Quartermaster Zigris', 'Halycon', 'Gizrul the Slavener', 'Overlord Wyrmthalak', 'Spirestone Butcher',
+      'Spirestone Battle Lord', 'Spirestone Lord Magus', 'Ghok Bashguud', 'Bannok Grimaxe', 'Crystal Fang', 'Burning Felguard' },
+    Upper = { 'Pyroguard Emberseer', 'Solakar Flamewreath', 'Goraluk Anvilcrack', 'Jed Runewatcher', 'Gyth',
+      'Warchief Rend Blackhand', 'The Beast', 'General Drakkisath', 'Lord Valthalak', 'Mor Grayhoof',
+      'Rage Talon Dragonspawn', 'Blackhand Dragon Handler', 'Chromatic Elite Guard', 'Chromatic Dragonspawn', 'Blackhand Elite' },
+  },
+  [329] = { -- Stratholme
+    ['Main Gate (Live)'] = { 'Timmy the Cruel', 'Malor the Zealous', 'Cannon Master Willey', 'Archivist Galford', 'Balnazzar',
+      'Hearthsinger Forresten', 'The Unforgiven', 'Skul', 'Stratholme Courier', 'Fras Siabi', 'Crimson Hammersmith',
+      'Postmaster Malown', 'Sothos', 'Jarien', 'Crimson Conjuror', 'Crimson Gallant', 'Crimson Sorcerer', 'Crimson Battle Mage' },
+    ['Service Entrance (Undead)'] = { 'Magistrate Barthilas', "Nerub'enkan", 'Baroness Anastari', 'Maleki the Pallid',
+      'Ramstein the Gorger', 'Baron Rivendare', 'Black Guard Swordsmith', 'Stonespine', 'Thuzadin Shadowcaster',
+      'Thuzadin Necromancer', 'Venom Belcher', 'Bile Spewer', 'Black Guard Sentry' },
+  },
+  [349] = { -- Maraudon
+    ['Orange (Wicked Grotto)'] = { 'Noxxion', 'Razorlash' },
+    ['Purple (Foulspore Cavern)'] = { 'Lord Vyletongue', 'Meshlok the Harvester' },
+    ['Inner (Earth Song Falls)'] = { 'Celebras the Cursed', 'Landslide', 'Tinkerer Gizlock', 'Rotgrip', 'Princess Theradras' },
+  },
+}
+local wingBy   -- jmeno -> { id, wing }
+local function wingOf(name)
+  if not wingBy then
+    wingBy = {}
+    for id, ws in pairs(WINGS) do for w, list in pairs(ws) do for _, n in ipairs(list) do wingBy[n] = { id = id, wing = w } end end end
+  end
+  return name and wingBy[name]
+end
+-- { id, name, wing, full, p = vchod } nebo nil
 function R.instance(key)
   local list = type(DB.spw) == 'table' and DB.spw[key]
-  if type(list) ~= 'table' then return nil end
+  local nid = tonumber(key:sub(2))
+  local nm = key:sub(1, 1) == 'c' and DB.npc[nid] and DB.npc[nid][1]
+  local wg = wingOf(nm)
+  local function make(id)
+    local name = INST[id]
+    if not name and GetRealZoneText then local z = safe(pc(GetRealZoneText, id)) if type(z) == 'string' and z ~= '' then name = z end end
+    name = name or ('instance ' .. id)
+    local w = wg and wg.id == id and wg.wing or nil
+    local show = SHOW[name] or name
+    return { id = id, name = show, wing = w, full = w and (show .. ' ' .. w) or show, p = entrance(name) }
+  end
+  if type(list) ~= 'table' then
+    if wg then return make(wg.id) end   -- boss bez spawnu, ale vime kde je
+    return nil
+  end
   for _, e in ipairs(list) do
     local id = e[1]
-    if id ~= 0 and id ~= 1 and id ~= 530 then
-      local name = INST[id]
-      if not name and GetRealZoneText then local z = safe(pc(GetRealZoneText, id)) if type(z) == 'string' and z ~= '' then name = z end end
-      name = name or ('instance ' .. id)
-      return { id = id, name = SHOW[name] or name, p = entrance(name) }
-    end
+    if id ~= 0 and id ~= 1 and id ~= 530 then return make(id) end
   end
 end
 ------------------------------------------------------------------------------------------
@@ -1248,8 +1306,7 @@ function R.focus(qid, p, title)
   if C_Timer and frame and frame:IsShown() and not InCombatLockdown() then C_Timer.After(0.15, function() pcall(R.refresh) end) end
   -- Shift: otevrit mapu na zone cile
   if IsShiftKeyDown and IsShiftKeyDown() and p and p.map and not InCombatLockdown() then
-    if WorldMapFrame and not WorldMapFrame:IsShown() and ToggleWorldMap then pcall(ToggleWorldMap) end
-    if WorldMapFrame and WorldMapFrame.SetMapID then pcall(WorldMapFrame.SetMapID, WorldMapFrame, p.map) end
+    if R.showOnMap then R.showOnMap(p, title) end
   end
 end
 
@@ -1697,7 +1754,7 @@ function R.questBrief(G, qid)
       if bn then
         local ins = R.instance and R.instance('c' .. bn)
         if ins and not spots('c' .. bn)[1] then
-          src = (' |cffff9933(%s, dungeon %s)|r'):format(npcName('c' .. bn), ins.name or '?')
+          src = (' |cffff9933(%s, dungeon %s)|r'):format(npcName('c' .. bn), ins.full or ins.name or '?')
           dungeon = ins.name
         else src = (' |cff9aa6b8(%s)|r'):format(npcName('c' .. bn)) end
       end
@@ -2656,12 +2713,71 @@ do
     if b:GetParent() ~= canvas then b:SetParent(canvas) end
     return b
   end
+  -- znacka "ukaz na mape" (hvezda) - z Pruzkumniku / trasy, plati 5 minut
+  local mark
+  local function drawMark(M, canvas, mapID)
+    local mk = R.mapMark
+    if mark then mark:Hide() end
+    if not (mk and mk.p and mk.p.w) or GetTime() - mk.at > 300 then return end
+    if not mark then
+      mark = CreateFrame('Button', nil, canvas)
+      mark.t = mark:CreateTexture(nil, 'OVERLAY') mark.t:SetAllPoints()
+      mark.t:SetTexture('Interface\\TargetingFrame\\UI-RaidTargetingIcon_1')
+      mark.ring = mark:CreateTexture(nil, 'ARTWORK') mark.ring:SetPoint('CENTER') mark.ring:SetSize(44, 44)
+      mark.ring:SetTexture('Interface\\Minimap\\Ping\\ping5') mark.ring:SetBlendMode('ADD')
+      mark:RegisterForClicks('RightButtonUp')
+      mark:SetScript('OnClick', function() R.mapMark = nil mark:Hide() end)
+      mark:SetScript('OnEnter', function(self)
+        GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+        GameTooltip:AddLine(R.mapMark and R.mapMark.title or '?', 1, 0.82, 0)
+        if R.mapMark and R.mapMark.sub then GameTooltip:AddLine(R.mapMark.sub, 0.8, 0.8, 0.8, true) end
+        GameTooltip:AddLine('Pravy klik = skryt', 0.55, 0.85, 1)
+        GameTooltip:Show()
+      end)
+      mark:SetScript('OnLeave', function() GameTooltip:Hide() end)
+    end
+    if mark:GetParent() ~= canvas then mark:SetParent(canvas) end
+    local w = mk.p.w
+    local OM = _G.OpenMapAPI
+    local om = OM and OM.major == 1 and (OM.version or 0) >= 2 and OM.IsStitched and OM.IsStitched()
+    local x, y
+    if om then
+      x, y = pc(OM.CanvasFromWorldPos, w.c, w.x, w.y)
+      x, y = safeNum(x), safeNum(y)
+    elseif CreateVector2D and C_Map.GetMapPosFromWorldPos then
+      local _, v = pc(C_Map.GetMapPosFromWorldPos, w.c, CreateVector2D(w.x, w.y), mapID)
+      x, y = v and safeNum(v.x), v and safeNum(v.y)
+      if x and y and not (x >= 0 and x <= 1 and y >= 0 and y <= 1) then x, y = nil, nil end
+    end
+    if not (x and y) then return end
+    local sc = M.ScrollContainer and M.ScrollContainer.GetCanvasScale and M.ScrollContainer:GetCanvasScale() or 1
+    local scl = 1 / math.max(0.3, sc)
+    local lvl = canvas:GetFrameLevel() + 2100
+    if om and OM.ArtTopLevel then local a = safeNum(pc(OM.ArtTopLevel)) if a then lvl = math.max(lvl, a + 20) end end
+    mark:SetScale(scl) mark:SetSize(24, 24) mark:SetFrameLevel(lvl)
+    mark:ClearAllPoints() mark:SetPoint('CENTER', canvas, 'TOPLEFT', x * canvas:GetWidth() / scl, -y * canvas:GetHeight() / scl)
+    mark:Show()
+  end
+  -- otevrit mapu na miste p (zona mista) a oznacit ho hvezdou
+  function R.showOnMap(p, title, sub)
+    if not (p and p.map) then return end
+    p.w = p.w or world(p.map, p.x, p.y)
+    R.mapMark = { p = p, title = title, sub = sub, at = GetTime() }
+    local M = WorldMapFrame
+    if not M then return end
+    if not M:IsShown() then
+      if ToggleWorldMap then pc(ToggleWorldMap) elseif ShowUIPanel then pc(ShowUIPanel, M) end
+    end
+    if M.SetMapID then pc(M.SetMapID, M, p.map) end
+    if C_Timer then C_Timer.After(0.15, function() pcall(R.mapPinsRefresh) end) end
+  end
   function R.mapPinsRefresh()
     local M = WorldMapFrame
     if not (M and M:IsShown() and M.GetCanvas and M.GetMapID) then return end
     local canvas = M:GetCanvas()
     local mapID = safeNum(M:GetMapID())
     for _, b in ipairs(pins) do b:Hide() end
+    if canvas and mapID then pcall(drawMark, M, canvas, mapID) end
     if not (canvas and mapID) or (ns.db and ns.db.routeMapPins == false) then return end
     local base = R.lastPick
     if not base and DB then

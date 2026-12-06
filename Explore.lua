@@ -39,7 +39,7 @@ local function locate(key, me)
   local ins = R().instance and R().instance(key)
   if ins then
     local ed = ins.p and me and R().dist(me, ins.p.w)
-    return ins.p, ed, '|cffff9933dungeon ' .. ins.name .. '|r'
+    return ins.p, ed, '|cffff9933dungeon ' .. (ins.full or ins.name) .. '|r'
   end
   return nil, nil, unknown(key)
 end
@@ -642,7 +642,7 @@ local function spotRow0(icon, key, me, label)
   local ins = R().instance and R().instance(key)
   if ins then
     local ed = ins.p and me and R().dist(me, ins.p.w)
-    return { icon = icon, title = R().npcName(key), sub = label .. ' - |cffff9933dungeon ' .. ins.name .. '|r' .. (ins.p and (' (vchod: ' .. where(ins.p) .. ')') or ''),
+    return { icon = icon, title = R().npcName(key), sub = label .. ' - |cffff9933dungeon ' .. (ins.full or ins.name) .. '|r' .. (ins.p and (' (vchod: ' .. where(ins.p) .. ')') or ''),
       right2 = ed and ed < 99999 and ('vchod ' .. yd(ed)) or '', p = ins.p, tip = ins.p and 'Klik = sipka ke vchodu do dungeonu.' or nil }
   end
   return { icon = icon, title = R().npcName(key), sub = label .. ' - ' .. unknown(key), p = nil }

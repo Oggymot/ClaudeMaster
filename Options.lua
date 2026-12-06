@@ -812,6 +812,13 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     r.hline:SetPoint('BOTTOMLEFT', 0, 2) r.hline:SetPoint('BOTTOMRIGHT', 0, 2) r.hline:SetVertexColor(accent(0.25)) r.hline:Hide()
     r:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     r:SetScript('OnClick', function(self, btn)
+      -- Shift + klik = ukazat na mape (hvezda), bez sipky
+      if IsShiftKeyDown() and self.p and ns.Route and ns.Route.showOnMap and not InCombatLockdown() then
+        local t = (self.title:GetText() or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')
+        local sb = (self.sub:GetText() or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')
+        ns.Route.showOnMap(self.p, t, sb)
+        return
+      end
       if btn ~= 'RightButton' and self.open then
         local list, what = self.open()
         view(list, what or '', true)
@@ -833,6 +840,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       local isQ = type(self.link) == 'string' and self.link:find('^quest:')
       if self.open then GameTooltip:AddLine('Klik = detail' .. (isQ and ', pravy klik = aktivovat quest / sipka' or (self.p and ', pravy klik = sipka na mape' or '')), 0.55, 0.85, 1)
       elseif self.p then GameTooltip:AddLine('Klik = sipka na mape', 0.55, 0.85, 1) end
+      if self.p then GameTooltip:AddLine('Shift + klik = ukazat na mape', 0.55, 0.85, 1) end
       GameTooltip:Show()
     end)
     r:SetScript('OnLeave', function(self) if not self.heroRow then self.stripe:Hide() end GameTooltip:Hide() end)
