@@ -242,7 +242,11 @@ function R.instance(key)
     name = name or ('instance ' .. id)
     local w = wg and wg.id == id and wg.wing or nil
     local show = SHOW[name] or name
-    return { id = id, name = show, wing = w, full = w and (show .. ' ' .. w) or show, p = entrance(name) }
+    local full = w and (show .. ' ' .. w) or show
+    -- DungeonJournal zna kridlo bosse presne (napr. "Dire Maul: East", "Lower Blackrock Spire")
+    local fk = R.fdjBossDungeon and (R.fdjBossDungeon(nid) or R.fdjBossDungeon(nm))
+    if fk and fk ~= show then full = fk end
+    return { id = id, name = show, wing = w, full = full, p = entrance(name) }
   end
   if type(list) ~= 'table' then
     if wg then return make(wg.id) end   -- boss bez spawnu, ale vime kde je
@@ -473,6 +477,53 @@ local function fdjPt(t)
   x, y = math.floor(x * 1000 + 0.5), math.floor(y * 1000 + 0.5)
   local w = world(m, x, y)
   return w and { map = m, x = x, y = y, w = w, label = t.label } or nil
+end
+R.fdjPt = fdjPt
+-- loot bossu z DungeonJournal: itemID -> { boss, dungeon, npc, slot, q, name }
+local fdjLootMap, fdjBossMap
+function R.fdjLoot()
+  local F = FDJ()
+  if not (F and type(F.DB) == 'table') then return nil end
+  if fdjLootMap then return fdjLootMap end
+  fdjLootMap, fdjBossMap = {}, {}
+  for dn, d in pairs(F.DB) do
+    if type(d) == 'table' and type(d.bosses) == 'table' and not d.questChainPage then
+      for _, b in ipairs(d.bosses) do
+        if type(b) == 'table' and type(b.name) == 'string' then
+          fdjBossMap[b.name] = dn
+          if b.npcID then fdjBossMap[tonumber(b.npcID) or 0] = dn end
+          for _, it in ipairs(type(b.loot) == 'table' and b.loot or {}) do
+            local id = type(it) == 'table' and tonumber(it[1])
+            if id and not fdjLootMap[id] then
+              fdjLootMap[id] = { boss = b.name, dungeon = dn, npc = tonumber(b.npcID), name = it[2], slot = it[3], q = tonumber(it[4]) }
+            end
+          end
+        end
+      end
+    end
+  end
+  -- sdileny loot (stejny item u vic bossu)
+  for dn, byB in pairs(type(F.SHARED_BY_BOSS) == 'table' and F.SHARED_BY_BOSS or {}) do
+    for bn, list in pairs(type(byB) == 'table' and byB or {}) do
+      for _, it in ipairs(type(list) == 'table' and list or {}) do
+        local id = type(it) == 'table' and tonumber(it[1])
+        if id and not fdjLootMap[id] then fdjLootMap[id] = { boss = bn, dungeon = dn, name = it[2], slot = it[3], q = tonumber(it[4]) } end
+      end
+    end
+  end
+  return fdjLootMap
+end
+-- boss (jmeno nebo npc id) -> klic dungeonu v DungeonJournal (napr. "Dire Maul: East")
+function R.fdjBossDungeon(nameOrId)
+  if not R.fdjLoot() then return nil end
+  return fdjBossMap[nameOrId]
+end
+-- level dungeonu "54-60" -> 54, 60
+function R.fdjLevels(d)
+  local lo, hi = tostring(d and d.level or ''):match('(%d+)%D+(%d+)')
+  lo, hi = tonumber(lo), tonumber(hi)
+  if not lo then lo = tonumber(tostring(d and d.level or ''):match('(%d+)')) hi = lo end
+  return lo, hi
 end
 -- kind: 'start' / 'end' / 'obj'
 function R.fdjPoint(qid, kind)

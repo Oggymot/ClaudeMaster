@@ -138,6 +138,32 @@ local function openDrop(id)
   for j = 1, #dl - 1, 2 do if (dl[j + 1] or 0) > 0 and R().srcOpen(dl[j]) then return true end end
   return false
 end
+-- loot bossu z DungeonJournal (Forever dungeony, ktere ForeverDB nema): itemy z dungeonu tveho levelu
+local function fdjCands(L, below, above, slot, skip)
+  local map = R().fdjLoot and R().fdjLoot()
+  local F = R().FDJ and R().FDJ()
+  local out = {}
+  if not (map and F) then return out end
+  for id, e in pairs(map) do
+    local d = F.DB[e.dungeon]
+    local lo, hi = R().fdjLevels(d)
+    if (e.q or 0) >= 2 and lo and lo <= L + above and hi >= L - below and not (skip and skip(id))
+      and slotOf(id) and (not slot or slotOf(id) == slot) then
+      out[#out + 1] = id
+      if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    end
+  end
+  return out
+end
+local function fdjSrc(id)
+  local map = R().fdjLoot and R().fdjLoot()
+  local e = map and map[id]
+  if not e then return nil end
+  local F = R().FDJ()
+  local d = F and F.DB[e.dungeon]
+  return e, d and R().fdjPt(d.entrance)
+end
+X.fdjSrc = fdjSrc
 function X.drops(done, slot)
   local D = DB()
   local L = lvl()
@@ -154,6 +180,10 @@ function X.drops(done, slot)
       and (not slot or slotOf(id) == slot) and openDrop(id) then
       cands[#cands + 1] = id
     end
+  end
+  local isF = {}
+  for _, id in ipairs(fdjCands(L, slot and 12 or 4, 2, slot, function(i) return D.drop[i] ~= nil and openDrop(i) end)) do
+    cands[#cands + 1] = id isF[id] = true
   end
   local res = {}
   if dropJob then dropJob.cancel = true end
@@ -172,10 +202,14 @@ function X.drops(done, slot)
       if st and not blocked then
         local pct = safeNum(pc(G.compare, link, st))
         if pct and pct > (slot and 0.005 or 0.05) then
+          if isF[id] then
+            res[#res + 1] = { id = id, pct = pct, fdj = true, ch = 1500 }   -- boss dungeonu (sance nezname, ~15 %)
+          else
           -- nejlepsi zdroj: nejvyssi sance
           local dl, bestNpc, bestCh = D.drop[id], nil, 0
           for j = 1, #dl - 1, 2 do if dl[j + 1] > bestCh and R().srcOpen(dl[j]) then bestNpc, bestCh = dl[j], dl[j + 1] end end
           res[#res + 1] = { id = id, pct = pct, npc = bestNpc, ch = bestCh }
+          end
         end
       end
     end
@@ -189,15 +223,24 @@ function X.drops(done, slot)
       local p, d, wtxt = nil, nil, '?'
       if key then p, d, wtxt = locate(key, me) end
       local npc = key and R().npcName(key) or '?'
-      out[#out + 1] = { icon = itemIcon(r.id), title = itemName(r.id),
-        sub = ('%spada z %s (%.1f %%), %s'):format(slot and '' or ((slotOf(r.id) or '?') .. ' - '), npc, (r.ch or 0) / 100, wtxt),
+      local sub = ('%spada z %s (%.1f %%), %s'):format(slot and '' or ((slotOf(r.id) or '?') .. ' - '), npc, (r.ch or 0) / 100, wtxt)
+      local title = itemName(r.id)
+      if r.fdj then
+        local e, ep = fdjSrc(r.id)
+        p, d = ep, ep and me and R().dist(me, ep.w)
+        sub = ('%sboss %s, |cffff9933dungeon %s|r'):format(slot and '' or ((slotOf(r.id) or '?') .. ' - '), e.boss or '?', e.dungeon or '?')
+        title = ('|c%s%s|r'):format(QCOL[e.q or 1] or 'ffffffff', e.name or ('#' .. r.id))
+      end
+      out[#out + 1] = { icon = itemIcon(r.id), title = title,
+        sub = sub,
         right = ('|cff40ff60+%d %%|r'):format(math.floor(r.pct * 100 + 0.5)), right2 = yd(d),
         p = p, link = 'item:' .. r.id, open = function() return X.item(r.id) end }
     end
     if #out == 0 then out[1] = { text = '|cff9aa6b8Zadny drop pro tvuj level by pro tebe nebyl vylepsenim' .. (slot and (' (' .. slot .. ')') or '') .. '.|r' } end
     done(out)
   end
-  step()
+  -- itemy z DungeonJournal se nacitaji ze serveru: chvili pockat
+  if next(isF) then C_Timer.After(1.2, step) else step() end
   return { { text = ('|cff9aa6b8Hodnotim %d itemu...|r'):format(#cands) } }
 end
 
@@ -217,6 +260,8 @@ local function srcOf(id)
     for j = 1, #dl - 1, 2 do if dl[j + 1] > bc and R().srcOpen(dl[j]) then bn, bc = dl[j], dl[j + 1] end end
     if bn then return ('pada z %s (%.1f %%)'):format(R().npcName('c' .. bn), bc / 100), 'd', bn end
   end
+  local e = fdjSrc(id)
+  if e then return ('boss %s (|cffff9933%s|r)'):format(e.boss or '?', e.dungeon or '?'), 'f', id end
 end
 function X.wishlist(done, slot)
   local D = DB()
@@ -234,6 +279,11 @@ function X.wishlist(done, slot)
       cands[#cands + 1] = id
       if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     end
+  end
+  do
+    local have = {}
+    for _, id in ipairs(cands) do have[id] = true end
+    for _, id in ipairs(fdjCands(L, slot and 12 or 3, 6, slot, function(i) return have[i] end)) do cands[#cands + 1] = id end
   end
   if wishJob then wishJob.cancel = true end
   local job = { cancel = false }
@@ -275,9 +325,12 @@ function X.wishlist(done, slot)
         local src, kind, who = srcOf(b.id)
         local p, d
         if kind == 'q' then local qg = D.qg[who] and D.qg[who][1] if qg then p, d = firstSpot(qg, me) end
+        elseif kind == 'f' then local _, ep = fdjSrc(b.id) p, d = ep, ep and me and R().dist(me, ep.w)
         elseif who then p, d = firstSpot('c' .. who, me) end
-        local req = D.item[b.id][3] or 0
-        out[#out + 1] = { icon = itemIcon(b.id), title = slot .. ': ' .. itemName(b.id),
+        local req = D.item[b.id] and D.item[b.id][3] or 0
+        local nm = itemName(b.id)
+        if not D.item[b.id] then local e = fdjSrc(b.id) if e then nm = ('|c%s%s|r'):format(QCOL[e.q or 1] or 'ffffffff', e.name or '?') end end
+        out[#out + 1] = { icon = itemIcon(b.id), title = slot .. ': ' .. nm,
           sub = (src or '?') .. (req > L and (' |cffff8855od lvl %d|r'):format(req) or ''),
           right = ('|cff40ff60+%d %%|r'):format(math.floor(b.pct * 100 + 0.5)), right2 = yd(d), p = p,
           link = 'item:' .. b.id, open = function() return X.item(b.id) end }
@@ -585,6 +638,195 @@ local function qrow(qid, me, extra)
   return { icon = ICON.quest, title = ('|cff9aa6b8[%d]|r %s%s'):format(info[2] or 0, info[1], st),
     sub = (extra and (extra .. ' - ') or '') .. (g and (R().npcName(g) .. (p and (', ' .. where(p)) or '')) or 'neznamy zadavatel'),
     right = v and R().valueText(v) or '', right2 = yd(d), p = p, link = 'quest:' .. qid, open = function() return X.quest(qid) end }
+end
+
+------------------------------------------------------------------------------------------
+-- Dungeony (data z addonu DungeonJournal, pokud je nainstalovany): prehled, detail, loot bossu
+------------------------------------------------------------------------------------------
+local QPAL = { [0] = 'ff9d9d9d', 'ffffffff', 'ff1eff00', 'ff0070dd', 'ffa335ee', 'ffff8000' }
+local evalCache = {}
+-- vylepseni itemu pro tebe (podle vah gearu): pct nebo nil (neznamo / neumis nosit)
+local function evalItem(id)
+  local c = evalCache[id]
+  if c and GetTime() - c.at < 60 then return c.pct end
+  local G = ns.Gear
+  local pct
+  if G and G.parse and G.compare and C_TooltipInfo and C_TooltipInfo.GetItemByID then
+    local st, blocked = G.parse(pc(C_TooltipInfo.GetItemByID, id))
+    if st and not blocked then pct = safeNum(pc(G.compare, 'item:' .. id, st)) end
+  end
+  evalCache[id] = { pct = pct, at = GetTime() }
+  return pct
+end
+local function pctText(pct)
+  if not pct then return '' end
+  if pct > 0.02 then return ('|cff40ff60+%d %%|r'):format(math.floor(pct * 100 + 0.5)) end
+  if pct < -0.02 then return ('|cffff6060%d %%|r'):format(math.floor(pct * 100 + 0.5)) end
+  return '|cff9aa6b8=|r'
+end
+local function myFaction() return safe(pc(UnitFactionGroup, 'player')) end
+local function myClass() local _, c = pc(UnitClass, 'player') return safe(c) end
+-- stav questu z DungeonJournal: 'done' / 'log' / 'ok' / 'low' / nil (neni pro tebe)
+local function fdjQuestState(q, L)
+  if type(q) ~= 'table' or not q.id or q.unavailable then return nil end
+  if q.faction and q.faction ~= 'Both' and q.faction ~= myFaction() then return nil end
+  if type(q.classOnly) == 'table' then
+    local me, ok = myClass(), false
+    for _, c in ipairs(q.classOnly) do if c == me then ok = true end end
+    if not ok then return nil end
+  end
+  if R().done(q.id) then return 'done' end
+  if R().inLogSet()[q.id] then return 'log' end
+  if (tonumber(q.requires) or 1) > L then return 'low' end
+  return 'ok'
+end
+local function fdjOrder()
+  local F = R().FDJ and R().FDJ()
+  if not (F and type(F.DB) == 'table') then return nil end
+  local list, seen = {}, {}
+  for _, n in ipairs(type(F.ORDER) == 'table' and F.ORDER or {}) do
+    local d = F.DB[n]
+    if type(d) == 'table' and not d.questChainPage and not seen[n] then list[#list + 1] = n seen[n] = true end
+  end
+  for n, d in pairs(F.DB) do if type(d) == 'table' and not d.questChainPage and not seen[n] then list[#list + 1] = n seen[n] = true end end
+  return list, F
+end
+function X.dungeons()
+  local list, F = fdjOrder()
+  if not list then
+    return { { text = '|cff9aa6b8Prehled dungeonu potrebuje addon DungeonJournal (ExehnTV) - nainstaluj ho a bude tady popis, vchod, bossove, loot a questy kazdeho dungeonu.|r' } }
+  end
+  local L, me = lvl(), R().playerPos()
+  local rows = {}
+  for _, n in ipairs(list) do
+    local d = F.DB[n]
+    local lo, hi = R().fdjLevels(d)
+    local nq, nlog, ndone = 0, 0, 0
+    for _, q in ipairs(type(d.quests) == 'table' and d.quests or {}) do
+      local st = fdjQuestState(q, L)
+      if st == 'ok' then nq = nq + 1 elseif st == 'log' then nlog = nlog + 1 elseif st == 'done' then ndone = ndone + 1 end
+    end
+    local p = R().fdjPt(d.entrance)
+    local dd = p and me and R().dist(me, p.w)
+    local fit = lo and hi and L >= lo - 2 and L <= hi + 1
+    local col = not lo and 'ffffffff' or (L < lo - 2 and 'ffff5555' or (L > hi + 3 and 'ff808080' or (fit and 'ff40ff60' or 'ffffd200')))
+    local qtxt = {}
+    if nlog > 0 then qtxt[#qtxt + 1] = ('|cff66ccff%d v logu|r'):format(nlog) end
+    if nq > 0 then qtxt[#qtxt + 1] = ('%d k vzeti'):format(nq) end
+    if ndone > 0 then qtxt[#qtxt + 1] = ('|cff808080%d hotovo|r'):format(ndone) end
+    rows[#rows + 1] = { n = n, lo = lo or 0, fit = fit, row = {
+      icon = d.icon or 'Interface\\Icons\\INV_Misc_Bone_HumanSkull_01',
+      title = ('|c%s%s|r |cff9aa6b8[%s]|r'):format(col, n, d.level or '?'),
+      sub = (d.location or '') .. (#qtxt > 0 and (' - questy: ' .. table.concat(qtxt, ', ')) or ''),
+      right2 = yd(dd), p = p, tip = d.description, open = function() return X.dungeon(n) end } }
+  end
+  -- nahore dungeony pro tvuj level, pak podle levelu
+  table.sort(rows, function(a, b) if a.fit ~= b.fit then return a.fit and true or false end return a.lo < b.lo end)
+  local out = {}
+  local head
+  for _, r in ipairs(rows) do
+    local h = r.fit and 'Pro tvuj level' or 'Ostatni'
+    if h ~= head then out[#out + 1] = { head = h } head = h end
+    out[#out + 1] = r.row
+  end
+  return out
+end
+function X.dungeon(n)
+  local F = R().FDJ and R().FDJ()
+  local d = F and type(F.DB) == 'table' and F.DB[n]
+  if type(d) ~= 'table' then return { { text = '|cff9aa6b8Dungeon neni v DungeonJournal.|r' } }, n end
+  local L, me = lvl(), R().playerPos()
+  local out = {}
+  out[1] = { hero = true, icon = d.icon or 'Interface\\Icons\\INV_Misc_Bone_HumanSkull_01', title = '|cffffd200' .. n .. '|r',
+    sub = ('level %s - %s'):format(d.level or '?', d.location or '?'), tip = d.description }
+  if type(d.description) == 'string' and d.description ~= '' then
+    out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Book_09', title = d.description, sub = 'o dungeonu (najed mysi = cely text)' }
+  end
+  local p = R().fdjPt(d.entrance)
+  if p then
+    out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Map_01', title = (type(d.entrance) == 'table' and d.entrance.label) or 'Vchod',
+      sub = where(p) .. ((type(d.entrance) == 'table' and d.entrance.detail and d.entrance.detail ~= '') and (' - ' .. d.entrance.detail) or ''),
+      right2 = yd(me and R().dist(me, p.w)), p = p }
+  end
+  if type(d.attunement) == 'string' then out[#out + 1] = { text = '|cffffcc00Pristup: ' .. d.attunement .. '|r' } end
+  -- questy: v logu, k vzeti, pozdeji, hotove
+  local qs = {}
+  for _, q in ipairs(type(d.quests) == 'table' and d.quests or {}) do
+    local st = fdjQuestState(q, L)
+    if st and not q.hideFromMainList then qs[#qs + 1] = { q = q, st = st } end
+  end
+  local ORD = { log = 1, ok = 2, low = 3, done = 4 }
+  table.sort(qs, function(a, b) if a.st ~= b.st then return ORD[a.st] < ORD[b.st] end return (a.q.level or 0) < (b.q.level or 0) end)
+  if #qs > 0 then
+    out[#out + 1] = { head = ('Questy (%d)'):format(#qs) }
+    local STX = { log = ' |cff66ccff(v logu)|r', ok = '', low = ' |cffff8855(od lvl %d)|r', done = ' |cff40ff60(hotovo)|r' }
+    for _, e in ipairs(qs) do
+      local q = e.q
+      local stx = e.st == 'low' and STX.low:format(tonumber(q.requires) or 0) or STX[e.st]
+      local qp = R().fdjPoint(q.id, 'start')
+      local tipt = (q.objective or '') .. (q.warning and ('\n|cffffcc00' .. q.warning .. '|r') or '') .. (q.rewards and ('\n|cff9aa6b8' .. q.rewards .. '|r') or '')
+      local inDB = DB().quest[q.id]
+      local xp = tonumber(q.liveXPFallback)
+      out[#out + 1] = { icon = q.startsInDungeon and 'Interface\\GossipFrame\\AvailableQuestIcon' or ICON.quest,
+        title = ('|cff9aa6b8[%d]|r %s%s'):format(tonumber(q.level) or 0, q.name or ('#' .. q.id), stx),
+        sub = 'vzit: ' .. (q.pickup or '?'), right = xp and xp > 0 and ('|cffffd200%d XP|r'):format(xp) or '',
+        right2 = yd(qp and me and R().dist(me, qp.w)), p = qp, tip = tipt, link = 'quest:' .. q.id,
+        open = inDB and function() return X.quest(q.id) end or nil }
+    end
+  end
+  -- bossove: level, co pada, kolik je pro tebe vylepseni
+  if type(d.bosses) == 'table' and #d.bosses > 0 then
+    out[#out + 1] = { head = ('Bossove (%d)'):format(#d.bosses) }
+    local lv = type(F.BOSS_LEVELS) == 'table' and F.BOSS_LEVELS[n] or {}
+    for bi, b in ipairs(d.bosses) do
+      local nup, best = 0, nil
+      for _, it in ipairs(type(b.loot) == 'table' and b.loot or {}) do
+        local pct = tonumber(it[1]) and evalItem(tonumber(it[1]))
+        if pct and pct > 0.02 then nup = nup + 1 if not best or pct > best then best = pct end end
+      end
+      local bl = lv[b.name]
+      out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Bone_HumanSkull_01',
+        title = (b.name or '?') .. (bl and (' |cff9aa6b8[' .. bl .. ']|r') or ''),
+        sub = ('%d itemu%s'):format(type(b.loot) == 'table' and #b.loot or 0, nup > 0 and (', |cff40ff60%d vylepseni|r'):format(nup) or ''),
+        right = best and pctText(best) or '', tip = b.description, open = function() return X.dungeonBoss(n, bi) end }
+    end
+  end
+  return out, n
+end
+function X.dungeonBoss(n, bi)
+  local F = R().FDJ and R().FDJ()
+  local d = F and F.DB and F.DB[n]
+  local b = type(d) == 'table' and type(d.bosses) == 'table' and d.bosses[bi]
+  if type(b) ~= 'table' then return { { text = '|cff9aa6b8Boss nenalezen.|r' } }, '?' end
+  local out = {}
+  out[1] = { hero = true, icon = 'Interface\\Icons\\INV_Misc_Bone_HumanSkull_01', title = '|cffffd200' .. (b.name or '?') .. '|r', sub = n, tip = b.description }
+  if type(b.description) == 'string' and b.description ~= '' then
+    out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Book_09', title = b.description, sub = 'o bossovi (najed mysi = cely text)' }
+  end
+  local items = {}
+  for _, it in ipairs(type(b.loot) == 'table' and b.loot or {}) do
+    local id = tonumber(it[1])
+    if id then
+      if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+      items[#items + 1] = { id = id, name = it[2], slot = it[3], q = tonumber(it[4]) or 1, pct = evalItem(id) }
+    end
+  end
+  -- shared loot (stejne itemy u vic bossu)
+  local sh = F.GetBossSharedLoot and select(2, pcall(F.GetBossSharedLoot, n, b))
+  local have = {}
+  for _, e in ipairs(items) do have[e.id] = true end
+  for _, it in ipairs(type(sh) == 'table' and sh or {}) do
+    local id = type(it) == 'table' and tonumber(it[1])
+    if id and not have[id] then have[id] = true items[#items + 1] = { id = id, name = it[2], slot = it[3], q = tonumber(it[4]) or 1, pct = evalItem(id), shared = true } end
+  end
+  table.sort(items, function(a, c) return (a.pct or -9) > (c.pct or -9) end)
+  out[#out + 1] = { head = ('Loot (%d) - serazeno podle vylepseni pro tebe'):format(#items) }
+  for _, e in ipairs(items) do
+    out[#out + 1] = { icon = itemIcon(e.id), title = ('|c%s%s|r'):format(QPAL[e.q] or 'ffffffff', e.name or ('#' .. e.id)),
+      sub = (e.slot or '') .. (e.shared and ' - |cff9aa6b8sdileny loot|r' or ''), right = pctText(e.pct),
+      link = 'item:' .. e.id, open = function() return X.item(e.id) end }
+  end
+  return out, b.name
 end
 
 function X.zone(map)
@@ -902,11 +1144,22 @@ end
 function X.item(id)
   local D, out = DB(), {}
   local it = D.item[id]
-  if not it then return { { text = '|cff9aa6b8Item neni v databazi.|r' } }, '?' end
+  local fe, fp = fdjSrc(id)
   local me = R().playerPos()
-  local r = itemRow(id, (it[3] and it[3] > 1) and ('vyzaduje level %d'):format(it[3]) or ((it[2] or 1) >= 2 and 'vybaveni' or 'item'), me)
-  r.open, r.hero = nil, true
-  out[1] = r
+  if not it then
+    if not fe then return { { text = '|cff9aa6b8Item neni v databazi.|r' } }, '?' end
+    out[1] = { hero = true, icon = itemIcon(id), title = ('|c%s%s|r'):format(QCOL[fe.q or 1] or 'ffffffff', fe.name or ('#' .. id)),
+      sub = fe.slot or 'item', link = 'item:' .. id }
+  else
+    local r = itemRow(id, (it[3] and it[3] > 1) and ('vyzaduje level %d'):format(it[3]) or ((it[2] or 1) >= 2 and 'vybaveni' or 'item'), me)
+    r.open, r.hero = nil, true
+    out[1] = r
+  end
+  if fe then
+    out[#out + 1] = { head = 'Pada z bosse (DungeonJournal)' }
+    out[#out + 1] = { icon = ICON.rare, title = fe.boss or '?', sub = '|cffff9933dungeon ' .. (fe.dungeon or '?') .. '|r' .. (fp and (' (vchod: ' .. where(fp) .. ')') or ''),
+      right2 = yd(fp and me and R().dist(me, fp.w)), p = fp, open = function() return X.dungeon(fe.dungeon) end }
+  end
   local dl = D.drop[id]
   if dl then
     out[#out + 1] = { head = 'Pada z' }
@@ -956,7 +1209,7 @@ function X.item(id)
     end
   end
   if #out == 1 then out[2] = { text = '|cff9aa6b8Zdroj neni v databazi znamy.|r' } end
-  return out, it[1]
+  return out, it and it[1] or (fe and fe.name) or '?'
 end
 
 ------------------------------------------------------------------------------------------

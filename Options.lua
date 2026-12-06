@@ -762,6 +762,8 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       'Questy v logu: hotove k odevzdani nahore, pak rozpracovane podle vzdalenosti. Klik = detail (cile, retez, co odemkne).'),
     filter('Seznam prani', 110, 'Seznam prani', function(cb, sl) return ns.Explore.wishlist(cb, sl) end,
       'Nejlepsi dosazitelny item na kazdy slot pro tvuj level az +6 (odmeny z questu, dropy, obchodnici) podle vah gearu. Pocita se par vterin. Vyber slot = vsechny moznosti pro nej.', true),
+    filter('Dungeony', 90, 'Dungeony', function() return ns.Explore.dungeons() end,
+      'Prehled dungeonu z addonu DungeonJournal: pro tvuj level nahore, vchod, popis, questy (v logu / k vzeti / hotove) a bossove s lootem serazenym podle vylepseni pro tebe.'),
     filter('Suroviny', 90, 'Suroviny', function() return ns.Explore.gather() end,
       'Byliny a rudy pobliz podle tveho skillu (Herbalism / Mining) a kde farmit materialy, ktere chybi do planu profese.'),
     button(p.c, 'Trasa questu', 110, function() if ns.Route then ns.Route.toggle() end end, 'Okno s trasou questu (/cm trasa).'))
