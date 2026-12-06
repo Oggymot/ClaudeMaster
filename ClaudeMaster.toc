@@ -28,6 +28,7 @@ Tactics.lua
 Plates.lua
 Assist.lua
 Gear.lua
+GearSets.lua
 Camp.lua
 Craft.lua
 UI.lua

@@ -60,8 +60,13 @@ local CLASS_DEFAULT = { MAGE = 'frost', WARLOCK = 'destro', PALADIN = 'ret', DRU
 
 function G.spec()
   local s = ns.db and ns.db.gearSpec
+  -- rucni volba plati jen pro spec (talenty), pri kterem byla nastavena (dual spec)
+  local det = G.treeSpec and G.treeSpec()
+  if s and det and ns.db.gearSpecFor == nil then ns.db.gearSpecFor = det end
+  if s and det and ns.db.gearSpecFor ~= det then s = nil end
   if s == 'custom' and ns.db.gearWeights then return 'custom' end
   if s and G.SPECS[s] then return s end
+  if det then return det end
   -- druid: podle talentu (resto / balance / feral)
   if ns.class == 'SHAMAN' and ns.Shaman and ns.Shaman.spec then
     local m = { resto = 'shresto', ele = 'shele', enh = 'shenh', hybrid = 'shhybrid' }
@@ -287,6 +292,7 @@ local function equipped()
   return t
 end
 function G.invalidate() eqCache = nil end
+G.tipData, G.equipLocOf = function(...) return tipData(...) end, equipLocOf
 
 -- Porovnani: skore noveho vs. to, co by nahradil. -> pct (0.12 = +12 %), nahrazovany item, slot
 -- nejlepsi jednorucni zbran a offhand/stit v batohu (k porovnani s obouruckou)
@@ -1061,6 +1067,7 @@ function G.setWeights(arg)
 end
 -- nastavit vahy bez vypisu (okno nastaveni); vraci true, kdyz se zmenily
 function G.applySpec(arg)
+  ns.db.gearSpecFor = G.treeSpec and G.treeSpec() or nil
   if arg == 'auto' or arg == '' or arg == nil then ns.db.gearSpec = nil
   elseif arg == 'custom' and ns.db.gearWeights then ns.db.gearSpec = 'custom'
   elseif G.SPECS[arg] then ns.db.gearSpec = arg

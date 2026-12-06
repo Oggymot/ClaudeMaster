@@ -574,6 +574,10 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
   p.add(checkbox(p.c, 'Nasazovat i BoE (navaze se)', 'Veci "Binds when equipped" se nasazenim navazou na postavu a uz je neprodas '
     .. 'na aukci ani nedas partakovi. Vypnuto = takove veci jen oznaci sipkou.',
     function() return db.autoEquipBoE end, function(v) db.autoEquipBoE = v end), 6, 24)
+  p.add(checkbox(p.c, 'Gear podle specu (dual spec)', 'Ke kazdemu specu si addon pamatuje, co mas na sobe. Po prepnuti specu '
+    .. 'nabidne jednim klikem prehodit gear z batohu - ulozenou sadu, nebo nejlepsi kusy podle statu noveho specu '
+    .. '(destro = ohen, affli = stin, tank / heal / dps). Rucne: /cm sada.',
+    function() return db.specGear ~= false end, function(v) db.specGear = (not v) and false or nil end))
 
   p.add(checkbox(p.c, 'Pripominat Find Herbs / Find Minerals', 'Kdyz sledovani bylin nebo rud na minimape neni zapnute '
     .. '(typicky po smrti), ukaze se tip - klik ho zapne. Pravy klik na tip = skryt na 30 min.',
