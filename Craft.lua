@@ -1806,8 +1806,9 @@ local function itemSearch(key)
     local r = pc(A.GetItemSearchResultInfo, key, i)
     local q = type(r) == 'table' and safeNum(r.quantity) or 1
     local b = type(r) == 'table' and safeNum(r.buyoutAmount)
+    -- Forever: radek = q stejnych aukci za stejnou cenu, buyout je cena jedne aukce (1 ks)
     if b and b > 0 then
-      l[#l + 1] = { u = b / math.max(1, q), q = q }
+      l[#l + 1] = { u = b, q = q }
       local aid = safeNum(r.auctionID)
       if aid then raw[#raw + 1] = { aid = aid, q = q, b = b, bid = safeNum(r.bidAmount), min = safeNum(r.minBid), own = safeBool(r.containsOwnerItem) == true } end
     end
@@ -1860,8 +1861,8 @@ local function nextRow()
   local best, bestC
   for _, r in ipairs(raw.rows) do
     local k = rowKey(r)
-    if not r.own and not bought[k] and not dead[k] and r.b > 0 then
-      local q = math.max(1, r.q)
+    if not r.own and not bought[k] and not dead[k] and r.b > 0 and r.q > 0 then
+      local q = raw.mode == 'new' and 1 or math.max(1, r.q)   -- nove rozhrani: jeden nakup = 1 ks
       local c = r.b / (need and math.min(q, need) or q)
       if (not lim or r.b / q <= lim + 0.01) and (not bestC or c < bestC or (c == bestC and q < best.q)) then best, bestC = r, c end
     end
@@ -1884,8 +1885,10 @@ local function refresh()
   elseif pending then
     bf.btn:SetText('Kupuji...') bf.btn:Disable()
   elseif r then
-    bf.btn:SetText(('Koupit %d ks za %s'):format(r.q, exactCoin(r.b)))
+    local newM = raw.mode == 'new'
+    bf.btn:SetText(('Koupit %d ks za %s'):format(newM and 1 or r.q, exactCoin(r.b)))
     if r.b > money() then bf.btn:Disable() bf.text:SetText(status .. '  |cffff5555nemas dost penez|r')
+    elseif newM then bf.btn:Enable() bf.text:SetText(status .. ('  |cff9aa6b8(za tuhle cenu jeste %d)|r'):format(r.q))
     else bf.btn:Enable() bf.text:SetText(status .. ('  |cff9aa6b8(%s/ks)|r'):format(exactCoin(r.b / math.max(1, r.q)))) end
   else
     bf.btn:SetText('Nic pod limitem') bf.btn:Disable()
@@ -1898,12 +1901,22 @@ local function finish(ok)
   if not pending then return end
   local r = pending
   pending = nil
+  local newM = C.ahRaw and C.ahRaw.mode == 'new'
   if ok then
-    bought[rowKey(r)] = true boughtQ = boughtQ + r.q
+    -- nove rozhrani: koupena 1 aukce ze skupiny; radek zustava, dokud v nem neco je
+    if newM then r.q = r.q - 1 boughtQ = boughtQ + 1 if r.q <= 0 then bought[rowKey(r)] = true end
+    else bought[rowKey(r)] = true boughtQ = boughtQ + r.q end
     local paid = r.m0 and (r.m0 - money()) or nil
-    ns.say(('Aukce: koupeno - nabidka %s, zaplaceno %s |cff9aa6b8(API: mnozstvi %s, aukce #%s)|r'):format(exactCoin(r.b),
-      paid and exactCoin(paid) or '?', tostring(r.q), tostring(r.aid or r.idx)))
-  else dead[rowKey(r)] = true end
+    ns.say(('Aukce: koupeno za %s (celkem %d ks)'):format(paid and exactCoin(paid) or exactCoin(r.b), boughtQ))
+  else
+    dead[rowKey(r)] = true
+    -- nabidka uz neni (nekdo byl rychlejsi): nacist vysledky znovu
+    local A, key = C_AuctionHouse, C.ahRaw and C.ahRaw.key
+    if newM and A and key then
+      if A.RefreshItemSearchResults then pcall(A.RefreshItemSearchResults, key)
+      elseif A.SendSearchQuery then pcall(A.SendSearchQuery, key, {}, true) end
+    end
+  end
   -- stare rozhrani: po nakupu se indexy posunou -> prohledat znovu je jistejsi; tady jen zahodime radky
   if C.ahRaw and C.ahRaw.mode == 'old' and ok then dead = {} bought = {} C.ahRaw.rows = {} end
   refresh()
