@@ -358,7 +358,7 @@ local function bagBest()
           local st, blocked, req = G.parse(tipData('bag', bag, slot, link))
           if st and not blocked and not (req and req > lvl) then
             local sc = G.score(st)
-            if not r[kind] or sc > r[kind].score then r[kind] = { score = sc, link = link } end
+            if not r[kind] or sc > r[kind].score then r[kind] = { score = sc, link = link, st = st } end
           end
         end
       end
@@ -398,32 +398,34 @@ local function setDelta(st, eq, slot, w)
   return gain, loss
 end
 G.setDelta = setDelta
-function G.compare(link, st)
+-- w = vahy (nil = aktualni spec), eqo = vybaveni k porovnani (nil = co mas na sobe)
+function G.compare(link, st, w, eqo)
   local loc = equipLocOf(link)
   local slots = loc and SLOTS[loc]
   if not slots then return nil end
-  local eq = equipped()
-  local new = G.score(st)
+  local eq = eqo or equipped()
+  local function esc(e) if not e then return 0 end if w or eqo then return G.score(e.st, w) end return e.score end
+  local new = G.score(st, w)
   local old, oldLink, slot
   if loc == 'INVTYPE_2HWEAPON' then
     local mh, oh = eq[16], eq[17]
-    old = (mh and mh.score or 0) + (oh and oh.score or 0)
+    old = esc(mh) + esc(oh)
     oldLink, slot = mh and mh.link, 16
-    local g, l = setDelta(st, eq, 16)
+    local g, l = setDelta(st, eq, 16, w)
     new, old = new + g, old + l
   else
     for _, s in ipairs(slots) do
       local e = eq[s]
-      local sc = e and e.score or 0
+      local sc = esc(e)
       if e and e.link == link then return nil end      -- to uz mas na sobe
       -- vcetne setovych bonusu, ktere by se ztratily / ziskaly
-      local g, l = setDelta(st, eq, s)
+      local g, l = setDelta(st, eq, s, w)
       sc = sc + l - g
       if old == nil or sc < old then old, oldLink, slot = sc, e and e.link, s end
     end
     -- zpet na skutecne skore: zisk setu patri novemu itemu
     do
-      local g, l = setDelta(st, eq, slot)
+      local g, l = setDelta(st, eq, slot, w)
       old = old - l + g
       new, old = new + g, old + l
     end
@@ -434,8 +436,8 @@ function G.compare(link, st)
       local bb = bagBest()
       partner = (slot == 17) and bb.mh or bb.oh
       if slot == 17 and not partner then return nil end   -- stit bez jednorucni zbrane nejde nosit
-      new = new + (partner and partner.score or 0)
-      old, oldLink = mh.score, mh.link
+      new = new + (partner and ((w or eqo) and G.score(partner.st, w) or partner.score) or 0)
+      old, oldLink = esc(mh), mh.link
     end
     if new <= 0 and old <= 0 then return nil end
     local pct = old > 0 and (new - old) / old or 1
@@ -445,6 +447,70 @@ function G.compare(link, st)
   local pct = old > 0 and (new - old) / old or 1
   return pct, oldLink, slot, new, old
 end
+
+------------------------------------------------------------------------------------------
+-- Ostatni specy tve tridy (offspec): hodil by se item, kdybys prespecoval?
+------------------------------------------------------------------------------------------
+local CLASS_SPECS = { WARLOCK = { 'affli', 'demo', 'destro' }, MAGE = { 'arcane', 'fire', 'frost' },
+  PALADIN = { 'holy', 'prot', 'ret' }, DRUID = { 'balance', 'feral', 'resto' }, SHAMAN = { 'shele', 'shenh', 'shresto' } }
+local SHORT = { affli = 'Affli', demo = 'Demo', destro = 'Destro', arcane = 'Arcane', fire = 'Fire', frost = 'Frost',
+  holy = 'Holy', prot = 'Prot', ret = 'Ret', balance = 'Balance', feral = 'Feral', resto = 'Resto', shele = 'Ele',
+  shenh = 'Enh', shresto = 'Resto', shhybrid = 'Hybrid' }
+G.SPEC_SHORT = SHORT
+-- vybaveni pro spec: ulozena sada specu (gear podle specu), jinak co mas na sobe
+local setEqCache = {}
+local function eqForSpec(spec)
+  local saved = ns.db and ns.db.gearSets and ns.db.gearSets[spec]
+  if not saved or not (C_TooltipInfo and C_TooltipInfo.GetItemByID) then return nil end
+  local c = setEqCache[spec]
+  if c and c.saved == saved and GetTime() - c.at < 30 then return c.eq end
+  local eq = {}
+  for slot = 1, 18 do
+    local id = saved[slot]
+    if id then
+      local link = safe(pc(GetInventoryItemLink, 'player', slot))
+      local st
+      if link and tonumber(link:match('item:(%d+)')) == id then
+        st = G.parse(tipData('inv', slot, nil, link))
+      else
+        link = 'item:' .. id
+        st = G.parse(pc(C_TooltipInfo.GetItemByID, id))
+      end
+      if st then eq[slot] = { link = link, st = st, loc = equipLocOf('item:' .. id), set = SETOF[st] } end
+    end
+  end
+  setEqCache[spec] = { saved = saved, at = GetTime(), eq = eq }
+  return eq
+end
+-- { { spec, label, pct } } pro ostatni specy, kde je item vylepsenim (> 3 %)
+local offCache, offN = {}, 0
+function G.offspecs(link, st)
+  if ns.db and ns.db.offspecTips == false then return {} end
+  local list = CLASS_SPECS[ns.class]
+  if not list then return {} end
+  local cur = G.spec()
+  local key = link .. '@' .. tostring(cur)
+  local c = offCache[key]
+  if c and GetTime() - c.at < 20 then return c.r end
+  local lvl = safeNum(UnitLevel('player')) or 60
+  local r = {}
+  for _, sp in ipairs(list) do
+    if sp ~= cur then
+      local pct = G.compare(link, st, G.weightsFor(sp, lvl), eqForSpec(sp))
+      if pct and pct > 0.03 then r[#r + 1] = { spec = sp, label = SHORT[sp] or sp, pct = pct } end
+    end
+  end
+  table.sort(r, function(a, b) return a.pct > b.pct end)
+  if offN > 300 then offCache, offN = {}, 0 end
+  offCache[key] = { at = GetTime(), r = r } offN = offN + 1
+  return r
+end
+local function offText(r)
+  local t = {}
+  for _, o in ipairs(r) do t[#t + 1] = ('%s |cff40ff60+%d %%|r'):format(o.label, math.floor(o.pct * 100 + 0.5)) end
+  return table.concat(t, ', ')
+end
+G.offText = offText
 
 ------------------------------------------------------------------------------------------
 -- Tooltip itemu: sipka + %
@@ -462,7 +528,12 @@ local function onItemTip(tt, data)
   local st, blocked, req, fl = G.parse(data)
   if not st and C_TooltipInfo and C_TooltipInfo.GetHyperlink then st, blocked, req, fl = G.parse(pc(C_TooltipInfo.GetHyperlink, link)) end
   fl = fl or {}
-  if st then pcall(G.myTip, tt, link, st, blocked, req, fl) end
+  -- u vendora / v bance: proc to radime prodat (kratke duvody prida myTip na svuj radek)
+  local why0 = (G.merchant or G.bank) and G.sellWhy and G.sellWhy(tt, link) or nil
+  if st then
+    local ok, rest = pcall(G.myTip, tt, link, st, blocked, req, fl, why0)
+    if ok then why0 = rest end
+  end
   -- itemy na quest (hra u nich nic nepise)
   local qn = (G.questByLink and G.questByLink[link])
   if not qn then
@@ -483,11 +554,7 @@ local function onItemTip(tt, data)
     local qt = qn.title or 'k zadnemu questu v logu |cff9aa6b8(asi uz splneny)|r'
     tt:AddLine('|T' .. QUEST_TEX .. ':14:14|t |cffffd100Quest:|r ' .. qt .. cnt .. ' |cff9aa6b8- neprodavat|r')
   end
-  -- u vendora: proc to radime prodat
-  if (G.merchant or G.bank) and G.sellWhy then
-    local why = G.sellWhy(tt, link)
-    if why then tt:AddLine('|T' .. COIN_TEX .. ':14:14|t |cffffd100Prodat:|r |cffdddddd' .. why .. '|r', 1, 1, 1, true) end
-  end
+  if why0 then tt:AddLine('|T' .. COIN_TEX .. ':14:14|t |cffffd100Prodat:|r |cffdddddd' .. why0 .. '|r', 1, 1, 1, true) end
   -- material / recept pro profesi partaka
   if G.matPeers and not fl.bound then
     local mp = G.matPeers(link, data)
@@ -507,38 +574,56 @@ local function onItemTip(tt, data)
     end
   end
 end
-function G.myTip(tt, link, st, blocked, req, fl)
+-- jeden radek: sipka + % vs nasazeny | ostatni specy | set | prodat
+function G.myTip(tt, link, st, blocked, req, fl, sellWhy)
   local pct, oldLink, slot, _, _, partner = G.compare(link, st)
-  if fl.unk and equipLocOf(link) and SLOTS[equipLocOf(link)] then
-    tt:AddLine('|cff9aa6b8CM: efekt (proc / Use) nelze spocitat - jen staty|r')
+  local isGear = equipLocOf(link) and SLOTS[equipLocOf(link)]
+  if not pct then
+    if isGear and fl.unk then tt:AddLine('|cff9aa6b8CM: efekt (proc / Use) nelze spocitat|r') end
+    return sellWhy
   end
-  if not pct then return end
   local oldName = oldLink and oldLink:match('%[(.-)%]') or 'prazdny slot'
   if partner then oldName = oldName .. ' |cffffffff(s ' .. (partner:match('%[(.-)%]') or '?') .. ')|r' end
   local lvl = safeNum(UnitLevel('player')) or 60
   local txt
   if blocked then
-    txt = '|cff888888CM: tohle nosit neumis|r'
+    tt:AddLine('|cff888888CM: tohle nosit neumis|r')
+    return sellWhy
   elseif pct > 0.02 then
     txt = ('%s |cff40ff60+%d %%|r |cff9aa6b8vs %s|r'):format(UP, math.floor(pct * 100 + 0.5), oldName)
     if req and req > lvl then txt = txt .. (' |cffffcc00(od lvl %d)|r'):format(req) end
   elseif pct < -0.02 then
     txt = ('%s |cffff6060%d %%|r |cff9aa6b8vs %s|r'):format(DOWN, math.floor(pct * 100 - 0.5), oldName)
   else
-    txt = '|cff9aa6b8CM: stejne jako ' .. oldName .. '|r'
+    txt = '|cff9aa6b8= stejne jako ' .. oldName .. '|r'
   end
-  if fl.est and not blocked then txt = txt .. ' |cffffcc00(odhad Use:)|r' end
-  tt:AddLine(txt)
+  local tags = {}
+  if fl.est then tags[#tags + 1] = '|cffffcc00odhad Use:|r' end
+  if fl.unk then tags[#tags + 1] = '|cff9aa6b8+ efekt nespocitan|r' end
   -- setove bonusy, ktere by se ziskaly / ztratily
-  if slot and not blocked then
+  if slot then
     local g, l = setDelta(st, equipped(), slot)
-    if g > 0 or l > 0 then
-      local parts = {}
-      if g > 0 then parts[#parts + 1] = '|cff40ff60ziskas setovy bonus|r' end
-      if l > 0 then parts[#parts + 1] = '|cffff6060prisel(a) bys o setovy bonus|r' end
-      tt:AddLine('|cff9aa6b8CM: vcetne setu - |r' .. table.concat(parts, ', '))
-    end
+    if g > 0 then tags[#tags + 1] = '|cff40ff60vc. setoveho bonusu|r' end
+    if l > 0 then tags[#tags + 1] = '|cffff6060prijdes o setovy bonus|r' end
   end
+  if #tags > 0 then txt = txt .. ' |cff667080(|r' .. table.concat(tags, '|cff667080, |r') .. '|cff667080)|r' end
+  tt:AddLine(txt)
+  -- ostatni specy: hodi se, kdybys prespecoval(a)
+  local off = G.offspecs(link, st)
+  local line2
+  if #off > 0 then
+    line2 = '|cff9aa6b8   offspec:|r ' .. offText(off)
+    if pct <= 0.02 then line2 = line2 .. ' |cff9aa6b8- neprodavat|r' end
+  end
+  -- prodat (u obchodnika): kratce na stejny radek, kdyz duvod je jen "horsi / stejne"
+  if #off > 0 and sellWhy and not sellWhy:find('^jen pro') and not sellWhy:find('nosit neumi') then sellWhy = nil end
+  if sellWhy and (sellWhy:find('^horsi nez') or sellWhy:find('^stejne jako') or sellWhy:find('skoro bez uzitku')) then
+    local coin = '|T' .. COIN_TEX .. ':12:12|t |cffffd100prodat|r'
+    line2 = line2 and (line2 .. '   ' .. coin) or ('   ' .. coin)
+    sellWhy = nil
+  end
+  if line2 then tt:AddLine(line2) end
+  return sellWhy
 end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
   pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tt, data) pcall(onItemTip, tt, data) end)
@@ -748,6 +833,8 @@ function G.upgrades(force)
             else sell = 'stejne jako ' .. oldName end
           end
         end
+        -- hodi se pro jiny spec tve tridy (offspec) -> neprodavat
+        if sell and st and not blocked and not why and G.offspecs and #G.offspecs(link, st) > 0 then sell = nil end
         -- partak v parte by to vyuzil (a jde to predat) -> neprodavat, tooltip rekne komu
         if st and not fl.bound and G.peerUps and not (not why and pct and pct > 0.03) then
           local pu = G.peerUps(link, st, req, fl)[1]

@@ -578,6 +578,9 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
     .. 'nabidne jednim klikem prehodit gear z batohu - ulozenou sadu, nebo nejlepsi kusy podle statu noveho specu '
     .. '(destro = ohen, affli = stin, tank / heal / dps). Rucne: /cm sada.',
     function() return db.specGear ~= false end, function(v) db.specGear = (not v) and false or nil end))
+  p.add(checkbox(p.c, 'V tooltipu i ostatni specy (offspec)', 'Pod porovnanim ukaze, o kolik by vec byla lepsi pro jine specy '
+    .. 'tve tridy (proti jejich ulozene sade, jinak proti tomu, co mas na sobe). Takove veci addon neoznaci k prodeji.',
+    function() return db.offspecTips ~= false end, function(v) db.offspecTips = (not v) and false or nil end), 6, 24)
 
   p.add(checkbox(p.c, 'Pripominat Find Herbs / Find Minerals', 'Kdyz sledovani bylin nebo rud na minimape neni zapnute '
     .. '(typicky po smrti), ukaze se tip - klik ho zapne. Pravy klik na tip = skryt na 30 min.',
