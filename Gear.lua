@@ -962,7 +962,7 @@ G.itemInfo, G.myProfs = itemInfo, myProfs
 -- kdo z party (s addonem) ma nekterou z profesi -> { {name, prof}, ... }
 G.peerProfs = {}
 -- profese partaku si pamatujeme (i po /reload) 14 dni od posledni zpravy - i kdyz zrovna nejsou v parte,
--- at addon neradi prodat bylinky, ktere pravidelne davas parťakovi (driv to zapomnel po 15 min)
+-- at addon neradi prodat bylinky, ktere pravidelne davas partakovi (driv to zapomnel po 15 min)
 -- ilvl: level materialu -> potrebny skill zhruba ilvl*5 - 40 (Peacebloom ~0, Kingsblood ~85, Sungrass ~190);
 -- bez skillu ve zprave (stary addon) aspon podle levelu partaka. Nizky skill = material mu zatim k nicemu.
 local function skillOk(rank, plvl, ilvl)

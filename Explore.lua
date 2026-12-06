@@ -2,6 +2,7 @@
 -- Vyhledavani questu / NPC / itemu / oblasti a chytre filtry:
 --  * Kde levelit: oblasti s nejvic questy pro tvuj level (a kolik XP daji)
 --  * Dropy pro tebe: zelene a lepsi itemy z mobu tveho levelu, ktere jsou pro tebe vylepsenim (vahy gearu)
+--  * Craft / AH: vyrobky profesi, ktere jsou vylepsenim (a u dropu upozorneni, kdyz je craft lepsi)
 --  * Blizko: questy k vzeti a rare moby pobliz
 -- Vysledky = radky {text, p (pozice pro sipku), tip, link}
 local ADDON, ns = ...
@@ -164,6 +165,98 @@ local function fdjSrc(id)
   return e, d and R().fdjPt(d.entrance)
 end
 X.fdjSrc = fdjSrc
+
+-- Crafty: recepty profesi z ForeverDB (SkillLineAbility) -> vyrobek podle jmena receptu (= jmeno itemu)
+local CRAFT_LINE = { [164] = 'Blacksmithing', [165] = 'Leatherworking', [197] = 'Tailoring', [202] = 'Engineering' }
+local PROF_CZ = { Blacksmithing = 'kovar', Leatherworking = 'kozeluh', Tailoring = 'krejci', Engineering = 'inzenyr' }
+local craftIdx
+local function spellName(sp)
+  if C_Spell and C_Spell.GetSpellName then local n = safe(pc(C_Spell.GetSpellName, sp)) if type(n) == 'string' then return n end end
+  if GetSpellInfo then local n = safe((pc(GetSpellInfo, sp))) if type(n) == 'string' then return n end end
+end
+-- { [itemId] = { spell, prof, req (skill), est (req odhadnut), name, pat (item receptu), psrc } }
+local craftFailAt
+local function craftIndex()
+  if craftIdx then return craftIdx end
+  if craftFailAt and GetTime() - craftFailAt < 30 then return {} end
+  local D = DB()
+  if not (D and D.sla and D.item) then return {} end
+  local byName = {}
+  for id, it in pairs(D.item) do
+    if (it[2] or 0) >= 2 and (it[5] == 2 or it[5] == 4) and type(it[1]) == 'string' then
+      local l = byName[it[1]]
+      if l then l[#l + 1] = id else byName[it[1]] = { id } end
+    end
+  end
+  local MD = ns.MobDB
+  local idx, n = {}, 0
+  for sp, l in pairs(D.sla) do
+    local e = type(l) == 'table' and l[1]
+    local prof = type(e) == 'table' and CRAFT_LINE[e[1]]
+    if prof then
+      local nm = spellName(sp)
+      local ids = nm and byName[nm]
+      if ids then
+        local y, g = tonumber(e[3]) or 0, tonumber(e[4]) or 0
+        local pid, psrc, preq
+        if MD and MD.patternFor then local ok, a, b, _, d = pcall(MD.patternFor, nm) if ok then pid, psrc, preq = a, b, d end end
+        -- pozadovany skill: z receptu (patternu), jinak odhad z barev (zluta = req + x, seda = req + 2x)
+        local req = preq or ((y > 0 and g > y) and math.max(1, 2 * y - g)) or nil
+        for _, id in ipairs(ids) do
+          if not idx[id] then
+            idx[id] = { spell = sp, prof = prof, req = req, est = not preq, name = nm, pat = pid, psrc = psrc or '' }
+            n = n + 1
+          end
+        end
+      end
+    end
+  end
+  if n > 0 then craftIdx = idx else craftFailAt = GetTime() end   -- jmena spellu muzou byt hned po loginu jeste nedostupna
+  return idx
+end
+X.craftIndex = craftIndex
+-- recept jde ve hre ziskat (trener, vendor, quest, nebo drop z otevreneho obsahu)
+local function craftOpen(c)
+  if not c.pat then return true end
+  if c.psrc:find('[vq]') then return true end
+  if c.psrc:find('d') then return openDrop(c.pat) end
+  return true
+end
+local function craftCands(L, below, above, slot, skip)
+  local D, out = DB(), {}
+  for id, c in pairs(craftIndex()) do
+    local it = D.item[id]
+    local req = it and it[3] or 0
+    if it and req >= L - below and req <= L + above and not (skip and skip(id)) and slotOf(id)
+      and (not slot or slotOf(id) == slot) and craftOpen(c) then
+      out[#out + 1] = id
+      if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    end
+  end
+  return out
+end
+local function ahPrice(id) return ns.Craft and ns.Craft.ahPrice and ns.Craft.ahPrice(id) end
+local function coin(c) return ns.MobDB and ns.MobDB.coin and ns.MobDB.coin(c) or (math.floor(c / 100) .. 's') end
+-- kratky popis craftu: "krejci (Tailoring 215), mas skill / recept: vendor, AH 2g 10s"
+local function craftText(id, short)
+  local c = craftIndex()[id]
+  if not c then return nil end
+  local profs = ns.Gear and ns.Gear.myProfs and ns.Gear.myProfs() or {}
+  local mine = profs[c.prof]
+  local reqT = c.req and ((c.est and '~' or '') .. c.req) or '?'
+  local t = ('vyrobi %s (%s %s)'):format(PROF_CZ[c.prof] or c.prof, c.prof, reqT)
+  if type(mine) == 'number' then
+    t = t .. (mine >= (c.req or 0) and ' |cff40ff60- mas skill|r' or (' |cffffcc00- tvuj skill %d|r'):format(mine))
+  end
+  if not short then
+    local how = not c.pat and 'u trenera' or (c.psrc:find('v') and 'u vendora') or (c.psrc:find('q') and 'z questu') or (c.psrc:find('d') and 'z dropu') or '?'
+    t = t .. ', recept ' .. how
+  end
+  local ah = ahPrice(id)
+  if ah then t = t .. ', |cffffd100AH ' .. coin(ah) .. '|r' end
+  return t
+end
+X.craftText = craftText
 function X.drops(done, slot)
   local D = DB()
   local L = lvl()
@@ -185,6 +278,11 @@ function X.drops(done, slot)
   for _, id in ipairs(fdjCands(L, slot and 12 or 4, 2, slot, function(i) return D.drop[i] ~= nil and openDrop(i) end)) do
     cands[#cands + 1] = id isF[id] = true
   end
+  -- crafty stejneho levelu: kdyz je vyrobek lepsi nez drop, radek to rekne (at zbytecne nefarmis)
+  local isC, craftBest = {}, {}
+  for _, id in ipairs(craftCands(L, slot and 12 or 8, 2, slot, function(i) return D.drop[i] ~= nil end)) do
+    cands[#cands + 1] = id isC[id] = true
+  end
   local res = {}
   if dropJob then dropJob.cancel = true end
   local job = { cancel = false }
@@ -202,7 +300,10 @@ function X.drops(done, slot)
       if st and not blocked then
         local pct = safeNum(pc(G.compare, link, st))
         if pct and pct > (slot and 0.005 or 0.05) then
-          if isF[id] then
+          if isC[id] then
+            local sl = slotOf(id)
+            if sl and (not craftBest[sl] or pct > craftBest[sl].pct) then craftBest[sl] = { id = id, pct = pct } end
+          elseif isF[id] then
             res[#res + 1] = { id = id, pct = pct, fdj = true, ch = 1500 }   -- boss dungeonu (sance nezname, ~15 %)
           else
           -- nejlepsi zdroj: nejvyssi sance
@@ -230,6 +331,12 @@ function X.drops(done, slot)
         p, d = ep, ep and me and R().dist(me, ep.w)
         sub = ('%sboss %s, |cffff9933dungeon %s|r'):format(slot and '' or ((slotOf(r.id) or '?') .. ' - '), e.boss or '?', e.dungeon or '?')
         title = ('|c%s%s|r'):format(QCOL[e.q or 1] or 'ffffffff', e.name or ('#' .. r.id))
+      end
+      local cb = craftBest[slotOf(r.id) or '?']
+      if cb and cb.pct >= r.pct - 0.01 then
+        local cn = DB().item[cb.id] and DB().item[cb.id][1] or '?'
+        title = title .. (' |cffffd100(craft %s)|r'):format(cb.pct > r.pct + 0.01 and 'lepsi' or 'stejny')
+        sub = ('|cffffd100craft: %s +%d %%|r  |  '):format(cn, math.floor(cb.pct * 100 + 0.5)) .. sub
       end
       out[#out + 1] = { icon = itemIcon(r.id), title = title,
         sub = sub,
@@ -262,6 +369,8 @@ local function srcOf(id)
   end
   local e = fdjSrc(id)
   if e then return ('boss %s (|cffff9933%s|r)'):format(e.boss or '?', e.dungeon or '?'), 'f', id end
+  local ct = craftText(id, true)
+  if ct then return ct, 'c', id end
 end
 function X.wishlist(done, slot)
   local D = DB()
@@ -283,7 +392,8 @@ function X.wishlist(done, slot)
   do
     local have = {}
     for _, id in ipairs(cands) do have[id] = true end
-    for _, id in ipairs(fdjCands(L, slot and 12 or 3, 6, slot, function(i) return have[i] end)) do cands[#cands + 1] = id end
+    for _, id in ipairs(fdjCands(L, slot and 12 or 3, 6, slot, function(i) return have[i] end)) do cands[#cands + 1] = id have[id] = true end
+    for _, id in ipairs(craftCands(L, slot and 12 or 3, 6, slot, function(i) return have[i] end)) do cands[#cands + 1] = id end
   end
   if wishJob then wishJob.cancel = true end
   local job = { cancel = false }
@@ -341,7 +451,57 @@ function X.wishlist(done, slot)
   end
   -- data itemu se nacitaji ze serveru: chvili pockat
   C_Timer.After(1.5, step)
-  return { { text = ('|cff9aa6b8Hodnotim %d itemu (questy, dropy, obchodnici)...|r'):format(#cands) } }
+  return { { text = ('|cff9aa6b8Hodnotim %d itemu (questy, dropy, obchodnici, crafty)...|r'):format(#cands) } }
+end
+
+------------------------------------------------------------------------------------------
+-- Craft / AH: vyrobky profesi (kovar, kozeluh, krejci, inzenyr), ktere jsou pro tebe vylepsenim
+------------------------------------------------------------------------------------------
+local craftJob
+function X.crafts(done, slot)
+  local D = DB()
+  local L = lvl()
+  local G = ns.Gear
+  if not (G and G.parse and G.compare and C_TooltipInfo and C_TooltipInfo.GetItemByID) then
+    return { { text = '|cff9aa6b8Hodnoceni gearu neni k dispozici.|r' } }
+  end
+  if not next(craftIndex()) then
+    return { { text = '|cff9aa6b8Recepty profesi nejsou k dispozici (chce to aktualni ForeverDB).|r' } }
+  end
+  local cands = craftCands(L, slot and 15 or 8, 6, slot)
+  if craftJob then craftJob.cancel = true end
+  local job = { cancel = false }
+  craftJob = job
+  local res, i = {}, 0
+  local function step()
+    if job.cancel then return end
+    local n = 0
+    while i < #cands and n < 40 do
+      i, n = i + 1, n + 1
+      local id = cands[i]
+      local st, blocked = G.parse(pc(C_TooltipInfo.GetItemByID, id))
+      if st and not blocked then
+        local pct = safeNum(pc(G.compare, 'item:' .. id, st))
+        if pct and pct > (slot and 0.005 or 0.03) then res[#res + 1] = { id = id, pct = pct } end
+      end
+    end
+    if i < #cands then C_Timer.After(0.05, step) return end
+    table.sort(res, function(a, b) return a.pct > b.pct end)
+    local out = {}
+    for k, r in ipairs(res) do
+      if k > MAXLIST then break end
+      local req = D.item[r.id] and D.item[r.id][3] or 0
+      out[#out + 1] = { icon = itemIcon(r.id), title = (slot and '' or ((slotOf(r.id) or '?') .. ': ')) .. itemName(r.id),
+        sub = (craftText(r.id, true) or '?') .. (req > L and (' |cffff8855od lvl %d|r'):format(req) or ''),
+        right = ('|cff40ff60+%d %%|r'):format(math.floor(r.pct * 100 + 0.5)),
+        right2 = ahPrice(r.id) and ('|cffffd100' .. coin(ahPrice(r.id)) .. '|r') or '',
+        link = 'item:' .. r.id, open = function() return X.item(r.id) end }
+    end
+    if #out == 0 then out[1] = { text = '|cff9aa6b8Zadny craft pro tvuj level (+6) by pro tebe nebyl vylepsenim' .. (slot and (' (' .. slot .. ')') or '') .. '.|r' } end
+    done(out)
+  end
+  C_Timer.After(1.2, step)
+  return { { text = ('|cff9aa6b8Hodnotim %d craftu...|r'):format(#cands) } }
 end
 
 ------------------------------------------------------------------------------------------
@@ -1207,6 +1367,20 @@ function X.item(id)
       if k > 6 then break end
       if R().factionOk('c' .. n) then out[#out + 1] = spotRow('Interface\\Icons\\INV_Misc_Bag_10', 'c' .. n, me, 'vendor') end
     end
+  end
+  local cr = craftIndex()[id]
+  if cr then
+    out[#out + 1] = { head = 'Vyrobit (' .. cr.prof .. ')' }
+    out[#out + 1] = { icon = 'Interface\\Icons\\Trade_' .. (cr.prof == 'Tailoring' and 'Tailoring' or cr.prof == 'Engineering' and 'Engineering'
+        or cr.prof == 'Leatherworking' and 'LeatherWorking' or 'BlackSmithing'),
+      title = craftText(id) or cr.prof, sub = cr.est and 'pozadovany skill je odhad z barev receptu' or 'pozadovany skill podle receptu',
+      right = ahPrice(id) and ('|cffffd100AH ' .. coin(ahPrice(id)) .. '|r') or '' }
+    if cr.pat and D.item[cr.pat] then
+      out[#out + 1] = { icon = itemIcon(cr.pat), title = itemName(cr.pat), sub = 'recept - klik = kde ho sehnat',
+        open = function() return X.item(cr.pat) end }
+    end
+    local co = ns.db and ns.db.craftOut and ns.db.craftOut[id]
+    if co and (co.m or 0) > 0 then out[#out + 1] = { text = '|cff9aa6b8Materialy (podle cen z aukce): ' .. coin(co.m) .. '|r' } end
   end
   if #out == 1 then out[2] = { text = '|cff9aa6b8Zdroj neni v databazi znamy.|r' } end
   return out, it and it[1] or (fe and fe.name) or '?'
