@@ -761,6 +761,29 @@ function X.search(text)
       end
     end
   end
+  -- objekty (moonwell, kovadlina, vyhen, truhla...): kazdy vyskyt zvlast, nejblizsi nahore
+  do
+    local spots = {}
+    for id, o in pairs(D.obj or {}) do
+      local nm = type(o) == 'table' and o[1] or o
+      if type(nm) == 'string' and nm:lower():find(text, 1, true) and not nm:find('DND') and not nm:find('Spell Focus') then
+        for _, sp in ipairs(R().spots('o' .. id)) do
+          local dup = false
+          for _, e in ipairs(spots) do if e.nm == nm and R().dist(e.p.w, sp.w) < 40 then dup = true break end end
+          if not dup then spots[#spots + 1] = { nm = nm, p = sp, d = me and R().dist(me, sp.w) or 99999 } end
+        end
+      end
+    end
+    table.sort(spots, function(a, b) return a.d < b.d end)
+    for k, e in ipairs(spots) do
+      if k > 15 then break end
+      -- obycejna "Moonwell" je spell focus: u ni jde craftit (Mooncloth apod.)
+      local tag = (e.nm == 'Moonwell') and ' |cff66ccff(lze u ni craftit)|r' or ''
+      out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Gear_01', title = '|cffffd200' .. e.nm .. '|r' .. tag,
+        sub = 'objekt - ' .. where(e.p), right2 = yd(e.d < 99999 and e.d or nil), p = e.p,
+        tip = 'Pravy klik = sipka, Shift+klik = ukazat na mape.' }
+    end
+  end
   local ni = 0
   for id, it in pairs(D.item) do
     if ni >= 10 then break end
