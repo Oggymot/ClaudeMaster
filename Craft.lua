@@ -1795,6 +1795,9 @@ local function commodity(id)
     local r = pc(A.GetCommoditySearchResultInfo, id, i)
     if type(r) == 'table' and safeNum(r.unitPrice) and safeNum(r.quantity) then l[#l + 1] = { u = r.unitPrice, q = r.quantity } end
   end
+  local rows = {}
+  for i, e in ipairs(l) do rows[i] = { b = e.u, q = e.q } end
+  C.ahRaw = { mode = 'com', id = id, rows = rows }
   remember(id, l)
 end
 local function itemSearch(key)
@@ -1870,11 +1873,13 @@ local function nextRow()
   return best
 end
 local function money() return safeNum(pc(GetMoney)) or 0 end
+local comRefresh, comBuy, comReset
 local function refresh()
   if not bf then return end
   local raw = C.ahRaw
   if not (raw and raw.id) then bf:Hide() return end
-  if raw.id ~= buyItem then buyItem, bought, dead, boughtQ = raw.id, {}, {}, 0 bf.max:SetText('') end
+  if raw.id ~= buyItem then buyItem, bought, dead, boughtQ = raw.id, {}, {}, 0 bf.max:SetText('') comReset() end
+  if raw.mode == 'com' then return comRefresh() end
   local r = nextRow()
   local w = want()
   bf.title:SetText('Rychly nakup: ' .. (itemName(raw.id) or '?'))
@@ -1922,6 +1927,7 @@ local function finish(ok)
   refresh()
 end
 local function buy()
+  if C.ahRaw and C.ahRaw.mode == 'com' then return comBuy() end
   if pending then return end
   local w = want()
   if w and boughtQ >= w then boughtQ = 0 refresh() return end
@@ -1939,6 +1945,97 @@ local function buy()
   local mine = r
   C_Timer.After(raw.mode == 'old' and 0.6 or 2.5, function() if pending == mine then finish(raw.mode == 'old') end end)
   refresh()
+end
+-- Suroviny (commodities): hra nejdriv rekne cenu (Start), pak se potvrzuje (Confirm, jen na klik).
+-- Boti vykupuji nejlevnejsi kusy -> cena zastara a potvrzeni selze. Proto cenu drzime cerstvou
+-- (zjistuje se sama kazde 3 s a hned po chybe), takze kazdy klik je rovnou pokus o nakup.
+local quote, qWait, fails, comPend = nil, nil, 0, nil
+function comReset() quote, qWait, fails, comPend = nil, nil, 0, nil end
+local function comNeed() local w = want() if w then return math.max(0, w - boughtQ) end return 1 end
+local function requote()
+  local raw, A = C.ahRaw, C_AuctionHouse
+  if not (raw and raw.mode == 'com' and A and A.StartCommoditiesPurchase) or comPend then return end
+  local n = comNeed()
+  if n <= 0 then quote, qWait = nil, nil return end
+  qWait = { id = raw.id, qty = n, at = GetTime() }
+  if not pcall(A.StartCommoditiesPurchase, raw.id, n) then qWait = nil end
+end
+local function comDone(ok)
+  if not comPend then return end
+  local p = comPend
+  comPend = nil
+  if ok then
+    boughtQ = boughtQ + p.qty
+    local paid = p.m0 - money()
+    ns.say(('Aukce: koupeno %d ks za %s (celkem %d ks)'):format(p.qty, exactCoin(paid > 0 and paid or p.total), boughtQ))
+  else
+    fails = fails + 1
+  end
+  quote = nil
+  requote()
+  refresh()
+end
+function comRefresh()
+  local raw = C.ahRaw
+  -- zmenil se pocet kusu -> rovnou zjistit cenu pro novy pocet (at dalsi klik uz kupuje)
+  if quote and quote.qty ~= comNeed() and not qWait and not comPend then quote = nil requote() end
+  local w = want()
+  local lim = parseCoin(bf.max:GetText())
+  bf.title:SetText('Rychly nakup: ' .. (itemName(raw.id) or '?'))
+  local status = ('Koupeno: %d ks%s'):format(boughtQ, w and (' z ' .. w) or '')
+  if fails > 0 then status = status .. ('  |cffff8855boti rychlejsi %dx - mackej dal|r'):format(fails) end
+  if w and boughtQ >= w then
+    bf.btn:SetText('Hotovo - klik = kupovat znovu') bf.btn:Enable()
+    bf.text:SetText(status .. '  |cff40ff60- hotovo|r')
+  elseif comPend then
+    bf.btn:SetText('Kupuji...') bf.btn:Disable() bf.text:SetText(status)
+  elseif quote then
+    local unit = quote.total / math.max(1, quote.qty)
+    if lim and unit > lim + 0.01 then
+      bf.btn:SetText(('Cena %s/ks je nad limitem'):format(exactCoin(unit))) bf.btn:Enable()
+      bf.text:SetText(status .. '  |cff9aa6b8klik = zjistit znovu|r')
+    elseif quote.total > money() then
+      bf.btn:SetText('Nemas dost penez') bf.btn:Disable() bf.text:SetText(status)
+    else
+      bf.btn:SetText(('Koupit %d ks za %s'):format(quote.qty, exactCoin(quote.total))) bf.btn:Enable()
+      bf.text:SetText(status .. ('  |cff9aa6b8(%s/ks)|r'):format(exactCoin(unit)))
+    end
+  elseif qWait then
+    bf.btn:SetText('Zjistuji cenu...') bf.btn:Disable() bf.text:SetText(status)
+  else
+    bf.btn:SetText('Zjistit cenu') bf.btn:Enable()
+    bf.text:SetText(status .. (w and '' or '  |cff9aa6b8(vypln Kusu, jinak 1 ks na klik)|r'))
+  end
+  local host = _G.AuctionHouseFrame or _G.AuctionFrame
+  if host and host:IsShown() and not (ns.db and ns.db.craftHelp == false) then bf:Show() else bf:Hide() end
+end
+function comBuy()
+  if comPend then return end
+  local w = want()
+  if w and boughtQ >= w then boughtQ, fails = 0, 0 requote() refresh() return end
+  local A = C_AuctionHouse
+  local lim = parseCoin(bf.max:GetText())
+  -- kusu se mezitim zmenilo -> nova cena
+  if quote and quote.qty ~= comNeed() then quote = nil end
+  if not quote or (lim and quote.total / math.max(1, quote.qty) > lim + 0.01) or not (A and A.ConfirmCommoditiesPurchase) then
+    quote = nil requote() refresh() return
+  end
+  comPend = { qty = quote.qty, total = quote.total, m0 = money() }
+  local q = quote
+  quote = nil
+  if not pcall(A.ConfirmCommoditiesPurchase, q.id, q.qty) then comPend = nil requote() refresh() return end
+  local mine = comPend
+  C_Timer.After(4, function() if comPend == mine then comDone(false) end end)
+  refresh()
+end
+-- cenu drzet cerstvou, dokud je panel videt
+if C_Timer and C_Timer.NewTicker then
+  C_Timer.NewTicker(3, function()
+    local raw = C.ahRaw
+    if not (bf and bf:IsShown() and raw and raw.mode == 'com') or comPend then return end
+    if qWait and GetTime() - qWait.at < 3 then return end
+    if not quote or GetTime() - quote.at > 3 then requote() end
+  end)
 end
 local function build()
   local T = ns.THEME
@@ -1975,7 +2072,12 @@ local function build()
   bf.text:SetJustifyH('LEFT')
   bf:Hide()
 end
-function C.buyHide() if bf then bf:Hide() end pending = nil end
+function C.buyHide()
+  if bf then bf:Hide() end
+  pending = nil
+  if quote or qWait then pcall(C_AuctionHouse.CancelCommoditiesPurchase) end
+  comReset()
+end
 function C.buyUpdate(e)
   if not C.ahRaw then return end
   if not bf then build() end
@@ -1984,12 +2086,35 @@ function C.buyUpdate(e)
   if af and af:IsShown() then bf:SetPoint('TOPLEFT', af, 'BOTTOMLEFT', 0, -4)
   else local host = _G.AuctionHouseFrame or _G.AuctionFrame if host then bf:SetPoint('TOPLEFT', host, 'TOPRIGHT', 8, -40) end end
   refresh()
+  if C.ahRaw.mode == 'com' and not (quote or qWait or comPend) then requote() refresh() end
 end
 local bev = CreateFrame('Frame')
 for _, e in ipairs({ 'AUCTION_HOUSE_PURCHASE_COMPLETED', 'AUCTION_HOUSE_SHOW_ERROR', 'UI_ERROR_MESSAGE', 'PLAYER_MONEY' }) do
   pcall(bev.RegisterEvent, bev, e)
 end
-bev:SetScript('OnEvent', function(_, e)
+for _, e in ipairs({ 'COMMODITY_PRICE_UPDATED', 'COMMODITY_PRICE_UNAVAILABLE', 'COMMODITY_PURCHASE_SUCCEEDED', 'COMMODITY_PURCHASE_FAILED' }) do
+  pcall(bev.RegisterEvent, bev, e)
+end
+bev:SetScript('OnEvent', function(_, e, a1, a2)
+  -- suroviny
+  if e == 'COMMODITY_PRICE_UPDATED' then
+    if qWait then
+      quote = { id = qWait.id, qty = qWait.qty, total = safeNum(a2) or ((safeNum(a1) or 0) * qWait.qty), at = GetTime() }
+      qWait = nil
+      refresh()
+    end
+    return
+  elseif e == 'COMMODITY_PRICE_UNAVAILABLE' then
+    if qWait then qWait, quote = nil, nil if bf then bf.text:SetText('|cffff8855V aukci ted neni dost kusu.|r') end end
+    return
+  elseif e == 'COMMODITY_PURCHASE_SUCCEEDED' then comDone(true) return
+  elseif e == 'COMMODITY_PURCHASE_FAILED' then comDone(false) return
+  end
+  if comPend then
+    if e == 'PLAYER_MONEY' then if comPend.m0 - money() >= comPend.total - 1 then comDone(true) end
+    elseif e == 'AUCTION_HOUSE_SHOW_ERROR' or e == 'UI_ERROR_MESSAGE' then comDone(false) end
+    return
+  end
   if not pending then return end
   -- penize ubyly / nakup potvrzen = koupeno; chyba (uz prodano, malo penez) = nabidku preskocit
   if e == 'AUCTION_HOUSE_PURCHASE_COMPLETED' then finish(true)
