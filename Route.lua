@@ -206,7 +206,37 @@ R.CONTENT = {
     [509] = "Ruins of Ahn'Qiraj", [531] = "Temple of Ahn'Qiraj", [533] = 'Naxxramas' },
   -- otevre se k datu (UTC epoch); Onyxia, Barrow Deeps a Hyjal Summit 9. 12. 2026
   opens = { [249] = 1796774400 },
+  -- bossove bez spawnu v databazi (raidy) a world bossove, kteri ve hre nejsou: jmeno -> kde
+  lockedNpc = {
+    ['Molten Core'] = { 'Lucifron', 'Magmadar', 'Gehennas', 'Garr', 'Baron Geddon', 'Shazzrah', 'Sulfuron Harbinger',
+      'Golemagg the Incinerator', 'Majordomo Executus', 'Ragnaros', 'Flamewaker Elite', 'Prince Thunderaan' },
+    ['Blackwing Lair'] = { 'Razorgore the Untamed', 'Vaelastrasz the Corrupt', 'Broodlord Lashlayer', 'Firemaw', 'Ebonroc',
+      'Flamegor', 'Chromaggus', 'Nefarian' },
+    ["Zul'Gurub"] = { "High Priestess Jeklik", 'High Priest Venoxis', "High Priestess Mar'li", 'High Priest Thekal',
+      'High Priestess Arlokk', 'Hakkar', 'Bloodlord Mandokir', "Jin'do the Hexxer", "Gahz'ranka", "Gri'lek", "Hazza'rah",
+      'Renataki', 'Wushoolay', 'Ohgan' },
+    ["Ruins of Ahn'Qiraj"] = { 'Kurinnaxx', 'General Rajaxx', 'Moam', 'Buru the Gorger', 'Ayamiss the Hunter', 'Ossirian the Unscarred' },
+    ["Temple of Ahn'Qiraj"] = { 'The Prophet Skeram', 'Vem', 'Lord Kri', 'Princess Yauj', 'Battleguard Sartura', 'Fankriss the Unyielding',
+      'Viscidus', 'Princess Huhuran', "Emperor Vek'lor", "Emperor Vek'nilash", 'Ouro', "C'Thun", "Eye of C'Thun" },
+    ['Naxxramas'] = { "Anub'Rekhan", 'Grand Widow Faerlina', 'Maexxna', 'Noth the Plaguebringer', 'Heigan the Unclean', 'Loatheb',
+      'Instructor Razuvious', 'Gothik the Harvester', "Thane Korth'azz", 'Lady Blaumeux', 'Highlord Mograine', 'Sir Zeliek',
+      'Patchwerk', 'Grobbulus', 'Gluth', 'Thaddius', 'Sapphiron', "Kel'Thuzad", 'Atiesh' },
+    ['Silithus (world boss)'] = { 'Prince Skaldrenox', 'Lord Skwol', 'Baron Kazum', 'High Marshal Whirlaxis',
+      'Colossus of Zora', 'Colossus of Regal', 'Colossus of Ashi', 'The Duke of Cynders', 'The Duke of Fathoms',
+      'The Duke of Shards', 'The Duke of Zephyrs', 'Crimson Templar', 'Azure Templar', 'Hoary Templar', 'Earthen Templar' },
+  },
 }
+-- npc id -> kde (z lockedNpc podle jmena v DB)
+local lockedIds
+local function lockedNpc(id)
+  if not lockedIds then
+    lockedIds = {}
+    local byName = {}
+    for where, list in pairs(R.CONTENT.lockedNpc) do for _, n in ipairs(list) do byName[n] = where end end
+    for nid, n in pairs(DB.npc or {}) do local w = type(n) == 'table' and byName[n[1]] if w then lockedIds[nid] = w end end
+  end
+  return lockedIds[id]
+end
 local function now() return safeNum(pc(GetServerTime)) or (time and time()) or 0 end
 function R.instOpen(id)
   local C = R.CONTENT
@@ -218,6 +248,7 @@ end
 -- zdroj (npc id nebo klic 'c123') je ve hre dostupny: aspon jeden spawn mimo zamcene instance
 function R.srcOpen(npc)
   local key = type(npc) == 'number' and ('c' .. npc) or npc
+  if lockedNpc(tonumber(key:sub(2))) then return false end
   local list = type(DB.spw) == 'table' and DB.spw[key]
   if type(list) ~= 'table' or #list == 0 then return true end
   for _, e in ipairs(list) do if R.instOpen(e[1]) then return true end end
@@ -226,6 +257,8 @@ end
 -- proc nedostupny: nazev instance + kdy (nebo nil)
 function R.srcClosedWhy(npc)
   local key = type(npc) == 'number' and ('c' .. npc) or npc
+  local ln = lockedNpc(tonumber(key:sub(2)))
+  if ln then return ln .. ' - zatim neni ve hre' end
   local list = type(DB.spw) == 'table' and DB.spw[key]
   if type(list) ~= 'table' or R.srcOpen(key) then return nil end
   local id = list[1] and list[1][1]
