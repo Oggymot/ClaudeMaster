@@ -11,41 +11,24 @@ local GS = {}
 ns.GearSets = GS
 
 ------------------------------------------------------------------------------------------
--- Spec podle talentu (stromy podle jmen talentu; Forever ma i nove talenty, staci vetsina)
+-- Spec podle talentu: vetev stromu ve hre s nejvic body (zalozne podle jmen talentu Foreveru)
 ------------------------------------------------------------------------------------------
+-- Forever talenty po vetvich (z dumpu hry); zalozne, kdyz nejde precist strom ve hre
 local TREES = {
   WARLOCK = {
-    affli = { 'Suppression', 'Improved Corruption', 'Improved Curse of Weakness', 'Improved Drain Soul', 'Improved Life Tap',
-      'Improved Drain Life', 'Improved Curse of Agony', 'Fel Concentration', 'Amplify Curse', 'Grim Reach', 'Nightfall',
-      'Improved Drain Mana', 'Siphon Life', 'Curse of Exhaustion', 'Improved Curse of Exhaustion', 'Shadow Mastery', 'Dark Pact' },
-    demo = { 'Improved Healthstone', 'Improved Imp', 'Demonic Embrace', 'Improved Health Funnel', 'Improved Voidwalker',
-      'Fel Intellect', 'Improved Succubus', 'Fel Domination', 'Fel Stamina', 'Master Summoner', 'Unholy Power',
-      'Improved Enslave Demon', 'Demonic Sacrifice', 'Improved Firestone', 'Master Demonologist', 'Soul Link', 'Improved Spellstone' },
-    destro = { 'Improved Shadow Bolt', 'Cataclysm', 'Bane', 'Aftermath', 'Improved Firebolt', 'Improved Lash of Pain',
-      'Devastation', 'Shadowburn', 'Intensity', 'Destructive Reach', 'Improved Searing Pain', 'Pyroclasm', 'Improved Immolate',
-      'Ruin', 'Emberstorm', 'Conflagrate' },
+    affli = { 'Wrack', 'Shadow Mastery', 'Soul Siphon', 'Siphon Life', 'Curse of Exhaustion', 'Nightfall', 'Amplify Curse', 'Pandemic', 'Fel Concentration', 'Improved Bane of Agony', 'Improved Drains', 'Improved Life Tap', 'Soul Harvest', 'Grim Reach', 'Improved Corruption', 'Suppression', 'Malevolence' },
+    demo = { 'Demonic Pact', 'Master Demonologist', 'Soul Link', 'Demonic Knowledge', 'Improved Felhunter', 'Fel Domination', 'Demonic Brand', 'Decimation', 'Master Summoner', 'Demonic Energies', 'Demonic Sacrifice', 'Improved Sayaad', 'Demonic Aegis', 'Fel Vitality', 'Improved Voidwalker', 'Improved Health Funnel', 'Unholy Power', 'Demonic Embrace', 'Improved Imp' },
+    destro = { 'Incinerate', 'Shadow and Flame', 'Bane of Havoc', 'Fire and Brimstone', 'Pyroclasm', 'Agonizing Flames', 'Conflagrate', 'Destructive Reach', 'Intensity', 'Ruin', 'Shadowburn', 'Molten Skin', 'Aftermath', 'Cataclysm', 'Bane', 'Improved Shadow Bolt' },
   },
   MAGE = {
-    arcane = { 'Arcane Subtlety', 'Arcane Focus', 'Improved Arcane Missiles', 'Wand Specialization', 'Magic Absorption',
-      'Arcane Concentration', 'Magic Attunement', 'Improved Arcane Explosion', 'Arcane Resilience', 'Improved Mana Shield',
-      'Improved Counterspell', 'Arcane Meditation', 'Presence of Mind', 'Arcane Mind', 'Arcane Instability', 'Arcane Power' },
-    fire = { 'Improved Fireball', 'Impact', 'Ignite', 'Flame Throwing', 'Improved Fire Blast', 'Incineration',
-      'Improved Flamestrike', 'Pyroblast', 'Burning Soul', 'Improved Scorch', 'Improved Fire Ward', 'Master of Elements',
-      'Critical Mass', 'Blast Wave', 'Fire Power', 'Combustion' },
-    frost = { 'Frost Warding', 'Improved Frostbolt', 'Elemental Precision', 'Ice Shards', 'Frostbite', 'Improved Frost Nova',
-      'Permafrost', 'Piercing Ice', 'Cold Snap', 'Improved Blizzard', 'Arctic Reach', 'Frost Channeling', 'Shatter',
-      'Ice Block', 'Improved Cone of Cold', "Winter's Chill", 'Ice Barrier' },
+    arcane = { 'Arcane Power', 'Arcane Instability', 'Arcane Mind', 'Presence of Mind', 'Arcane Resilience', 'Arcane Meditation', 'Improved Counterspell', 'Arcane Shielding', 'Arcane Blast', 'Arcane Impact', 'Arcane Geometry', 'Missile Barrage', 'Arcane Concentration', 'Magic Absorption', 'Arcane Subtlety', 'Improved Channeling', 'Wand Specialization', 'Arcane Wrath' },
+    fire = { 'Combustion', 'Fire Power', 'Blast Wave', 'Critical Mass', 'Master of Elements', 'Heating Up', 'Improved Fire Ward', 'Improved Scorch', 'Burning Soul', 'Pyroblast', 'Improved Flamestrike', 'Impact', 'Flame Throwing', 'Ignite', 'Accelerant', 'Incineration', 'Improved Fire Blast' },
+    frost = { 'Ice Barrier', "Winter's Chill", 'Fingers of Frost', 'Improved Cone of Cold', 'Cold Snap', 'Ice Lance', 'Shatter', 'Ice Block', 'Arctic Reach', 'Improved Blizzard', 'Frost Channeling', 'Frostbite', 'Improved Frost Nova', 'Permafrost', 'Ice Shards', 'Precision', 'Improved Frostbolt', 'Frost Warding' },
   },
   PALADIN = {
-    holy = { 'Divine Strength', 'Divine Intellect', 'Spiritual Focus', 'Improved Seal of Righteousness', 'Healing Light',
-      'Consecration', 'Improved Lay on Hands', 'Unyielding Faith', 'Illumination', 'Improved Blessing of Wisdom',
-      'Divine Favor', 'Lasting Judgement', 'Holy Power', 'Holy Shock' },
-    prot = { 'Improved Devotion Aura', 'Redoubt', 'Precision', "Guardian's Favor", 'Toughness', 'Blessing of Kings',
-      'Improved Righteous Fury', 'Shield Specialization', 'Anticipation', 'Improved Hammer of Justice',
-      'Improved Concentration Aura', 'Blessing of Sanctuary', 'Reckoning', 'One-Handed Weapon Specialization', 'Holy Shield' },
-    ret = { 'Improved Blessing of Might', 'Benediction', 'Improved Judgement', 'Improved Seal of the Crusader', 'Deflection',
-      'Vindication', 'Conviction', 'Seal of Command', 'Pursuit of Justice', 'Eye for an Eye', 'Improved Retribution Aura',
-      'Two-Handed Weapon Specialization', 'Sanctity Aura', 'Vengeance', 'Repentance' },
+    holy = { "Light's Vigil", 'Holy Power', 'Holy Shock', 'Divine Precision', 'Divine Favor', 'Purifying Power', 'Illumination', 'Oath of Light', 'Healing Light', 'Improved Seals', 'Spiritual Focus', 'Holy Conduit', 'Reverence', 'Consecrated Ground', 'Infusion of Light', 'Divine Strength', 'Boundless Light' },
+    prot = { 'Divine Intellect', "Templar's Bulwark", 'Redoubt', 'Reckoning', 'Holy Shield', 'Toughness', 'Sacred Duty', 'Improved Hammer of Justice', 'Improved Righteous Fury', 'Anticipation', "Guardian's Favor", 'Precision', 'Stoicism', 'Shield Specialization', 'Shieldsworn', 'Swift Judgement', 'Iron Creed' },
+    ret = { 'Unyielding Faith', 'Unsealed Wrath', 'Vengeance', 'Repentance', 'Seal of Command', 'Two-Handed Weapon Specialization', 'Eye for an Eye', 'Pursuit of Justice', 'Sacred Arbiter', 'Sanctified Judgement', 'Vindication', 'Conviction', 'Improved Judgement', 'Benediction', 'Deflection', 'Champion of the Light', 'Turn Evil' },
   },
 }
 function G.treeSpec()
@@ -58,6 +41,13 @@ function G.treeSpec()
     local d = ns.Druid.spec()
     return d and ({ resto = 'resto', feral = 'feral', balance = 'balance' })[d] or nil
   end
+  -- Forever: strom talentu ve hre (3 vetve vedle sebe) -> vetev s nejvic body; stejne jako radce talentu
+  local BAND = { WARLOCK = { 'affli', 'demo', 'destro' }, MAGE = { 'arcane', 'fire', 'frost' }, PALADIN = { 'holy', 'prot', 'ret' } }
+  if BAND[cls] and ns.talentList and ns.Talents and ns.Talents.mainBand then
+    local mb = ns.Talents.mainBand()
+    if mb then return BAND[cls][mb] end
+  end
+  -- zalozne (stare API talentu): podle jmen talentu z Classicu
   local tr = TREES[cls]
   if not (tr and ns.talentsRead and ns.talent) then return nil end
   local best, bn = nil, 0
