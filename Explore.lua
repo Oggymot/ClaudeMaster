@@ -706,8 +706,18 @@ function X.quest(qid)
 
   -- 1) POSTUP: vzit -> splnit -> odevzdat
   out[#out + 1] = { head = 'Postup' }
+  local ftxt = R().fdjText and R().fdjText(qid)
+  if ftxt then
+    local t1 = ftxt:gsub('\n', ' ')
+    out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Book_09', title = t1, sub = 'popis z DungeonJournal (najed mysi = cely text)' }
+  end
   local g = giverOf(qid)
-  if g then out[#out + 1] = spotRow(ICON.give, g, me, '1. vzit quest') end
+  if g then out[#out + 1] = spotRow(ICON.give, g, me, '1. vzit quest')
+  else
+    local fp = R().fdjPoint and R().fdjPoint(qid, 'start')
+    if fp then out[#out + 1] = { icon = ICON.give, title = fp.label or 'zacatek questu', sub = '1. vzit quest - ' .. where(fp), p = fp,
+      right2 = yd(me and R().dist(me, fp.w)) } end
+  end
   local mobs, items = type(x[8]) == 'table' and x[8] or {}, type(x[10]) == 'table' and x[10] or {}
   local any = false
   for _, nid in ipairs(mobs) do
@@ -826,7 +836,14 @@ function X.quest(qid)
   end
   -- predpoklady mimo retez
   local pre = {}
-  for _, q in ipairs(type(x[3]) == 'table' and x[3] or {}) do if not inChain[q] then pre[#pre + 1] = q end end
+  local seenPre = {}
+  for _, q in ipairs(type(x[3]) == 'table' and x[3] or {}) do if not inChain[q] then pre[#pre + 1] = q seenPre[q] = true end end
+  -- DungeonJournal: predchozi questy (hlavne dungeonove retezy)
+  local fc = R().fdjChain and R().fdjChain(qid)
+  for _, st in ipairs(fc or {}) do
+    local q = type(st) == 'table' and tonumber(st.id)
+    if q and q ~= qid and not inChain[q] and not seenPre[q] and D.quest[q] then pre[#pre + 1] = q seenPre[q] = true end
+  end
   if #pre > 0 then
     out[#out + 1] = { head = 'Nejdriv musis mit hotove' }
     for _, q in ipairs(pre) do local r = qrow(q, me) if r then out[#out + 1] = r end end

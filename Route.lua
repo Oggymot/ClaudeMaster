@@ -453,7 +453,53 @@ local function xpFactor(qlvl)
 end
 -- XP questu z ForeverDB: u casti questu (hlavne level 50+) je hodnota 10x vetsi nez ve hre
 -- (Strange Sources 58000 vs 5800, median na levelu 60 66000 vs 6600). Nad 20000 -> deleno 10.
+------------------------------------------------------------------------------------------
+-- Addon DungeonJournal (ForeverDungeonJournal_NS), pokud je nainstalovany: overene XP questu,
+-- sdilitelnost questu a mista zacatku / odevzdani / cile u questu, ktere ForeverDB nezna
+------------------------------------------------------------------------------------------
+local function FDJ() local t = _G.ForeverDungeonJournal_NS return type(t) == 'table' and t or nil end
+R.FDJ = FDJ
+-- false = quest se neda sdilet, true = da, nil = nevime
+function R.shareable(qid)
+  local F = FDJ()
+  local a = F and type(F.QUEST_SHAREABILITY_AUDIT) == 'table' and F.QUEST_SHAREABILITY_AUDIT[qid]
+  if a == nil then return nil end
+  return a == true
+end
+local function fdjPt(t)
+  if type(t) ~= 'table' then return nil end
+  local m, x, y = tonumber(t.mapID), tonumber(t.x), tonumber(t.y)
+  if not (m and x and y) then return nil end
+  x, y = math.floor(x * 1000 + 0.5), math.floor(y * 1000 + 0.5)
+  local w = world(m, x, y)
+  return w and { map = m, x = x, y = y, w = w, label = t.label } or nil
+end
+-- kind: 'start' / 'end' / 'obj'
+function R.fdjPoint(qid, kind)
+  local F = FDJ()
+  if not (F and qid) then return nil end
+  local d = type(F.QUEST_PREREQ_DETAILS) == 'table' and F.QUEST_PREREQ_DETAILS[qid]
+  d = type(d) == 'table' and d or {}
+  if kind == 'start' then return fdjPt(d.map) or fdjPt(type(F.QUEST_START_MAPS) == 'table' and F.QUEST_START_MAPS[qid]) or fdjPt(d.hubMap)
+  elseif kind == 'end' then return fdjPt(d.turninMap)
+  else return fdjPt(d.objectiveMap) end
+end
+-- predchozi questy podle DungeonJournal: { {id, name}, ... }
+function R.fdjChain(qid)
+  local F = FDJ()
+  local c = F and type(F.QUEST_PREREQ_CHAINS) == 'table' and F.QUEST_PREREQ_CHAINS[qid]
+  return type(c) == 'table' and c or nil
+end
+function R.fdjText(qid)
+  local F = FDJ()
+  local d = F and type(F.QUEST_PREREQ_DETAILS) == 'table' and F.QUEST_PREREQ_DETAILS[qid]
+  return type(d) == 'table' and type(d.objective) == 'string' and d.objective or nil
+end
 function R.dbXP(qid)
+  -- DungeonJournal ma XP overene ve WoW Forever
+  local F = FDJ()
+  local fx = F and type(F.FOREVER_QUEST_XP_FALLBACK) == 'table' and tonumber(F.FOREVER_QUEST_XP_FALLBACK[qid])
+  if fx then return fx end
   local r = DB and DB.qrw and DB.qrw[qid]
   local xp = type(r) == 'table' and tonumber(r[2]) or nil
   if not xp then return nil end
@@ -691,6 +737,7 @@ local fullPend = false
 function R.askShare(qid, who)
   local D = ns.Duo
   if not (qid and D and D.rawSend) then return end
+  if R.shareable(qid) == false then ns.say('Tenhle quest se sdilet neda (DungeonJournal) - musis si ho vzit sam(a).') return end
   D.rawSend('RS^' .. qid)
   ns.say(('Pozadal(a) jsem %s o sdileni questu.'):format(who or 'partaka'))
 end
@@ -866,10 +913,12 @@ function R.plan()
           if ins and ins.p and ins.p.w then p, d, k = ins.p, dist(pos, ins.p.w), k2 break end
         end
       end
+      if not p then p = R.fdjPoint(s.q.id, 'end') d = p and dist(pos, p.w) end
       if not p then p, d = dngEntrance(s.q.id, pos) end
       return p, d, k
     end
     local p, d = objective(s.q.id, pos)
+    if not p then p = R.fdjPoint(s.q.id, 'obj') d = p and dist(pos, p.w) end
     if not p then p, d = dngEntrance(s.q.id, pos) end
     -- misto plneni nezname: aspon NPC na odevzdani / zadavatel (zona sedi) - poznamka v tooltipu
     if not p then
@@ -877,6 +926,7 @@ function R.plan()
       for _, k2 in ipairs(DB.qe[s.q.id] or {}) do keys[#keys + 1] = k2 end
       for _, k2 in ipairs(DB.qg[s.q.id] or {}) do keys[#keys + 1] = k2 end
       p, d = nearest(keys, pos)
+      if not p then p = R.fdjPoint(s.q.id, 'end') or R.fdjPoint(s.q.id, 'start') d = p and dist(pos, p.w) end
       if p then s.approx = true end
     end
     return p, d
@@ -2001,7 +2051,7 @@ local function collect()
           if bind then tt.hearth = bind .. (left > 0 and (' |cff9aa6b8(za ' .. mins(left) .. ')|r') or ' |cff40ff60(pripraven)|r') end
         end
         -- quest ma jen partak: pozadat o sdileni
-        local shareFrom = (not s.mine) and others[1] or nil
+        local shareFrom = (not s.mine) and R.shareable(s.q.id) ~= false and others[1] or nil
         tt.share = shareFrom
         -- elitni / dungeon: lebka
         local qtag = R.questTag(s.q.id)
