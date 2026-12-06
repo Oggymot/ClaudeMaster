@@ -1947,8 +1947,8 @@ local function buy()
   refresh()
 end
 -- Suroviny (commodities): hra nejdriv rekne cenu (Start), pak se potvrzuje (Confirm, jen na klik).
--- Boti vykupuji nejlevnejsi kusy -> cena zastara a potvrzeni selze. Proto cenu drzime cerstvou
--- (zjistuje se sama kazde 3 s a hned po chybe), takze kazdy klik je rovnou pokus o nakup.
+-- Forever dovoli obe jen na klik: 1. klik zjisti cenu, 2. klik koupi. Kdyz boti mezitim vykoupi
+-- nejlevnejsi kusy, potvrzeni selze a dalsi klik zjisti novou cenu (bez okna a bez Buy).
 local quote, qWait, fails, comPend = nil, nil, 0, nil
 function comReset() quote, qWait, fails, comPend = nil, nil, 0, nil end
 local function comNeed() local w = want() if w then return math.max(0, w - boughtQ) end return 1 end
@@ -1972,13 +1972,12 @@ local function comDone(ok)
     fails = fails + 1
   end
   quote = nil
-  requote()
   refresh()
 end
 function comRefresh()
   local raw = C.ahRaw
-  -- zmenil se pocet kusu -> rovnou zjistit cenu pro novy pocet (at dalsi klik uz kupuje)
-  if quote and quote.qty ~= comNeed() and not qWait and not comPend then quote = nil requote() end
+  -- zmenil se pocet kusu -> cena neplati, dalsi klik zjisti novou
+  if quote and quote.qty ~= comNeed() and not comPend then quote = nil end
   local w = want()
   local lim = parseCoin(bf.max:GetText())
   bf.title:SetText('Rychly nakup: ' .. (itemName(raw.id) or '?'))
@@ -2003,7 +2002,7 @@ function comRefresh()
   elseif qWait then
     bf.btn:SetText('Zjistuji cenu...') bf.btn:Disable() bf.text:SetText(status)
   else
-    bf.btn:SetText('Zjistit cenu') bf.btn:Enable()
+    bf.btn:SetText(fails > 0 and 'Zjistit novou cenu' or 'Zjistit cenu') bf.btn:Enable()
     bf.text:SetText(status .. (w and '' or '  |cff9aa6b8(vypln Kusu, jinak 1 ks na klik)|r'))
   end
   local host = _G.AuctionHouseFrame or _G.AuctionFrame
@@ -2012,11 +2011,11 @@ end
 function comBuy()
   if comPend then return end
   local w = want()
-  if w and boughtQ >= w then boughtQ, fails = 0, 0 requote() refresh() return end
+  if w and boughtQ >= w then boughtQ, fails = 0, 0 refresh() return end
   local A = C_AuctionHouse
   local lim = parseCoin(bf.max:GetText())
   -- kusu se mezitim zmenilo -> nova cena
-  if quote and quote.qty ~= comNeed() then quote = nil end
+  if quote and (quote.qty ~= comNeed() or GetTime() - quote.at > 15) then quote = nil end
   if not quote or (lim and quote.total / math.max(1, quote.qty) > lim + 0.01) or not (A and A.ConfirmCommoditiesPurchase) then
     quote = nil requote() refresh() return
   end
@@ -2027,15 +2026,6 @@ function comBuy()
   local mine = comPend
   C_Timer.After(4, function() if comPend == mine then comDone(false) end end)
   refresh()
-end
--- cenu drzet cerstvou, dokud je panel videt
-if C_Timer and C_Timer.NewTicker then
-  C_Timer.NewTicker(3, function()
-    local raw = C.ahRaw
-    if not (bf and bf:IsShown() and raw and raw.mode == 'com') or comPend then return end
-    if qWait and GetTime() - qWait.at < 3 then return end
-    if not quote or GetTime() - quote.at > 3 then requote() end
-  end)
 end
 local function build()
   local T = ns.THEME
@@ -2086,7 +2076,6 @@ function C.buyUpdate(e)
   if af and af:IsShown() then bf:SetPoint('TOPLEFT', af, 'BOTTOMLEFT', 0, -4)
   else local host = _G.AuctionHouseFrame or _G.AuctionFrame if host then bf:SetPoint('TOPLEFT', host, 'TOPRIGHT', 8, -40) end end
   refresh()
-  if C.ahRaw.mode == 'com' and not (quote or qWait or comPend) then requote() refresh() end
 end
 local bev = CreateFrame('Frame')
 for _, e in ipairs({ 'AUCTION_HOUSE_PURCHASE_COMPLETED', 'AUCTION_HOUSE_SHOW_ERROR', 'UI_ERROR_MESSAGE', 'PLAYER_MONEY' }) do
