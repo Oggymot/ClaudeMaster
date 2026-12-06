@@ -16,18 +16,18 @@ ns.Gear = G
 -- Hodnoty { na lvl 45, na lvl 60 } se prolinaji podle levelu (pod 45 klesaji). Odvozeno z
 -- MythicSim Forever enginu (spell power = 1, u melee sila = 1): crit/hit rostou s gearem a levelem.
 G.SPECS = {
-  frost = { label = 'Frost Mage', sp = 1, frostsp = 1, int = { 0.15, 0.25 }, spi = { 0.05, 0.1 }, sta = 0.2,
+  frost = { label = 'Frost Mage', sppen = 0.3, sp = 1, frostsp = 1, int = { 0.15, 0.25 }, spi = { 0.05, 0.1 }, sta = 0.2,
     spcrit = { 4.1, 10 }, sphit = { 4.8, 13 }, mp5 = 1, armor = 0.003 },
-  arcane = { label = 'Arcane Mage', sp = 1, arcanesp = 1, int = { 0.4, 0.7 }, spi = 0.1, sta = 0.2,
+  arcane = { label = 'Arcane Mage', sppen = 0.3, sp = 1, arcanesp = 1, int = { 0.4, 0.7 }, spi = 0.1, sta = 0.2,
     spcrit = { 4, 9 }, sphit = { 4.5, 12 }, mp5 = 1.2, armor = 0.003 },
-  fire = { label = 'Fire Mage', sp = 1, firesp = 1, int = { 0.15, 0.25 }, spi = 0.05, sta = 0.2,
+  fire = { label = 'Fire Mage', sppen = 0.3, sp = 1, firesp = 1, int = { 0.15, 0.25 }, spi = 0.05, sta = 0.2,
     spcrit = { 5, 11 }, sphit = { 4.8, 13 }, mp5 = 1, armor = 0.003 },
-  affli = { label = 'Affliction Warlock', sp = 1, shadowsp = 1, int = { 0.25, 0.3 }, spi = { 0.2, 0.25 }, sta = 0.4,
+  affli = { label = 'Affliction Warlock', sppen = 0.3, sp = 1, shadowsp = 1, int = { 0.25, 0.3 }, spi = { 0.2, 0.25 }, sta = 0.4,
     spcrit = { 1.5, 4 }, sphit = { 3.5, 11 }, mp5 = 0.6, armor = 0.003 },
-  demo = { label = 'Demonology Warlock', sp = 1, shadowsp = 0.9, firesp = 0.2, int = { 0.25, 0.3 }, spi = 0.2, sta = 0.5,
+  demo = { label = 'Demonology Warlock', sppen = 0.3, sp = 1, shadowsp = 0.9, firesp = 0.2, int = { 0.25, 0.3 }, spi = 0.2, sta = 0.5,
     spcrit = { 2.5, 6 }, sphit = { 3.3, 11 }, mp5 = 0.6, armor = 0.005 },
   -- Forever: Destruction = ohen (Incinerate, Immolate, Conflagrate); stin jen Shadowburn / Searing... -> shadow skoro nic
-  destro = { label = 'Destruction Warlock', sp = 1, firesp = 0.9, shadowsp = 0.1, int = { 0.25, 0.3 },
+  destro = { label = 'Destruction Warlock', sppen = 0.3, sp = 1, firesp = 0.9, shadowsp = 0.1, int = { 0.25, 0.3 },
     spi = { 0.2, 0.2 }, sta = 0.35, spcrit = { 2.9, 8 }, sphit = { 3.3, 11 }, mp5 = 0.6, armor = 0.002 },
   -- ret (sila = 1 = 2 AP): spell power ~ 2 AP (Righteousness, Holy Strike, Judgement, Consecration)
   ret = { label = 'Retribution Paladin', str = 1, agi = 0.5, ap = 0.5, sp = 1, holysp = 1, sta = 0.4, int = 0.15,
@@ -35,7 +35,7 @@ G.SPECS = {
   prot = { label = 'Protection Paladin', sta = 1, armor = 0.06, def = 1.2, block = 0.5, str = 0.7, agi = 0.6, dodge = 12,
     parry = 10, sp = 0.6, holysp = 0.6, int = 0.2, dps = 2, hit = 6 },
   holy = { label = 'Holy Paladin', heal = 1, sp = 1, int = 0.8, mp5 = 2, spcrit = 8, spi = 0.2, sta = 0.2, armor = 0.003 },
-  balance = { label = 'Balance Druid', sp = 1, natsp = 0.7, arcanesp = 0.3, int = 0.3, spi = 0.2, sta = 0.2,
+  balance = { label = 'Balance Druid', sppen = 0.3, sp = 1, natsp = 0.7, arcanesp = 0.3, int = 0.3, spi = 0.2, sta = 0.2,
     spcrit = { 4, 9 }, sphit = { 4.5, 11 }, mp5 = 1, armor = 0.003 },
   -- resto: heal = 1; spirit (regenerace pri castu, Bloom talent) a int drzi manu, mp5 hodne
   resto = { label = 'Restoration Druid', heal = 1, sp = 0.9, int = 0.6, spi = 0.55, mp5 = 1.8, spcrit = 6, sta = 0.2,
@@ -47,7 +47,7 @@ G.SPECS = {
     sta = 0.5, spi = 0.2, mp5 = 1, crit = 5, spcrit = 3, armor = 0.01, dps = 3 },
   shresto = { label = 'Restoration Shaman', heal = 1, sp = 0.6, int = 0.75, mp5 = 2, spcrit = 6, spi = 0.2, sta = 0.2,
     armor = 0.003 },
-  shele = { label = 'Elemental Shaman', sp = 1, natsp = 0.8, firesp = 0.2, int = { 0.25, 0.4 }, spi = 0.1, sta = 0.2,
+  shele = { label = 'Elemental Shaman', sppen = 0.3, sp = 1, natsp = 0.8, firesp = 0.2, int = { 0.25, 0.4 }, spi = 0.1, sta = 0.2,
     spcrit = { 4, 9 }, sphit = { 4.5, 11 }, mp5 = 1, armor = 0.003 },
   shenh = { label = 'Enhancement Shaman', str = 1, agi = 0.9, ap = 0.5, sta = 0.4, int = 0.2, crit = 12, hit = 11, dps = 5,
     armor = 0.01, sp = 0.2 },
@@ -143,6 +143,8 @@ local function parseLine(t, st)
   v = t:match('dodge an attack by (%d+)') if v then st.dodge = (st.dodge or 0) + num(v) return end
   v = t:match('parry an attack by (%d+)') if v then st.parry = (st.parry or 0) + num(v) return end
   v = t:match('block attacks with a shield by (%d+)') if v then st.blockpct = (st.blockpct or 0) + num(v) return end
+  v = t:match('pierce (%d+) [Mm]agical [Rr]esistance') or t:match('[Ss]pell [Pp]enetration by (%d+)')
+  if v then st.sppen = (st.sppen or 0) + num(v) return end
   v = t:match('[Ss]pell [Dd]amage by up to (%d+)') or t:match('[Ss]pell [Pp]ower by (%d+)')
   if v then st.sp = (st.sp or 0) + num(v) return end
   local lo = t:lower()
@@ -254,10 +256,16 @@ function G.parse(data)
     if type(r) == 'string' and isRed(l.rightColor) then blocked = true end   -- napr. "Plate" cervene = neumis
   end
   if set and #set.b > 0 then
-    -- aktivni bonusy bez znameho prahu: posledni aktivni = prave tolik kusu, kolik nosis (ten by se ztratil)
-    local act = {}
-    for _, b in ipairs(set.b) do if b.active and not b.th then act[#act + 1] = b end end
-    for i, b in ipairs(act) do b.th = (i == #act) and set.k or math.max(1, set.k - 1) b.guess = true end
+    -- aktivni bonusy bez znameho prahu: bonusy jsou v tooltipu serazene podle prahu -> odzadu:
+    -- posledni aktivni nejvys = tolik kusu, kolik nosis; pred bonusem se znamym prahem N je nejvys N-1
+    local cur = set.k
+    for i = #set.b, 1, -1 do
+      local b = set.b[i]
+      if b.active then
+        if b.th then cur = math.min(cur, b.th - 1)
+        else b.th = math.max(1, cur) b.guess = true cur = cur - 1 end
+      end
+    end
     SETOF[st] = set fl.set = set
   end
   return st, blocked, reqLvl, fl
