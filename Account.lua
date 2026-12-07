@@ -2,7 +2,7 @@
 --  * sklad: co ma kazda postava v batozich a v bance -> tooltip itemu "mas i: Oggy 20 (banka 5)"
 --  * profily nastaveni: /cm profil ulozit|nacist|smazat <jmeno>, /cm profil (seznam)
 local ADDON, ns = ...
-if not ns.enabled then return end
+-- sklad (batohy / banka) se uklada u kazde postavy, i u tridy, pro kterou addon jinak nic nedela
 local pc, safe, safeNum = ns.pc, ns.safe, ns.safeNum
 
 local A = {}
@@ -92,6 +92,7 @@ f:SetScript('OnEvent', function(_, e)
   pend = true
   C_Timer.After(1, function() pend = false pcall(A.scan, bankOpen) end)
 end)
+if not ns.enabled then return end
 -- tooltip itemu: kde dalsi kusy jsou
 local function onItem(tt, data)
   if not (ns.db and ns.db.altTips ~= false) then return end

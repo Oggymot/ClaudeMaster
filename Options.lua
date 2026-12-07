@@ -726,7 +726,8 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
       elseif not c.bank then when = ', |cffff8855banku tahle postava jeste neotevrela|r' end
     end
     status.fs:SetText(('%d druhu itemu%s%s%s'):format(total, filt ~= '' and (' (zobrazeno ' .. #list .. ')') or '', when,
-      #chars > 1 and ('   |cff8a93a6postav s bankou: ' .. #chars .. '|r') or ''))
+      #chars > 1 and ('   |cff8a93a6postava ' .. ci .. ' z ' .. #chars .. '|r')
+        or '   |cff8a93a6(dalsi postavy se objevi, az se za ne jednou prihlasis)|r'))
     status.fit()
     p.layout() p.upd()
     -- nektere itemy hra jeste nenacetla -> prekreslit za chvili
