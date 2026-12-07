@@ -299,7 +299,7 @@ PAGES[#PAGES + 1] = { key = 'panel', name = 'Panel', icon = 'Interface\\Icons\\I
     function() return db.summary end, function(v) db.summary = v end))
   if ns.class == 'DRUID' then
     p.add(checkbox(p.c, 'Threat metr v bear forme', 'Lista nad panelem: jak blizko je dalsi clen party k tvemu aggru.',
-      function() return db.threatBar ~= false end, function(v) db.threatBar = (not v) and false or nil end))
+      function() return db.threatBar ~= false end, function(v) db.threatBar = v end))
   end
 
   p.section('Tlacitko u minimapy')
@@ -387,21 +387,21 @@ PAGES[#PAGES + 1] = { key = 'party', name = 'Parta', icon = 'Interface\\Icons\\A
   p.add(checkbox(p.c, 'Sdilet aktivni quest s partou', 'Kdyz nekdo v parte (s ClaudeMasterem) aktivuje quest, aktivuje se i ostatnim, kteri ho maji v logu.',
     function() return db.partyFocus ~= false end, function(v) db.partyFocus = v end))
   p.add(checkbox(p.c, 'Sipka sama na dalsi krok trasy', 'Kdyz splnis nebo odevzdas sledovany quest, sipka se prepne na dalsi krok trasy.',
-    function() return db.routeAutoNext ~= false end, function(v) db.routeAutoNext = (not v) and false or nil end))
+    function() return db.routeAutoNext ~= false end, function(v) db.routeAutoNext = v end))
   p.add(checkbox(p.c, 'Mazat sipku po dosazeni cile', 'Sipku, kterou nastavil addon, smaze, kdyz dorazis na misto (15 yd), promluvis s NPC u cile, splnis cil nebo odevzdas quest. Tvoje vlastni sipky nechava.',
-    function() return db.routeWpAuto ~= false end, function(v) db.routeWpAuto = (not v) and false or nil end))
+    function() return db.routeWpAuto ~= false end, function(v) db.routeWpAuto = v end))
   p.add(checkbox(p.c, 'Hlasit, kdyz partak dokonci quest', 'Zvuk a zprava v chatu, kdyz partak (s ClaudeMasterem) dokonci spolecny quest nebo ho odevzda driv nez ty.',
-    function() return db.routeNotify ~= false end, function(v) db.routeNotify = (not v) and false or nil end))
+    function() return db.routeNotify ~= false end, function(v) db.routeNotify = v end))
   p.add(checkbox(p.c, 'Vykricniky questu na mape', 'Na svetove mape barevne vykricniky u questu "Po ceste muzes vzit" z trasy (barva = obtiznost jako ve hre). Klik = sipka.',
-    function() return db.routeMapPins ~= false end, function(v) db.routeMapPins = (not v) and false or nil if ns.Route and ns.Route.mapPinsRefresh then pcall(ns.Route.mapPinsRefresh) end end))
+    function() return db.routeMapPins ~= false end, function(v) db.routeMapPins = v if ns.Route and ns.Route.mapPinsRefresh then pcall(ns.Route.mapPinsRefresh) end end))
   p.add(checkbox(p.c, 'Rudy a byliny na mape (podle profese)', 'Mas Mining / Herbalism: na mape (i OpenMap) uzly z ForeverDB. Okraj = sance: cervena = maly skill, oranzova / zluta / zelena = skill-up, seda = uz nic. Klik = sipka.',
-    function() return db.gatherPins ~= false end, function(v) db.gatherPins = (not v) and false or nil if ns.Gather then ns.Gather.refresh(true) end end))
+    function() return db.gatherPins ~= false end, function(v) db.gatherPins = v if ns.Gather then ns.Gather.refresh(true) end end))
   p.add(checkbox(p.c, 'Rudy a byliny i na minimape', 'Uzly v dosahu minimapy se stejnymi barvami jako na mape. Najeti = potrebny a tvuj skill.',
-    function() return db.gatherMini ~= false end, function(v) db.gatherMini = (not v) and false or nil end))
+    function() return db.gatherMini ~= false end, function(v) db.gatherMini = v end))
   p.add(checkbox(p.c, 'Ukazovat i sede uzly', 'Uzly, ktere uz skill nezvednou (porad z nich ale padaji suroviny).',
-    function() return db.gatherGrey ~= false end, function(v) db.gatherGrey = (not v) and false or nil if ns.Gather then ns.Gather.refresh(true) end end))
+    function() return db.gatherGrey ~= false end, function(v) db.gatherGrey = v if ns.Gather then ns.Gather.refresh(true) end end))
   p.add(checkbox(p.c, 'Vykricniky questu na minimape', 'Questy k vzeti v dosahu minimapy (stejne barvy jako na mape). Najeti = info o questu, klik = sipka.',
-    function() return db.routeMiniPins ~= false end, function(v) db.routeMiniPins = (not v) and false or nil end))
+    function() return db.routeMiniPins ~= false end, function(v) db.routeMiniPins = v end))
   p.add(checkbox(p.c, 'Pamet moba v tooltipu', 'V tooltipu nepritele: co si addon pamatuje (imunity, kouzla, utek).',
     function() return db.tipMob ~= false end, function(v) db.tipMob = v end))
 end }
@@ -550,27 +550,27 @@ end }
 PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\Icons\\INV_Misc_Bag_08', build = function(p, db)
   p.section('Obchodnik')
   p.add(checkbox(p.c, 'Automaticky opravit', 'U obchodnika, ktery umi opravovat, opravi vybaveni.',
-    function() return db.autoRepair ~= false end, function(v) db.autoRepair = (not v) and false or nil end))
+    function() return db.autoRepair ~= false end, function(v) db.autoRepair = v end))
   p.add(checkbox(p.c, 'Automaticky prodat sede veci', 'U obchodnika proda sedy junk. Ostatni oznacene veci prodas minci na okne obchodnika.',
-    function() return db.autoSell ~= false end, function(v) db.autoSell = (not v) and false or nil end))
+    function() return db.autoSell ~= false end, function(v) db.autoSell = v end))
   p.add(checkbox(p.c, 'Nabizet zasoby (jidlo, piti, reagencie, munice)', 'U obchodnika ukaze panel "Nakup" s jidlem a pitim pro tvuj level, '
     .. 'reagenciemi tvoji tridy a munici lovce (do 20 ks jidla / piti). Koupis jednim klikem.',
-    function() return db.supplies ~= false end, function(v) db.supplies = (not v) and false or nil end))
+    function() return db.supplies ~= false end, function(v) db.supplies = v end))
   p.add(checkbox(p.c, 'Pripominat trenera tridy', 'Po novem levelu napise, ktera kouzla se uz muzes u trenera naucit a za kolik '
     .. '(seznam si addon zapamatuje pri navsteve trenera).',
-    function() return db.trainerTip ~= false end, function(v) db.trainerTip = (not v) and false or nil end))
+    function() return db.trainerTip ~= false end, function(v) db.trainerTip = v end))
   p.add(checkbox(p.c, 'V tooltipu itemu: kolik maji dalsi postavy', 'Addon si pamatuje batohy a banku vsech tvych postav na uctu. V tooltipu itemu napise "Mas i: Oggy 20 (banka 5)".',
-    function() return db.altTips ~= false end, function(v) db.altTips = (not v) and false or nil end))
+    function() return db.altTips ~= false end, function(v) db.altTips = v end))
   p.add(checkbox(p.c, 'Respawn mobu', 'Addon se uci, za jak dlouho se moby na miste znovu objevi. V tooltipu moba "Respawn \226\137\1365 min", pri cisteni tabora varovani "Respawn: X asi za 15 s".',
-    function() return db.respawnOn ~= false end, function(v) db.respawnOn = (not v) and false or nil end))
+    function() return db.respawnOn ~= false end, function(v) db.respawnOn = v end))
   p.add(checkbox(p.c, 'Notifikace vlevo nahore (misto chatu)', 'Automaticke hlasky (respawn, partak dokoncil quest, trener, layer, nasazeno, opraveno...) jako male notifikace vlevo nahore. '
     .. 'Tahem za notifikaci je presunes, pravy klik zavre.',
-    function() return db.toasts ~= false end, function(v) db.toasts = (not v) and false or nil end))
+    function() return db.toasts ~= false end, function(v) db.toasts = v end))
   p.add(checkbox(p.c, 'Hlasit zmenu layeru', 'Zmena layeru (pozna podle questgiveru / obchodniku, layery v zone oznaci A, B, C...) a partak na jinem layeru (rekne hra). /cm layer = stav.',
-    function() return db.layerTips ~= false end, function(v) db.layerTips = (not v) and false or nil end))
+    function() return db.layerTips ~= false end, function(v) db.layerTips = v end))
   p.section('Vybaveni', 'Addon hodnoti itemy podle vah statu tveho buildu (zalozka Build).')
   p.add(checkbox(p.c, 'Sipky a hodnoceni v batohu a tooltipu', 'Zelena sipka = lepsi pro tebe, v tooltipu o kolik %.',
-    function() return db.gearTips ~= false end, function(v) db.gearTips = (not v) and false or nil
+    function() return db.gearTips ~= false end, function(v) db.gearTips = v
       if ns.Gear and ns.Gear.refreshBags then pcall(ns.Gear.refreshBags) end end))
   p.add(checkbox(p.c, 'Automaticky nasazovat lepsi veci', 'Mimo boj nasadi lepsi kus z batohu a napise do chatu, co vymenil. '
     .. 'Veci s neznamym efektem (Chance on hit apod.) necha na tobe.',
@@ -583,17 +583,17 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
   p.add(checkbox(p.c, 'Gear podle specu (dual spec)', 'Ke kazdemu specu si addon pamatuje, co mas na sobe. Po prepnuti specu '
     .. 'nabidne jednim klikem prehodit gear z batohu - ulozenou sadu, nebo nejlepsi kusy podle statu noveho specu '
     .. '(destro = ohen, affli = stin, tank / heal / dps). Rucne: /cm sada.',
-    function() return db.specGear ~= false end, function(v) db.specGear = (not v) and false or nil end))
+    function() return db.specGear ~= false end, function(v) db.specGear = v end))
   p.add(checkbox(p.c, 'V tooltipu i ostatni specy (offspec)', 'Pod porovnanim ukaze, o kolik by vec byla lepsi pro jine specy '
     .. 'tve tridy (proti jejich ulozene sade, jinak proti tomu, co mas na sobe). Takove veci addon neoznaci k prodeji.',
-    function() return db.offspecTips ~= false end, function(v) db.offspecTips = (not v) and false or nil end), 6, 24)
+    function() return db.offspecTips ~= false end, function(v) db.offspecTips = v end), 6, 24)
 
   p.add(checkbox(p.c, 'Pripominat Find Herbs / Find Minerals', 'Kdyz sledovani bylin nebo rud na minimape neni zapnute '
     .. '(typicky po smrti), ukaze se tip - klik ho zapne. Pravy klik na tip = skryt na 30 min.',
-    function() return db.trackHint ~= false end, function(v) db.trackHint = (not v) and false or nil end), 12)
+    function() return db.trackHint ~= false end, function(v) db.trackHint = v end), 12)
   p.add(checkbox(p.c, 'Kempy: co kemp dava a jestli se ti hodi', 'U ohne ukaze okenko s bonusy kempu (Camp Benefits) a u kazdeho, '
     .. 'jestli se ti hodi podle vah statu. V tooltipu vybaveni kempu napise jeho bonus, kdyz ho addon uz nekdy videl.',
-    function() return db.campTip ~= false end, function(v) db.campTip = (not v) and false or nil
+    function() return db.campTip ~= false end, function(v) db.campTip = v
       if ns.Camp then pcall(ns.Camp.update) end end), 12)
   p.section('Questy pod minimapou')
   p.add(checkbox(p.c, 'Jen questy z aktualni oblasti', 'Seznam ukaze jen questy z mista, kde jsi.',
@@ -602,10 +602,10 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
     function() return db.questSort == true end, function(v) db.questSort = v questsUpd() end))
   p.add(checkbox(p.c, 'Varovat pred odletem', 'Pri otevreni mapy letu napise, ktere questy v teto oblasti jeste zbyva odevzdat '
     .. 'nebo dokoncit (potrebuje addon ForeverDB).',
-    function() return db.routeWarn ~= false end, function(v) db.routeWarn = (not v) and false or nil end))
+    function() return db.routeWarn ~= false end, function(v) db.routeWarn = v end))
   p.add(checkbox(p.c, 'Pomocnik pro levelovani profesi', 'U okna profese tlacitko, ktere vybere recept s nejlepsim skillupem a jednim klikem vyrobi davku; '
     .. 'k tomu co vyrabet pak a co chybi (klik = kde sehnat). /cm profese = vypis.',
-    function() return db.craftHelp ~= false end, function(v) db.craftHelp = (not v) and false or nil end))
+    function() return db.craftHelp ~= false end, function(v) db.craftHelp = v end))
   p.row(button(p.c, 'Trasa questu', 130, function() if ns.Route then ns.Route.toggle() end end,
     'Poradi zastavek s nejkratsi cestou, navazujici questy a questy po ceste (/cm trasa). Potrebuje addon ForeverDB.'))
   p.row(button(p.c, 'Zobrazit / skryt questy', 170, function() if ns.Quests then ns.Quests.toggle('') end end, '/cm questy'),
