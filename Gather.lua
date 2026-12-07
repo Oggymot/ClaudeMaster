@@ -174,13 +174,13 @@ local function pin(i, canvas)
 end
 local function hideAll() for _, b in ipairs(pins) do b:Hide() end end
 local tried = false
-function GA.refresh()
-  hideAll()
+local lastState
+local function doRefresh()
   local WM = WorldMapFrame
-  if not (WM and WM:IsShown() and WM.GetCanvas and WM.GetMapID) or not ns.db or ns.db.gatherPins == false then return end
+  if not (WM and WM:IsShown() and WM.GetCanvas and WM.GetMapID) or not ns.db or ns.db.gatherPins == false then hideAll() lastState = nil return end
   local profs = {}
   for _, p in ipairs({ H, M }) do if mySkill(p) then profs[#profs + 1] = p end end
-  if #profs == 0 then return end
+  if #profs == 0 then hideAll() lastState = nil return end
   -- ForeverDB: nacist (jednou, mimo boj)
   if not (R() and R().DB and R().DB()) then
     if tried or InCombatLockdown() or not (R() and R().load) then return end
@@ -217,22 +217,35 @@ function GA.refresh()
   local lvl = canvas:GetFrameLevel() + 1900
   if om and OM.ArtTopLevel then local a = safeNum(pc(OM.ArtTopLevel)) if a then lvl = math.max(lvl, a + 5) end end
   local showGrey = ns.db.gatherGrey ~= false
+  -- stejny stav (posun mapy uvnitr tychz zon, stejny zoom a skill) -> piny uz stoji, nic neprepocitavat
+  local zk = {}
+  for z in pairs(zones) do zk[#zk + 1] = z end
+  table.sort(zk)
+  local state = table.concat(zk, ',') .. '|' .. math.floor(sc * 20) .. '|' .. tostring(om) .. '|' .. mapID .. '|' .. tostring(showGrey)
+  for _, pr in ipairs(profs) do state = state .. '|' .. (mySkill(pr) or 0) end
+  if state == lastState then return end
+  lastState = state
+  hideAll()
   local n, placed = 0, {}
   for _, prof in ipairs(profs) do
     local sk = mySkill(prof) or 0
     for _, p in ipairs(build(prof) or {}) do
-      if n >= 600 then break end
+      if n >= 300 then break end
       if p.zone and zones[p.zone] then
         local req = GA.req(p.name)
         if showGrey or not req or sk < req + 100 then
           local x, y
           if om then
-            x, y = pc(OM.CanvasFromWorldPos, p.c, p.x, p.y)
-            x, y = safeNum(x), safeNum(y)
+            -- poloha na spojene mape se nemeni: spocitat jednou
+            if p.cx == nil then
+              local cx, cy = pc(OM.CanvasFromWorldPos, p.c, p.x, p.y)
+              p.cx, p.cy = safeNum(cx) or false, safeNum(cy) or false
+            end
+            x, y = p.cx or nil, p.cy or nil
           else
             x, y = p.zx, p.zy
           end
-          local key = x and y and (math.floor(x * W * sc / 8) .. ':' .. math.floor(y * Hh * sc / 8))
+          local key = x and y and (math.floor(x * W * sc / 14) .. ':' .. math.floor(y * Hh * sc / 14))
           if key and not placed[key] then
             placed[key] = true
             n = n + 1
@@ -250,6 +263,16 @@ function GA.refresh()
       end
     end
   end
+end
+
+-- prekresleni nejvys 4x za sekundu (posun / zoom mapy posila udalosti porad dokola)
+local pend = false
+function GA.refresh(force)
+  if force then lastState = nil end
+  if pend then return end
+  pend = true
+  local function run() pend = false pcall(doRefresh) end
+  if C_Timer then C_Timer.After(0.25, run) else run() end
 end
 
 ------------------------------------------------------------------------------------------
@@ -353,8 +376,8 @@ do
     local WM = WorldMapFrame
     if hooked or not WM then return end
     hooked = true
-    WM:HookScript('OnShow', function() pcall(GA.refresh) end)
-    WM:HookScript('OnHide', hideAll)
+    WM:HookScript('OnShow', function() GA.refresh(true) end)
+    WM:HookScript('OnHide', function() hideAll() lastState = nil end)
     if WM.OnMapChanged then hooksecurefunc(WM, 'OnMapChanged', function() pcall(GA.refresh) end) end
     local acc, lastSc = 0, nil
     WM:HookScript('OnUpdate', function(_, el)
@@ -371,7 +394,10 @@ do
     omHooked = true
     local owner = {}
     pcall(OM.RegisterCallback, owner, 'OpenMap_ViewChanged', function() pcall(GA.refresh) end)
-    pcall(OM.RegisterCallback, owner, 'OpenMap_StitchedChanged', function() pcall(GA.refresh) end)
+    pcall(OM.RegisterCallback, owner, 'OpenMap_StitchedChanged', function()
+      for _, l in pairs(pts) do for _, p in ipairs(l) do p.cx, p.cy = nil, nil end end
+      GA.refresh(true)
+    end)
   end
   local f = CreateFrame('Frame')
   pcall(f.RegisterEvent, f, 'PLAYER_ENTERING_WORLD')
@@ -381,7 +407,7 @@ do
     if WorldMapFrame then hook() end
     hookOM()
     if ev == 'SKILL_LINES_CHANGED' and GA.resetMini then GA.resetMini() end
-    if ev == 'SKILL_LINES_CHANGED' and WorldMapFrame and WorldMapFrame:IsShown() then pcall(GA.refresh) end
+    if ev == 'SKILL_LINES_CHANGED' and WorldMapFrame and WorldMapFrame:IsShown() then GA.refresh(true) end
   end)
 end
 

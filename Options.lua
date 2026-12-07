@@ -395,11 +395,11 @@ PAGES[#PAGES + 1] = { key = 'party', name = 'Parta', icon = 'Interface\\Icons\\A
   p.add(checkbox(p.c, 'Vykricniky questu na mape', 'Na svetove mape barevne vykricniky u questu "Po ceste muzes vzit" z trasy (barva = obtiznost jako ve hre). Klik = sipka.',
     function() return db.routeMapPins ~= false end, function(v) db.routeMapPins = (not v) and false or nil if ns.Route and ns.Route.mapPinsRefresh then pcall(ns.Route.mapPinsRefresh) end end))
   p.add(checkbox(p.c, 'Rudy a byliny na mape (podle profese)', 'Mas Mining / Herbalism: na mape (i OpenMap) uzly z ForeverDB. Okraj = sance: cervena = maly skill, oranzova / zluta / zelena = skill-up, seda = uz nic. Klik = sipka.',
-    function() return db.gatherPins ~= false end, function(v) db.gatherPins = (not v) and false or nil if ns.Gather then pcall(ns.Gather.refresh) end end))
+    function() return db.gatherPins ~= false end, function(v) db.gatherPins = (not v) and false or nil if ns.Gather then ns.Gather.refresh(true) end end))
   p.add(checkbox(p.c, 'Rudy a byliny i na minimape', 'Uzly v dosahu minimapy se stejnymi barvami jako na mape. Najeti = potrebny a tvuj skill.',
     function() return db.gatherMini ~= false end, function(v) db.gatherMini = (not v) and false or nil end))
   p.add(checkbox(p.c, 'Ukazovat i sede uzly', 'Uzly, ktere uz skill nezvednou (porad z nich ale padaji suroviny).',
-    function() return db.gatherGrey ~= false end, function(v) db.gatherGrey = (not v) and false or nil if ns.Gather then pcall(ns.Gather.refresh) end end))
+    function() return db.gatherGrey ~= false end, function(v) db.gatherGrey = (not v) and false or nil if ns.Gather then ns.Gather.refresh(true) end end))
   p.add(checkbox(p.c, 'Vykricniky questu na minimape', 'Questy k vzeti v dosahu minimapy (stejne barvy jako na mape). Najeti = info o questu, klik = sipka.',
     function() return db.routeMiniPins ~= false end, function(v) db.routeMiniPins = (not v) and false or nil end))
   p.add(checkbox(p.c, 'Pamet moba v tooltipu', 'V tooltipu nepritele: co si addon pamatuje (imunity, kouzla, utek).',
