@@ -1015,7 +1015,7 @@ local HELP = {
   '/cm profese - vypis okna profese (pri otevrene profesi)',
   '/cm uklid - co v batohu prodat / zahodit',
   '/cm sada - prehodit gear z batohu na aktualni spec (dual spec)',
-  '/cm banka - co mas v bance (i daleko od banky)',
+  '/cm banka - banka a batohy vsech postav (i daleko od banky)',
   '/cm aukce - vypsat nabidky z aukce, jak je posila server (ladeni rychleho nakupu)',
   '/cm profil - profily nastaveni (ulozit / nacist / smazat <jmeno>) pro vsechny postavy',
   '/cm layer - na jakem layeru jsi ty a partak',

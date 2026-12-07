@@ -612,23 +612,27 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
     button(p.c, 'Sdilet questy s partou', 170, function() if ns.Quests and ns.Quests.shareAll then ns.Quests.shareAll() end end, '/cm sdilej'))
 end }
 
-PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka', icon = 'Interface\\Icons\\INV_Misc_Bag_10_Blue', build = function(p, db)
-  p.section('Banka', 'Co mas v bance - i kdyz u ni nejsi. Addon si banku zapamatuje pri kazdem otevreni. Najeti = tooltip, Shift+klik = odkaz do chatu.')
+PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\Icons\\INV_Misc_Bag_10_Blue', build = function(p, db)
+  p.section('Banka a batohy', 'Co mas v bance a v batozich vsech postav na uctu - i kdyz u banky nejsi nebo hrajes za jinou postavu. Banka se uklada pri kazdem otevreni, batohy prubezne. Najeti = tooltip, Shift+klik = odkaz do chatu.')
   local A = ns.Account
   local pc = ns.pc
   local status = p.note('', 11)
   -- postava + hledani
   local chars, ci = {}, 1
-  local who = button(p.c, 'Postava', 170, function() end, 'Klik = dalsi postava na uctu (s ulozenou bankou).')
+  local who = button(p.c, 'Postava', 150, function() end, 'Klik = dalsi postava na uctu.')
+  local MODES = { { 'bank', 'Banka' }, { 'bags', 'Batohy' }, { 'both', 'Banka + batohy' } }
+  local mi = 1
+  for i, m in ipairs(MODES) do if m[1] == db.bankView then mi = i end end
+  local modeB = button(p.c, 'Banka', 120, function() end, 'Klik = banka / batohy / oboji.')
   local eb = CreateFrame('EditBox', nil, p.c, 'BackdropTemplate')
-  eb:SetSize(math.max(120, CW - 190), 24) eb:SetAutoFocus(false)
+  eb:SetSize(math.max(120, CW - 300), 24) eb:SetAutoFocus(false)
   eb:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
   eb:SetBackdropColor(0, 0, 0, 0.55) eb:SetBackdropBorderColor(0.3, 0.34, 0.42, 1)
   eb:SetFont(FONT, 12, '') eb:SetTextInsets(8, 8, 0, 0) eb:SetTextColor(1, 1, 1)
   eb.hint = label(eb, 'Hledat v bance...', 11, 0.5, 0.52, 0.58) eb.hint:SetPoint('LEFT', 8, 0)
   eb:SetScript('OnEscapePressed', function() eb:ClearFocus() end)
   eb:SetScript('OnEnterPressed', function() eb:ClearFocus() end)
-  p.row(who, eb)
+  p.row(who, modeB, eb)
   -- mrizka ikon
   local grid = CreateFrame('Frame', nil, p.c) grid:SetSize(CW, 10)
   p.add(grid, 8)
@@ -647,7 +651,8 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka', icon = 'Interface\\Icons\\IN
       if not self.id then return end
       GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
       pcall(GameTooltip.SetItemByID, GameTooltip, self.id)
-      GameTooltip:AddLine(('V bance: %d'):format(self.n or 0), 0.4, 0.8, 1)
+      if (self.bk or 0) > 0 then GameTooltip:AddLine(('V bance: %d'):format(self.bk), 0.4, 0.8, 1) end
+      if (self.bg or 0) > 0 then GameTooltip:AddLine(('V batozich: %d'):format(self.bg), 0.4, 0.8, 1) end
       GameTooltip:Show()
     end)
     b:SetScript('OnLeave', function() GameTooltip:Hide() end)
@@ -673,20 +678,27 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka', icon = 'Interface\\Icons\\IN
     if ci > #chars then ci = 1 end
     local c = chars[ci]
     who.text:SetText(c and ('Postava: ' .. c.name) or 'Postava: -')
+    local mode = MODES[mi][1]
+    modeB.text:SetText(MODES[mi][2])
     for _, b in ipairs(cells) do b:Hide() end
     if not c then
-      status.fs:SetText('Banka zatim neni ulozena - otevri ji jednou u bankere.')
+      status.fs:SetText('Zatim nic ulozeno.')
       status.fit() grid:SetHeight(1) p.layout() return
     end
     local filt = (eb:GetText() or ''):lower()
     eb.hint:SetShown(filt == '' and not eb:HasFocus())
     local list, total, missing = {}, 0, false
-    for id, n in pairs(c.bank) do
+    local src = {}
+    if mode ~= 'bags' then for id, n in pairs(c.bank or {}) do src[id] = { (src[id] or {})[1] or 0, n } end end
+    if mode ~= 'bank' then for id, n in pairs(c.bags or {}) do src[id] = { n, (src[id] or {})[2] or 0 } end end
+    for id, e in pairs(src) do
+      local bg, bk = e[1] or 0, e[2] or 0
+      local n = bg + bk
       local name, q, typ, tex = info(id)
       if not name then missing = true end
       total = total + 1
       if filt == '' or (name and name:lower():find(filt, 1, true)) then
-        list[#list + 1] = { id = id, n = n, name = name or ('#' .. id), q = q or 1, typ = typ or '~', tex = tex }
+        list[#list + 1] = { id = id, n = n, bg = bg, bk = bk, name = name or ('#' .. id), q = q or 1, typ = typ or '~', tex = tex }
       end
     end
     -- razeni: typ, kvalita (lepsi napred), jmeno
@@ -698,7 +710,7 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka', icon = 'Interface\\Icons\\IN
     local cols = math.max(1, math.floor((CW + GAP) / (SZ + GAP)))
     for i, e in ipairs(list) do
       local b = cell(i)
-      b.id, b.n = e.id, e.n
+      b.id, b.n, b.bg, b.bk = e.id, e.n, e.bg, e.bk
       b.ic:SetTexture(e.tex or 'Interface\\Icons\\INV_Misc_QuestionMark')
       b.cnt:SetText(e.n > 1 and e.n or '')
       local col = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.q]
@@ -709,7 +721,10 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka', icon = 'Interface\\Icons\\IN
     end
     grid:SetHeight(math.max(1, math.ceil(#list / cols) * (SZ + GAP)))
     local when = ''
-    if c.bankAt and c.bankAt > 0 and date then when = ', ulozeno ' .. date('%d.%m. %H:%M', c.bankAt) end
+    if mode ~= 'bags' then
+      if c.bankAt and c.bankAt > 0 and date then when = ', banka ulozena ' .. date('%d.%m. %H:%M', c.bankAt)
+      elseif not c.bank then when = ', |cffff8855banku tahle postava jeste neotevrela|r' end
+    end
     status.fs:SetText(('%d druhu itemu%s%s%s'):format(total, filt ~= '' and (' (zobrazeno ' .. #list .. ')') or '', when,
       #chars > 1 and ('   |cff8a93a6postav s bankou: ' .. #chars .. '|r') or ''))
     status.fit()
@@ -721,6 +736,7 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka', icon = 'Interface\\Icons\\IN
     end
   end
   who:SetScript('OnClick', function() ci = ci + 1 draw() end)
+  modeB:SetScript('OnClick', function() mi = mi % #MODES + 1 db.bankView = MODES[mi][1] draw() end)
   eb:SetScript('OnTextChanged', function() draw() end)
   eb:SetScript('OnEditFocusGained', function() eb.hint:Hide() eb:SetBackdropBorderColor(accent()) end)
   eb:SetScript('OnEditFocusLost', function() eb:SetBackdropBorderColor(0.3, 0.34, 0.42, 1) eb.hint:SetShown((eb:GetText() or '') == '') end)

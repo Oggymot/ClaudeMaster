@@ -50,12 +50,12 @@ function A.scan(withBank)
   if withBank then c.bank = scanBags(BANK) c.bankAt = time and time() or 0 end
   a.chars[key] = c
 end
--- postavy na uctu s ulozenou bankou: { {key, name, class, bank, bankAt, mine} } (moje prvni)
+-- postavy na uctu s ulozenou bankou / batohy: { {key, name, class, bank, bankAt, mine} } (moje prvni)
 function A.bankChars()
   local key = me()
   local out = {}
   for k, c in pairs(acc().chars) do
-    if type(c.bank) == 'table' then
+    if type(c.bank) == 'table' or type(c.bags) == 'table' then
       out[#out + 1] = { key = k, name = c.name or k, class = c.class, bank = c.bank, bags = c.bags, bankAt = c.bankAt, mine = k == key }
     end
   end
