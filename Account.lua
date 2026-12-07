@@ -47,8 +47,23 @@ function A.scan(withBank)
   local c = a.chars[key] or {}
   c.name, c.class, c.at = name, select(2, pc(UnitClass, 'player')), time and time() or 0
   c.bags = scanBags({ 0, 1, 2, 3, 4, 5 })
-  if withBank then c.bank = scanBags(BANK) end
+  if withBank then c.bank = scanBags(BANK) c.bankAt = time and time() or 0 end
   a.chars[key] = c
+end
+-- postavy na uctu s ulozenou bankou: { {key, name, class, bank, bankAt, mine} } (moje prvni)
+function A.bankChars()
+  local key = me()
+  local out = {}
+  for k, c in pairs(acc().chars) do
+    if type(c.bank) == 'table' then
+      out[#out + 1] = { key = k, name = c.name or k, class = c.class, bank = c.bank, bags = c.bags, bankAt = c.bankAt, mine = k == key }
+    end
+  end
+  table.sort(out, function(x, y)
+    if x.mine ~= y.mine then return x.mine end
+    return tostring(x.name) < tostring(y.name)
+  end)
+  return out
 end
 -- kolik toho maji ostatni postavy (a moje banka): { {who, bags, bank} }, soucet
 function A.elsewhere(id)

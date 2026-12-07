@@ -1,5 +1,5 @@
 -- ClaudeMaster: okno s nastavenim (/cm config nebo tlacitko u minimapy)
--- Vlevo zalozky (Panel, Boj, Parta, Build, Veci a questy, Pamet), vpravo posuvny obsah.
+-- Vlevo zalozky (Panel, Boj, Parta, Build, Veci a questy, Banka, Pruzkumnik, Pamet), vpravo posuvny obsah.
 -- Kazda volba ma tooltip s vysvetlenim. Build = smer talentu + vahy gearu (+ spec druida).
 local ADDON, ns = ...
 if not ns.enabled then return end
@@ -610,6 +610,122 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
     'Poradi zastavek s nejkratsi cestou, navazujici questy a questy po ceste (/cm trasa). Potrebuje addon ForeverDB.'))
   p.row(button(p.c, 'Zobrazit / skryt questy', 170, function() if ns.Quests then ns.Quests.toggle('') end end, '/cm questy'),
     button(p.c, 'Sdilet questy s partou', 170, function() if ns.Quests and ns.Quests.shareAll then ns.Quests.shareAll() end end, '/cm sdilej'))
+end }
+
+PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka', icon = 'Interface\\Icons\\INV_Misc_Bag_10_Blue', build = function(p, db)
+  p.section('Banka', 'Co mas v bance - i kdyz u ni nejsi. Addon si banku zapamatuje pri kazdem otevreni. Najeti = tooltip, Shift+klik = odkaz do chatu.')
+  local A = ns.Account
+  local pc = ns.pc
+  local status = p.note('', 11)
+  -- postava + hledani
+  local chars, ci = {}, 1
+  local who = button(p.c, 'Postava', 170, function() end, 'Klik = dalsi postava na uctu (s ulozenou bankou).')
+  local eb = CreateFrame('EditBox', nil, p.c, 'BackdropTemplate')
+  eb:SetSize(math.max(120, CW - 190), 24) eb:SetAutoFocus(false)
+  eb:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+  eb:SetBackdropColor(0, 0, 0, 0.55) eb:SetBackdropBorderColor(0.3, 0.34, 0.42, 1)
+  eb:SetFont(FONT, 12, '') eb:SetTextInsets(8, 8, 0, 0) eb:SetTextColor(1, 1, 1)
+  eb.hint = label(eb, 'Hledat v bance...', 11, 0.5, 0.52, 0.58) eb.hint:SetPoint('LEFT', 8, 0)
+  eb:SetScript('OnEscapePressed', function() eb:ClearFocus() end)
+  eb:SetScript('OnEnterPressed', function() eb:ClearFocus() end)
+  p.row(who, eb)
+  -- mrizka ikon
+  local grid = CreateFrame('Frame', nil, p.c) grid:SetSize(CW, 10)
+  p.add(grid, 8)
+  local cells, SZ, GAP = {}, 36, 4
+  local function cell(i)
+    local b = cells[i]
+    if b then return b end
+    b = CreateFrame('Button', nil, grid, 'BackdropTemplate')
+    b:SetSize(SZ, SZ)
+    b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    b:SetBackdropColor(0, 0, 0, 0.5)
+    b.ic = b:CreateTexture(nil, 'ARTWORK') b.ic:SetPoint('TOPLEFT', 2, -2) b.ic:SetPoint('BOTTOMRIGHT', -2, 2)
+    b.ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.cnt = b:CreateFontString(nil, 'OVERLAY') b.cnt:SetFont(FONT, 11, 'OUTLINE') b.cnt:SetPoint('BOTTOMRIGHT', -2, 2)
+    b:SetScript('OnEnter', function(self)
+      if not self.id then return end
+      GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+      pcall(GameTooltip.SetItemByID, GameTooltip, self.id)
+      GameTooltip:AddLine(('V bance: %d'):format(self.n or 0), 0.4, 0.8, 1)
+      GameTooltip:Show()
+    end)
+    b:SetScript('OnLeave', function() GameTooltip:Hide() end)
+    b:SetScript('OnClick', function(self)
+      if not self.id or not IsModifiedClick then return end
+      local _, link = pc(C_Item and C_Item.GetItemInfo or GetItemInfo, self.id)
+      link = ns.safe(link)
+      if link and IsModifiedClick('CHATLINK') and ChatEdit_InsertLink then pc(ChatEdit_InsertLink, link) end
+    end)
+    cells[i] = b
+    return b
+  end
+  local function info(id)
+    local gi = C_Item and C_Item.GetItemInfo or GetItemInfo
+    local name, _, q, _, _, typ, _, _, _, tex = pc(gi, id)
+    if not tex and GetItemIcon then tex = pc(GetItemIcon, id) end
+    if not name and C_Item and C_Item.RequestLoadItemDataByID then pc(C_Item.RequestLoadItemDataByID, id) end
+    return ns.safe(name), ns.safeNum(q), ns.safe(typ), tex
+  end
+  local pending = false
+  local function draw()
+    chars = A and A.bankChars and A.bankChars() or {}
+    if ci > #chars then ci = 1 end
+    local c = chars[ci]
+    who.text:SetText(c and ('Postava: ' .. c.name) or 'Postava: -')
+    for _, b in ipairs(cells) do b:Hide() end
+    if not c then
+      status.fs:SetText('Banka zatim neni ulozena - otevri ji jednou u bankere.')
+      status.fit() grid:SetHeight(1) p.layout() return
+    end
+    local filt = (eb:GetText() or ''):lower()
+    eb.hint:SetShown(filt == '' and not eb:HasFocus())
+    local list, total, missing = {}, 0, false
+    for id, n in pairs(c.bank) do
+      local name, q, typ, tex = info(id)
+      if not name then missing = true end
+      total = total + 1
+      if filt == '' or (name and name:lower():find(filt, 1, true)) then
+        list[#list + 1] = { id = id, n = n, name = name or ('#' .. id), q = q or 1, typ = typ or '~', tex = tex }
+      end
+    end
+    -- razeni: typ, kvalita (lepsi napred), jmeno
+    table.sort(list, function(x, y)
+      if x.typ ~= y.typ then return x.typ < y.typ end
+      if x.q ~= y.q then return x.q > y.q end
+      return x.name < y.name
+    end)
+    local cols = math.max(1, math.floor((CW + GAP) / (SZ + GAP)))
+    for i, e in ipairs(list) do
+      local b = cell(i)
+      b.id, b.n = e.id, e.n
+      b.ic:SetTexture(e.tex or 'Interface\\Icons\\INV_Misc_QuestionMark')
+      b.cnt:SetText(e.n > 1 and e.n or '')
+      local col = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.q]
+      if col and e.q >= 2 then b:SetBackdropBorderColor(col.r, col.g, col.b, 1) else b:SetBackdropBorderColor(0.25, 0.27, 0.32, 1) end
+      b:ClearAllPoints()
+      b:SetPoint('TOPLEFT', ((i - 1) % cols) * (SZ + GAP), -math.floor((i - 1) / cols) * (SZ + GAP))
+      b:Show()
+    end
+    grid:SetHeight(math.max(1, math.ceil(#list / cols) * (SZ + GAP)))
+    local when = ''
+    if c.bankAt and c.bankAt > 0 and date then when = ', ulozeno ' .. date('%d.%m. %H:%M', c.bankAt) end
+    status.fs:SetText(('%d druhu itemu%s%s%s'):format(total, filt ~= '' and (' (zobrazeno ' .. #list .. ')') or '', when,
+      #chars > 1 and ('   |cff8a93a6postav s bankou: ' .. #chars .. '|r') or ''))
+    status.fit()
+    p.layout() p.upd()
+    -- nektere itemy hra jeste nenacetla -> prekreslit za chvili
+    if missing and not pending and C_Timer then
+      pending = true
+      C_Timer.After(1, function() pending = false if grid:IsVisible() then pcall(draw) end end)
+    end
+  end
+  who:SetScript('OnClick', function() ci = ci + 1 draw() end)
+  eb:SetScript('OnTextChanged', function() draw() end)
+  eb:SetScript('OnEditFocusGained', function() eb.hint:Hide() eb:SetBackdropBorderColor(accent()) end)
+  eb:SetScript('OnEditFocusLost', function() eb:SetBackdropBorderColor(0.3, 0.34, 0.42, 1) eb.hint:SetShown((eb:GetText() or '') == '') end)
+  grid.refresh = draw
+  p.items[#p.items + 1] = grid
 end }
 
 PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\Icons\\INV_Misc_Map_01', build = function(p, db)
