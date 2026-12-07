@@ -206,7 +206,31 @@ function ns.fullDump()
       if t.spellId then pcall(C_Spell.RequestLoadSpellData, t.spellId) end
     end
   end
-  C_Timer.After(3, function()
+  -- pockat, az budou mit popis vsechny talenty (data kouzel chodi ze serveru postupne), max 15 s
+  local function hasDesc(t)
+    if not t.spellId then return true end
+    local d = C_Spell and C_Spell.GetSpellDescription and safe(pc(C_Spell.GetSpellDescription, t.spellId))
+    return type(d) == 'string' and d ~= ''
+  end
+  local tries = 0
+  local function ready()
+    local missing = 0
+    for _, t in ipairs(ns.talentList or {}) do
+      if not hasDesc(t) then
+        missing = missing + 1
+        if C_Spell and C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, t.spellId) end
+      end
+    end
+    return missing
+  end
+  local function waitDesc(go)
+    tries = tries + 1
+    local m = ready()
+    if m == 0 or tries >= 30 then return go() end
+    if tries == 6 then ns.say(('Nacitam popisy talentu... (chybi %d)'):format(m)) end
+    C_Timer.After(0.5, function() waitDesc(go) end)
+  end
+  C_Timer.After(1, function() waitDesc(function()
     local ok, d = pcall(collect)
     if not ok then ns.say('Chyba pri dumpu: ' .. tostring(d)) return end
     ns.db.fullDump = d
@@ -214,12 +238,15 @@ function ns.fullDump()
     for _, T in ipairs(d.talents) do for _, t in ipairs(T.list) do if (t.rank or 0) > 0 then nt = nt + 1 end end end
     for _, t in ipairs(d.traits or {}) do if (t.rank or 0) > 0 then nt = nt + 1 end end
     if nt == 0 then ns.say('|cffff8855Talenty: 0 - do souboru jsem ulozil diagnostiku, at vim proc.|r') end
+    local nd, all = 0, 0
+    for _, t in ipairs(d.traits or {}) do all = all + 1 if t.desc then nd = nd + 1 end end
     ns.say(('Hotovo: %d talentu (s body), %d spellu, %d itemu v batohu, %d vybaveni, %d akci.')
       :format(nt, #d.spells, #d.bags, #d.equipped, #d.actions))
+    if all > 0 then ns.say(('Popisy talentu: %d z %d%s'):format(nd, all, nd < all and ' - zkus /cm dump jeste jednou (data se mezitim nactou)' or '')) end
     ns.say('Ted dej |cffffffff/reload|r - pak je to v souboru:')
     ns.say('|cffffd100WTF\\Account\\<UCET>\\' .. (d.meta.realm or '<REALM>') .. '\\' .. (d.meta.name or '<POSTAVA>')
       .. '\\SavedVariables\\ClaudeMaster.lua|r')
-  end)
+  end) end)
 end
 
 ------------------------------------------------------------------------------------------
