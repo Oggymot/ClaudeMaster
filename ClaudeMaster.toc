@@ -36,6 +36,7 @@ Options.lua
 Quests.lua
 Route.lua
 Explore.lua
+Gather.lua
 Talents.lua
 Trainer.lua
 Account.lua

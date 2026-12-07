@@ -1,0 +1,326 @@
+-- ClaudeMaster: rudy a byliny na svetove mape (i OpenMap) podle tve profese (Mining / Herbalism)
+--  * polohy z ForeverDB (spw = svetove souradnice, spm = body na mape)
+--  * barva okraje = jestli to vubec utrhnes / vytezis: cervena = maly skill, oranzova / zluta / zelena = sance
+--    na skill-up jako ve hre, seda = uz nic neda
+--  * najeti = jmeno, potrebny skill a tvuj skill; klik = sipka
+--  * neznamy skill (vlastni uzly Foreveru) si addon zapamatuje z tooltipu uzlu ve hre ("Requires Mining 150")
+local ADDON, ns = ...
+if not ns.enabled then return end
+local pc, safe, safeNum = ns.pc, ns.safe, ns.safeNum
+
+local GA = {}
+ns.Gather = GA
+
+-- [jmeno uzlu] = { profese, potrebny skill (nil = nezname) }
+local H, M = 'Herbalism', 'Mining'
+local NODES = {
+  ['Peacebloom'] = { H, 1 }, ['Silverleaf'] = { H, 1 }, ['Stunted Silverleaf'] = { H, 1 }, ['Earthroot'] = { H, 15 },
+  ['Mageroyal'] = { H, 50 }, ['Briarthorn'] = { H, 70 }, ['Stranglekelp'] = { H, 85 }, ['Bruiseweed'] = { H, 100 },
+  ['Wild Steelbloom'] = { H, 115 }, ['Grave Moss'] = { H, 120 }, ['Kingsblood'] = { H, 125 }, ['Liferoot'] = { H, 150 },
+  ['Fadeleaf'] = { H, 160 }, ['Goldthorn'] = { H, 170 }, ["Khadgar's Whisker"] = { H, 185 }, ['Wintersbite'] = { H, 195 },
+  ['Firebloom'] = { H, 205 }, ['Purple Lotus'] = { H, 210 }, ["Arthas' Tears"] = { H, 220 }, ['Sungrass'] = { H, 230 },
+  ['Blindweed'] = { H, 235 }, ['Ghost Mushroom'] = { H, 245 }, ['Gromsblood'] = { H, 250 }, ['Golden Sansam'] = { H, 260 },
+  ['Dreamfoil'] = { H, 270 }, ['Mountain Silversage'] = { H, 280 }, ['Plaguebloom'] = { H, 285 }, ['Icecap'] = { H, 290 },
+  ['Black Lotus'] = { H, 300 },
+  -- vlastni byliny Foreveru (skill se doucuje z tooltipu)
+  ['Moonroot'] = { H }, ['Star Lotus'] = { H }, ['Dreamroot'] = { H }, ['Nightmare Moss'] = { H }, ['Riverweed'] = { H },
+  ['Mirkweed'] = { H }, ['Satyrweed Bramble'] = { H }, ['Blooming Satyrweed'] = { H }, ['Moonveil Moss'] = { H },
+  ["Lady's Tear Moss"] = { H }, ['Overgrown Duskweed'] = { H }, ['Blisterweed'] = { H }, ['Fern Crimsonleaf'] = { H },
+  ['Copper Vein'] = { M, 1 }, ['Poor Copper Vein'] = { M, 1 }, ['Tin Vein'] = { M, 65 }, ['Incendicite Mineral Vein'] = { M, 65 },
+  ['Silver Vein'] = { M, 75 }, ['Ooze Covered Silver Vein'] = { M, 75 }, ['Lesser Bloodstone Deposit'] = { M, 75 },
+  ['Iron Deposit'] = { M, 125 }, ['Ooze Covered Iron Deposit'] = { M, 125 }, ['Indurium Mineral Vein'] = { M, 150 },
+  ['Gold Vein'] = { M, 155 }, ['Ooze Covered Gold Vein'] = { M, 155 }, ['Mithril Deposit'] = { M, 175 },
+  ['Ooze Covered Mithril Deposit'] = { M, 175 }, ['Truesilver Deposit'] = { M, 230 }, ['Ooze Covered Truesilver Deposit'] = { M, 230 },
+  ['Dark Iron Deposit'] = { M, 230 }, ['Small Thorium Vein'] = { M, 245 }, ['Ooze Covered Thorium Vein'] = { M, 245 },
+  ['Hakkari Thorium Vein'] = { M, 250 }, ['Rich Thorium Vein'] = { M, 275 }, ['Ooze Covered Rich Thorium Vein'] = { M, 275 },
+  ['Small Obsidian Chunk'] = { M, 305 }, ['Large Obsidian Chunk'] = { M, 305 },
+  -- vlastni rudy Foreveru
+  ['Cold Iron Deposit'] = { M }, ['Heavy Thorium Vein'] = { M }, ['Starsilver Vein'] = { M }, ['Spectral Iron Deposit'] = { M },
+  ['Chunk of Amber'] = { M }, ['Large Chunk of Amber'] = { M },
+}
+GA.NODES = NODES
+local ICON = { [H] = 'Interface\\Icons\\INV_Misc_Flower_02', [M] = 'Interface\\Icons\\INV_Ore_Copper_01' }
+
+local function R() return ns.Route end
+function GA.req(name)
+  local n = NODES[name]
+  if not n then return nil end
+  return n[2] or (ns.db and ns.db.gatherReq and ns.db.gatherReq[name])
+end
+-- muj skill v profesi (nil = profesi nemam)
+local function mySkill(prof)
+  local G = ns.Gear
+  local p = G and G.myProfs and G.myProfs()
+  local v = p and p[prof]
+  if v == true then return 1 end
+  return tonumber(v)
+end
+GA.mySkill = mySkill
+-- barva podle sance (jako ve hre u sberu): r, g, b, popis
+function GA.color(req, skill)
+  if not req then return 0.75, 0.55, 1, 'potrebny skill neznam' end
+  if skill < req then return 1, 0.15, 0.15, 'nejde - maly skill' end
+  if skill < req + 25 then return 1, 0.5, 0.15, 'vzdy skill-up' end
+  if skill < req + 50 then return 1, 1, 0.1, 'casto skill-up' end
+  if skill < req + 100 then return 0.25, 0.85, 0.25, 'obcas skill-up' end
+  return 0.55, 0.55, 0.55, 'skill-up uz ne'
+end
+
+------------------------------------------------------------------------------------------
+-- Body z ForeverDB: { {c, x, y, name, zone, zx, zy} } pro profesi
+------------------------------------------------------------------------------------------
+local pts = {}   -- [profese] = seznam
+local function zoneOf(c, wx, wy)
+  if not (C_Map and C_Map.GetMapPosFromWorldPos and CreateVector2D) then return nil end
+  local vec = CreateVector2D(wx, wy)
+  local um, v = pc(C_Map.GetMapPosFromWorldPos, c, vec)
+  um = safeNum(um)
+  if not (um and v and v.x) then return nil end
+  local zid = um
+  local mi = pc(C_Map.GetMapInfo, um)
+  if type(mi) == 'table' and (safeNum(mi.mapType) or 9) < 3 and C_Map.GetMapInfoAtPosition then
+    local z = pc(C_Map.GetMapInfoAtPosition, um, v.x, v.y)
+    zid = type(z) == 'table' and safeNum(z.mapID) or nil
+  end
+  -- podzona / jeskyne -> nadrazena zona
+  for _ = 1, 3 do
+    local zi = zid and pc(C_Map.GetMapInfo, zid)
+    if type(zi) ~= 'table' then return nil end
+    if safeNum(zi.mapType) == 3 then break end
+    if (safeNum(zi.mapType) or 0) < 3 then return nil end
+    zid = safeNum(zi.parentMapID)
+  end
+  if not zid then return nil end
+  local _, zv = pc(C_Map.GetMapPosFromWorldPos, c, vec, zid)
+  if not (zv and zv.x) then return nil end
+  return zid, safeNum(zv.x), safeNum(zv.y)
+end
+local function build(prof)
+  if pts[prof] then return pts[prof] end
+  local D = R() and R().DB and R().DB()
+  if not (D and D.obj) then return nil end
+  local out, seen = {}, {}
+  local function add(c, x, y, name)
+    local k = c .. ':' .. math.floor(x / 4) .. ':' .. math.floor(y / 4) .. ':' .. name
+    if seen[k] then return end
+    seen[k] = true
+    local z, zx, zy = zoneOf(c, x, y)
+    out[#out + 1] = { c = c, x = x, y = y, name = name, zone = z, zx = zx, zy = zy }
+  end
+  for id, o in pairs(D.obj) do
+    local nm = type(o) == 'table' and o[1] or o
+    local n = type(nm) == 'string' and NODES[nm]
+    if n and n[1] == prof then
+      local key = 'o' .. id
+      local sw = D.spw and D.spw[key]
+      if type(sw) == 'table' then
+        for _, e in ipairs(sw) do
+          local c = e[1]
+          for i = 2, #e - 1, 2 do add(c, e[i], e[i + 1], nm) end
+        end
+      end
+      local sm = D.spm and D.spm[key]
+      if type(sm) == 'table' and R().world then
+        for map, xy in pairs(sm) do
+          for i = 1, #xy - 1, 2 do
+            local w = R().world(map, xy[i], xy[i + 1])
+            if w then add(w.c, w.x, w.y, nm) end
+          end
+        end
+      end
+    end
+  end
+  pts[prof] = out
+  return out
+end
+GA.points = build
+
+------------------------------------------------------------------------------------------
+-- Piny na svetove mape
+------------------------------------------------------------------------------------------
+local pins = {}
+local function pinTip(self)
+  local p = self.p
+  if not p then return end
+  local prof = NODES[p.name] and NODES[p.name][1]
+  local req, sk = GA.req(p.name), mySkill(prof) or 0
+  local r, g, b, why = GA.color(req, sk)
+  GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+  GameTooltip:AddLine(p.name, 1, 0.82, 0)
+  GameTooltip:AddLine(('%s %s - mas %d'):format(prof, req and tostring(req) or '?', sk), r, g, b)
+  GameTooltip:AddLine(why, r, g, b)
+  GameTooltip:AddLine('Klik = sipka', 0.55, 0.85, 1)
+  GameTooltip:Show()
+end
+local function pin(i, canvas)
+  local b = pins[i]
+  if not b then
+    b = CreateFrame('Button', nil, canvas)
+    b.bg = b:CreateTexture(nil, 'BACKGROUND') b.bg:SetAllPoints() b.bg:SetColorTexture(1, 1, 1)
+    b.ic = b:CreateTexture(nil, 'ARTWORK') b.ic:SetPoint('TOPLEFT', 2, -2) b.ic:SetPoint('BOTTOMRIGHT', -2, 2)
+    b.ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b:SetScript('OnEnter', pinTip)
+    b:SetScript('OnLeave', function() GameTooltip:Hide() end)
+    b:SetScript('OnClick', function(self)
+      local p = self.p
+      if p and p.zone and R() and R().waypoint then
+        R().waypoint({ map = p.zone, x = math.floor(p.zx * 1000), y = math.floor(p.zy * 1000), w = { c = p.c, x = p.x, y = p.y } }, p.name)
+      end
+    end)
+    pins[i] = b
+  end
+  if b:GetParent() ~= canvas then b:SetParent(canvas) end
+  return b
+end
+local function hideAll() for _, b in ipairs(pins) do b:Hide() end end
+local tried = false
+function GA.refresh()
+  hideAll()
+  local WM = WorldMapFrame
+  if not (WM and WM:IsShown() and WM.GetCanvas and WM.GetMapID) or not ns.db or ns.db.gatherPins == false then return end
+  local profs = {}
+  for _, p in ipairs({ H, M }) do if mySkill(p) then profs[#profs + 1] = p end end
+  if #profs == 0 then return end
+  -- ForeverDB: nacist (jednou, mimo boj)
+  if not (R() and R().DB and R().DB()) then
+    if tried or InCombatLockdown() or not (R() and R().load) then return end
+    tried = true
+    if not pc(R().load) then return end
+  end
+  local canvas = WM:GetCanvas()
+  local mapID = safeNum(WM:GetMapID())
+  if not (canvas and mapID) then return end
+  -- zony v pohledu: bezna mapa = zobrazena zona; OpenMap = zona pod stredem (+ sousedi pri priblizeni)
+  local OM = _G.OpenMapAPI
+  local om = OM and OM.major == 1 and (OM.version or 0) >= 2 and OM.IsStitched and OM.IsStitched()
+  local zones = {}
+  if om and OM.GetView and OM.MapAt then
+    local u, v, zoom = pc(OM.GetView)
+    u, v, zoom = safeNum(u), safeNum(v), safeNum(zoom)
+    if not (u and v) then return end
+    local function addZ(m) m = safeNum(m) if m then zones[m] = true end end
+    addZ(pc(OM.MapAt, u, v))
+    if zoom >= 4 then
+      local r = 0.3 / zoom
+      for _, o in ipairs({ { -r, 0 }, { r, 0 }, { 0, -r }, { 0, r }, { -r, -r }, { r, r }, { -r, r }, { r, -r } }) do
+        addZ(pc(OM.MapAt, u + o[1], v + o[2]))
+      end
+    end
+  else
+    local mi = pc(C_Map.GetMapInfo, mapID)
+    if type(mi) ~= 'table' or safeNum(mi.mapType) ~= 3 then return end   -- jen mapa zony (kontinent = moc bodu)
+    zones[mapID] = true
+  end
+  local W, Hh = canvas:GetWidth(), canvas:GetHeight()
+  local sc = WM.ScrollContainer and WM.ScrollContainer.GetCanvasScale and WM.ScrollContainer:GetCanvasScale() or 1
+  local scl = 1 / math.max(0.3, sc)
+  local lvl = canvas:GetFrameLevel() + 1900
+  if om and OM.ArtTopLevel then local a = safeNum(pc(OM.ArtTopLevel)) if a then lvl = math.max(lvl, a + 5) end end
+  local showGrey = ns.db.gatherGrey ~= false
+  local n, placed = 0, {}
+  for _, prof in ipairs(profs) do
+    local sk = mySkill(prof) or 0
+    for _, p in ipairs(build(prof) or {}) do
+      if n >= 600 then break end
+      if p.zone and zones[p.zone] then
+        local req = GA.req(p.name)
+        if showGrey or not req or sk < req + 100 then
+          local x, y
+          if om then
+            x, y = pc(OM.CanvasFromWorldPos, p.c, p.x, p.y)
+            x, y = safeNum(x), safeNum(y)
+          else
+            x, y = p.zx, p.zy
+          end
+          local key = x and y and (math.floor(x * W * sc / 8) .. ':' .. math.floor(y * Hh * sc / 8))
+          if key and not placed[key] then
+            placed[key] = true
+            n = n + 1
+            local b = pin(n, canvas)
+            b.p = p
+            local r, g, bb = GA.color(req, sk)
+            b.bg:SetColorTexture(r, g, bb, 0.95)
+            b.ic:SetTexture(ICON[prof])
+            b:SetAlpha((req and sk >= req + 100) and 0.6 or 1)
+            b:SetScale(scl) b:SetSize(14, 14) b:SetFrameLevel(lvl)
+            b:ClearAllPoints() b:SetPoint('CENTER', canvas, 'TOPLEFT', x * W / scl, -y * Hh / scl)
+            b:Show()
+          end
+        end
+      end
+    end
+  end
+end
+
+do
+  local hooked, omHooked = false, false
+  local function hook()
+    local WM = WorldMapFrame
+    if hooked or not WM then return end
+    hooked = true
+    WM:HookScript('OnShow', function() pcall(GA.refresh) end)
+    WM:HookScript('OnHide', hideAll)
+    if WM.OnMapChanged then hooksecurefunc(WM, 'OnMapChanged', function() pcall(GA.refresh) end) end
+    local acc, lastSc = 0, nil
+    WM:HookScript('OnUpdate', function(_, el)
+      acc = acc + el
+      if acc < 0.25 then return end
+      acc = 0
+      local sc = WM.ScrollContainer and WM.ScrollContainer.GetCanvasScale and WM.ScrollContainer:GetCanvasScale()
+      if sc and sc ~= lastSc then lastSc = sc pcall(GA.refresh) end
+    end)
+  end
+  local function hookOM()
+    local OM = _G.OpenMapAPI
+    if omHooked or not (OM and OM.RegisterCallback) then return end
+    omHooked = true
+    local owner = {}
+    pcall(OM.RegisterCallback, owner, 'OpenMap_ViewChanged', function() pcall(GA.refresh) end)
+    pcall(OM.RegisterCallback, owner, 'OpenMap_StitchedChanged', function() pcall(GA.refresh) end)
+  end
+  local f = CreateFrame('Frame')
+  pcall(f.RegisterEvent, f, 'PLAYER_ENTERING_WORLD')
+  pcall(f.RegisterEvent, f, 'ADDON_LOADED')
+  pcall(f.RegisterEvent, f, 'SKILL_LINES_CHANGED')
+  f:SetScript('OnEvent', function(_, ev)
+    if WorldMapFrame then hook() end
+    hookOM()
+    if ev == 'SKILL_LINES_CHANGED' and WorldMapFrame and WorldMapFrame:IsShown() then pcall(GA.refresh) end
+  end)
+end
+
+------------------------------------------------------------------------------------------
+-- Tooltip uzlu ve hre: doplnit potrebny / tvuj skill; neznamy skill si zapamatovat
+------------------------------------------------------------------------------------------
+local function onTip(tt)
+  if not (tt and tt.GetName and tt:NumLines() and tt:NumLines() > 0) then return end
+  local nm = tt:GetName()
+  local l1 = _G[nm .. 'TextLeft1']
+  local name = l1 and safe(l1:GetText())
+  local n = type(name) == 'string' and NODES[name]
+  if not n or tt.cmGather == name then return end
+  local learned
+  for i = 2, tt:NumLines() do
+    local fs = _G[nm .. 'TextLeft' .. i]
+    local t = fs and safe(fs:GetText())
+    if type(t) == 'string' then
+      local v = t:match('Requires ' .. n[1] .. ' %(?(%d+)%)?') or t:match(n[1] .. ' %((%d+)%)')
+      if v then learned = tonumber(v) end
+    end
+  end
+  if learned and not n[2] and ns.db then
+    ns.db.gatherReq = ns.db.gatherReq or {}
+    ns.db.gatherReq[name] = learned
+  end
+  local sk = mySkill(n[1])
+  if not sk then return end
+  local req = GA.req(name)
+  local r, g, b, why = GA.color(req, sk)
+  tt.cmGather = name
+  tt:AddLine(('%s %s - mas %d: %s'):format(n[1], req and tostring(req) or '?', sk, why), r, g, b)
+  tt:Show()
+end
+if GameTooltip then
+  GameTooltip:HookScript('OnShow', function(tt) pcall(onTip, tt) end)
+  GameTooltip:HookScript('OnHide', function(tt) tt.cmGather = nil end)
+end
