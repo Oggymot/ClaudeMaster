@@ -252,6 +252,101 @@ function GA.refresh()
   end
 end
 
+------------------------------------------------------------------------------------------
+-- Minimapa: uzly v dosahu (zoom, interier, rotace), stejne barvy jako na mape
+------------------------------------------------------------------------------------------
+do
+  local mpins = {}
+  local OUT = { [0] = 233.33, 200, 166.67, 133.33, 100, 66.67 }
+  local IN = { [0] = 150, 120, 90, 60, 40, 25 }
+  local lastKey, zoneList, zoneFor, zoneAt = nil, nil, nil, 0
+  local function hideMini() for _, b in ipairs(mpins) do b:Hide() end lastKey = nil end
+  function GA.minimap()
+    local MM = Minimap
+    if not (MM and MM:IsShown()) or not ns.db or ns.db.gatherMini == false or ns.db.gatherPins == false then
+      if lastKey then hideMini() end
+      return
+    end
+    if not (R() and R().DB and R().DB()) then
+      -- ForeverDB jednou nacist (mimo boj), jen kdyz mam sberaci profesi
+      if tried or InCombatLockdown() or not (R() and R().load) or not (mySkill(H) or mySkill(M)) then return end
+      tried = true
+      if not pc(R().load) then return end
+    end
+    local pmap = C_Map and safeNum(pc(C_Map.GetBestMapForUnit, 'player'))
+    local pp = pmap and pc(C_Map.GetPlayerMapPosition, pmap, 'player')
+    if not pp then if lastKey then hideMini() end return end
+    local px, py = pp.x, pp.y
+    if pp.GetXY then px, py = pp:GetXY() end
+    px, py = safeNum(px), safeNum(py)
+    local mw, mh = pc(C_Map.GetMapWorldSize, pmap)
+    mw, mh = safeNum(mw), safeNum(mh)
+    if not (px and py and mw and mh and mw > 0) then return end
+    -- body zony hrace (prepocet seznamu po 5 s / pri zmene zony nebo skillu)
+    if zoneFor ~= pmap or GetTime() - zoneAt > 5 then
+      zoneList, zoneFor, zoneAt = {}, pmap, GetTime()
+      for _, prof in ipairs({ H, M }) do
+        local sk = mySkill(prof)
+        if sk then
+          for _, p in ipairs(build(prof) or {}) do
+            local req = GA.req(p.name)
+            if p.zone == pmap and (ns.db.gatherGrey ~= false or not req or sk < req + 100) then
+              local r, g, b = GA.color(req, sk)
+              zoneList[#zoneList + 1] = { p = p, prof = prof, r = r, g = g, b = b, grey = req and sk >= req + 100 }
+            end
+          end
+        end
+      end
+      lastKey = nil
+    end
+    local zoom = safeNum(pc(MM.GetZoom, MM)) or 0
+    local indoor = IsIndoors and ns.safeBool(pc(IsIndoors)) == true
+    local radius = (indoor and IN or OUT)[zoom] or 233
+    local half = (MM:GetWidth() or 140) / 2
+    local rot = GetCVar and GetCVar('rotateMinimap') == '1'
+    local facing = rot and safeNum(pc(GetPlayerFacing)) or 0
+    local key = ('%.4f:%.4f:%.2f:%d:%s:%d'):format(px, py, facing, zoom, tostring(indoor), math.floor(zoneAt))
+    if key == lastKey then return end
+    lastKey = key
+    for _, b in ipairs(mpins) do b:Hide() end
+    local sn, cs = math.sin(facing), math.cos(facing)
+    local n = 0
+    for _, e in ipairs(zoneList) do
+      local dx, dy = (e.p.zx - px) * mw, (e.p.zy - py) * mh
+      if dx * dx + dy * dy < (radius * 0.95) ^ 2 then
+        if rot then dx, dy = dx * cs - dy * sn, dx * sn + dy * cs end
+        n = n + 1
+        if n > 80 then break end
+        local b = mpins[n]
+        if not b then
+          b = CreateFrame('Button', nil, MM)
+          b.bg = b:CreateTexture(nil, 'BACKGROUND') b.bg:SetAllPoints()
+          b.ic = b:CreateTexture(nil, 'ARTWORK') b.ic:SetPoint('TOPLEFT', 1.5, -1.5) b.ic:SetPoint('BOTTOMRIGHT', -1.5, 1.5)
+          b.ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+          b:SetScript('OnEnter', pinTip)
+          b:SetScript('OnLeave', function() GameTooltip:Hide() end)
+          mpins[n] = b
+        end
+        b.p = e.p
+        b.bg:SetColorTexture(e.r, e.g, e.b, 0.95)
+        b.ic:SetTexture(ICON[e.prof])
+        b:SetAlpha(e.grey and 0.6 or 1)
+        b:SetSize(11, 11) b:SetFrameLevel(MM:GetFrameLevel() + 4)
+        b:ClearAllPoints() b:SetPoint('CENTER', MM, 'CENTER', dx / radius * half, -dy / radius * half)
+        b:Show()
+      end
+    end
+  end
+  function GA.resetMini() zoneFor = nil end
+  local mf, acc = CreateFrame('Frame'), 0
+  mf:SetScript('OnUpdate', function(_, el)
+    acc = acc + el
+    if acc < 0.2 then return end
+    acc = 0
+    pcall(GA.minimap)
+  end)
+end
+
 do
   local hooked, omHooked = false, false
   local function hook()
@@ -285,6 +380,7 @@ do
   f:SetScript('OnEvent', function(_, ev)
     if WorldMapFrame then hook() end
     hookOM()
+    if ev == 'SKILL_LINES_CHANGED' and GA.resetMini then GA.resetMini() end
     if ev == 'SKILL_LINES_CHANGED' and WorldMapFrame and WorldMapFrame:IsShown() then pcall(GA.refresh) end
   end)
 end
