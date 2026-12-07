@@ -501,24 +501,52 @@ end)
 
 ------------------------------------------------------------------------------------------
 -- Sdileni questu v parte: kdo ma quest, ktery partak nema (a muze ho vzit) -> tip "Sdilej quest X"
---  QI^id:lvl,id:lvl,...      moje sdilitelne questy (pri zmene logu / party, jinak max 1x za 60 s)
+--  QI^id:lvl[:trida],...     moje sdilitelne questy (trida = classID u tridniho questu) (pri zmene logu / party, jinak max 1x za 60 s)
 --  QW^Jmeno^id,id,...        odpoved partaka: tyhle od tebe (Jmeno) bych vzal
--- Partak si sam overi: quest nema v logu, nema ho odevzdany, level staci a quest neni sedy.
+-- Partak si sam overi: quest nema v logu, nema ho odevzdany, level staci, quest neni sedy,
+-- sedi trida a (s ForeverDB) rasa, predchozi questy, profese a reputace.
 ------------------------------------------------------------------------------------------
 Q.wants = {}      -- [jmeno partaka] = { ids = { [id] = true }, at }
 Q.offers = {}     -- [jmeno partaka] = posledni jeho QI zprava (pro prepocet, kdyz se zmeni muj log)
 Q.sharedAt = {}   -- [id] = kdy jsem ho sdilel (at tip neopakuje porad dokola)
 local announced = {}
 local function meName() return safe(pc(UnitName, 'player')) end
+-- tridni questy: hlavicka v logu = jmeno tridy (Mage, Warlock...); zbytek overi partak s ForeverDB
+local CLASSID = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, SHAMAN = 7, MAGE = 8, WARLOCK = 9, DRUID = 11 }
+local headCls
+local function classOfHeader(h)
+  if type(h) ~= 'string' then return nil end
+  if not headCls then
+    headCls = {}
+    for tok in pairs(CLASSID) do headCls[tok:sub(1, 1) .. tok:sub(2):lower()] = tok end
+    for _, t in ipairs({ LOCALIZED_CLASS_NAMES_MALE, LOCALIZED_CLASS_NAMES_FEMALE }) do
+      if type(t) == 'table' then for tok, n in pairs(t) do if type(n) == 'string' then headCls[n] = tok end end end
+    end
+  end
+  return headCls[h]
+end
 local function myQuests()
   local out = {}
   if not (QL and QL.GetNumQuestLogEntries and QL.GetInfo) then return out end
+  local head
   for i = 1, safeNum(pc(QL.GetNumQuestLogEntries)) or 0 do
     local info = pc(QL.GetInfo, i)
+    if type(info) == 'table' and info.isHeader then head = safe(info.title) end
     local id = type(info) == 'table' and not info.isHeader and not info.isHidden and safeNum(info.questID)
-    if id then out[#out + 1] = { id = id, lvl = safeNum(info.level) or 0, title = safe(info.title) } end
+    if id then
+      local cls = classOfHeader(head)
+      out[#out + 1] = { id = id, lvl = safeNum(info.level) or 0, title = safe(info.title), cls = cls }
+    end
   end
   return out
+end
+local function myClassId() return safeNum(select(3, pc(UnitClass, 'player'))) end
+-- muze partak quest vzit podle tridy? (tridni quest jen pro stejnou tridu)
+local function peerClassOk(name, q)
+  if not (q and q.cls) then return true end
+  local _, tok = pc(UnitClass, name)
+  tok = safe(tok)
+  return not tok or tok == q.cls
 end
 local function titleOf(id)
   for _, q in ipairs(myQuests()) do if q.id == id then return q.title end end
@@ -535,7 +563,7 @@ local function sendShareable(force)
   local first = true
   for _, q in ipairs(myQuests()) do
     if canPush(q.id) then
-      local p = q.id .. ':' .. q.lvl
+      local p = q.id .. ':' .. q.lvl .. (q.cls and CLASSID[q.cls] and (':' .. CLASSID[q.cls]) or '')
       if #msg + #p + 1 > 250 then break end
       msg = msg .. (first and '' or ',') .. p
       first = false
@@ -554,11 +582,20 @@ local function answer(from, msg)
   for _, q in ipairs(myQuests()) do have[q.id] = true end
   local lvl = safeNum(UnitLevel('player')) or 1
   local want = {}
-  for id, ql in msg:gmatch('(%d+):(%d+)') do
-    id, ql = tonumber(id), tonumber(ql)
-    local done = QL and QL.IsQuestFlaggedCompleted and safeBool(pc(QL.IsQuestFlaggedCompleted, id)) == true
+  local myCls = myClassId()
+  local R = ns.Route
+  for item in msg:sub(4):gmatch('[^,]+') do
+    local id, ql, cl = item:match('^(%d+):(%d+):?(%d*)')
+    id, ql, cl = tonumber(id), tonumber(ql), tonumber(cl)
+    local done = id and QL and QL.IsQuestFlaggedCompleted and safeBool(pc(QL.IsQuestFlaggedCompleted, id)) == true
+    -- tridni quest jine tridy / jina rasa / chybi predchozi quest, profese, reputace -> vzit nejde
+    local can = id and not (cl and myCls and cl ~= myCls)
+    if can and R and R.canTake then
+      local ok, r = pcall(R.canTake, id, have)
+      if ok and r == false then can = false end
+    end
     -- level: quest jde vzit zhruba od (level questu - 5); sedy quest (o 10+ niz) nema cenu
-    if not have[id] and not done and lvl >= ql - 5 and ql + 10 > lvl then
+    if can and not have[id] and not done and lvl >= ql - 5 and ql + 10 > lvl then
       local s = tostring(id)
       if #table.concat(want, ',') + #s + #from + 6 < 250 then want[#want + 1] = s end
     end
@@ -731,7 +768,7 @@ function Q.toShare()
     local p = ns.Duo and ns.Duo.peers and ns.Duo.peers[name]
     if p and now - p.at < 30 and now - w.at < 600 then
       for id in pairs(w.ids) do
-        if mine[id] and canPush(id) and not offered(name, id) and waited(name, id) then
+        if mine[id] and canPush(id) and peerClassOk(name, mine[id]) and not offered(name, id) and waited(name, id) then
           if not byId[id] then
             byId[id] = { id = id, title = mine[id].title or ('#' .. id), who = {} }
             out[#out + 1] = byId[id]

@@ -1209,6 +1209,18 @@ local function needsMissingItem(qid)
   return true
 end
 R.needsMissingItem = needsMissingItem
+-- muzu tenhle quest vzit (pro sdileni v parte)? nil = nevim (ForeverDB neni nactena)
+-- trida, rasa, predchozi questy, vylucujici se questy, profese a reputace
+function R.canTake(qid, inLog)
+  if not (DB and DB.qx and qid) then return nil end
+  if done(qid) or not R.classOk(qid) then return false end
+  local x = DB.qx[qid]
+  local pre = type(x) == 'table' and x[3]
+  if type(pre) == 'table' then for _, p in ipairs(pre) do if not done(p) then return false end end end
+  local ok, r = pcall(moreOk, qid, inLog)
+  if ok and r == false then return false end
+  return true
+end
 function R.pickups(route)
   if not DB then return {} end
   if pickCache and GetTime() - pickAt < 10 then return pickCache end
