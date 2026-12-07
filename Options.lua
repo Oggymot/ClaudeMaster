@@ -396,7 +396,7 @@ PAGES[#PAGES + 1] = { key = 'party', name = 'Parta', icon = 'Interface\\Icons\\A
     function() return db.routeMapPins ~= false end, function(v) db.routeMapPins = v if ns.Route and ns.Route.mapPinsRefresh then pcall(ns.Route.mapPinsRefresh) end end))
   p.add(checkbox(p.c, 'Rudy a byliny na mape (podle profese)', 'Mas Mining / Herbalism: na mape (i OpenMap) uzly z ForeverDB. Okraj = sance: cervena = maly skill, oranzova / zluta / zelena = skill-up, seda = uz nic. Klik = sipka.',
     function() return db.gatherPins ~= false end, function(v) db.gatherPins = v if ns.Gather then ns.Gather.refresh(true) end end))
-  p.add(checkbox(p.c, 'Rudy a byliny i na minimape', 'Uzly v dosahu minimapy se stejnymi barvami jako na mape. Najeti = potrebny a tvuj skill.',
+  p.add(checkbox(p.c, 'Rudy a byliny na minimape', 'Uzly v dosahu minimapy se stejnymi barvami jako na mape (nezavisle na volbe pro velkou mapu). Najeti = potrebny a tvuj skill.',
     function() return db.gatherMini ~= false end, function(v) db.gatherMini = v end))
   p.add(checkbox(p.c, 'Ukazovat i sede uzly', 'Uzly, ktere uz skill nezvednou (porad z nich ale padaji suroviny).',
     function() return db.gatherGrey ~= false end, function(v) db.gatherGrey = v if ns.Gather then ns.Gather.refresh(true) end end))

@@ -306,7 +306,7 @@ do
   local function hideMini() for _, b in ipairs(mpins) do b:Hide() end lastKey = nil end
   function GA.minimap()
     local MM = Minimap
-    if not (MM and MM:IsShown()) or not ns.db or ns.db.gatherMini == false or ns.db.gatherPins == false then
+    if not (MM and MM:IsShown()) or not ns.db or ns.db.gatherMini == false then
       if lastKey then hideMini() end
       return
     end
