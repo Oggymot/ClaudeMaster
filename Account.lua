@@ -92,6 +92,21 @@ f:SetScript('OnEvent', function(_, e)
   pend = true
   C_Timer.After(1, function() pend = false pcall(A.scan, bankOpen) end)
 end)
+-- /cm postavy: co je ulozene ve spolecnem souboru uctu (ladeni)
+function A.listChars()
+  local say = ns.say or print
+  local key = me()
+  local n = 0
+  for k, c in pairs(acc().chars) do
+    n = n + 1
+    local nb, nk = 0, 0
+    for _ in pairs(c.bags or {}) do nb = nb + 1 end
+    for _ in pairs(c.bank or {}) do nk = nk + 1 end
+    say(('  %s%s: batohy %d druhu, banka %s, naposledy %s'):format(k, k == key and ' (ty)' or '', nb,
+      c.bank and (nk .. ' druhu') or 'neulozena', (c.at and date) and date('%d.%m. %H:%M', c.at) or '?'))
+  end
+  say(('Ulozenych postav: %d. Soubor: WTF\\Account\\<UCET>\\SavedVariables\\ClaudeMaster.lua (spolecny pro ucet, zapisuje se pri odhlaseni).'):format(n))
+end
 if not ns.enabled then return end
 -- tooltip itemu: kde dalsi kusy jsou
 local function onItem(tt, data)
