@@ -193,17 +193,36 @@ local function doRefresh()
   -- zony v pohledu: bezna mapa = zobrazena zona; OpenMap = zona pod stredem (+ sousedi pri priblizeni)
   local OM = _G.OpenMapAPI
   local om = OM and OM.major == 1 and (OM.version or 0) >= 2 and OM.IsStitched and OM.IsStitched()
-  local zones = {}
+  local zones, view, viewKey = {}, nil, ''
   if om and OM.GetView and OM.MapAt then
     local u, v, zoom = pc(OM.GetView)
     u, v, zoom = safeNum(u), safeNum(v), safeNum(zoom)
     if not (u and v) then return end
-    local function addZ(m) m = safeNum(m) if m then zones[m] = true end end
-    addZ(pc(OM.MapAt, u, v))
-    if zoom >= 4 then
-      local r = 0.3 / zoom
-      for _, o in ipairs({ { -r, 0 }, { r, 0 }, { 0, -r }, { 0, r }, { -r, -r }, { r, r }, { -r, r }, { r, -r } }) do
-        addZ(pc(OM.MapAt, u + o[1], v + o[2]))
+    -- mesto / podzona -> i jeji zona (body maji zonu)
+    local function addZ(m)
+      m = safeNum(m)
+      for _ = 1, 3 do
+        if not m or zones[m] then return end
+        zones[m] = true
+        local mi = pc(C_Map.GetMapInfo, m)
+        if type(mi) ~= 'table' or (safeNum(mi.mapType) or 0) <= 3 then return end
+        m = safeNum(mi.parentMapID)
+      end
+    end
+    -- zony v cele viditelne casti: mrizka 5x5 bodu pres pohled (zoom 1 = cely svet)
+    local half = 0.5 / math.max(1, zoom or 1)
+    for i = -2, 2 do
+      for j = -2, 2 do addZ(pc(OM.MapAt, u + i * half / 2, v + j * half / 2)) end
+    end
+    -- viditelny obdelnik v souradnicich mapy pod pohledem (s rezervou): body mimo nekreslit
+    if OM.MapFromWorld then
+      local m = half * 1.4
+      local x0, y0 = pc(OM.MapFromWorld, mapID, u - m, v - m)
+      local x1, y1 = pc(OM.MapFromWorld, mapID, u + m, v + m)
+      x0, y0, x1, y1 = safeNum(x0), safeNum(y0), safeNum(x1), safeNum(y1)
+      if x0 and y0 and x1 and y1 then
+        view = { math.min(x0, x1), math.min(y0, y1), math.max(x0, x1), math.max(y0, y1) }
+        viewKey = math.floor(u / half * 4) .. ':' .. math.floor(v / half * 4)
       end
     end
   else
@@ -221,7 +240,7 @@ local function doRefresh()
   local zk = {}
   for z in pairs(zones) do zk[#zk + 1] = z end
   table.sort(zk)
-  local state = table.concat(zk, ',') .. '|' .. math.floor(sc * 20) .. '|' .. tostring(om) .. '|' .. mapID .. '|' .. tostring(showGrey)
+  local state = table.concat(zk, ',') .. '|' .. math.floor(sc * 20) .. '|' .. tostring(om) .. '|' .. mapID .. '|' .. tostring(showGrey) .. '|' .. viewKey
   for _, pr in ipairs(profs) do state = state .. '|' .. (mySkill(pr) or 0) end
   if state == lastState then return end
   lastState = state
@@ -236,15 +255,16 @@ local function doRefresh()
         if showGrey or not req or sk < req + 100 then
           local x, y
           if om then
-            -- poloha na spojene mape se nemeni: spocitat jednou
-            if p.cx == nil then
+            -- poloha je vuci mape pod pohledem (meni se se zoomem) -> pamatovat jen pro tuhle mapu
+            if p.cm ~= mapID then
               local cx, cy = pc(OM.CanvasFromWorldPos, p.c, p.x, p.y)
-              p.cx, p.cy = safeNum(cx) or false, safeNum(cy) or false
+              p.cx, p.cy, p.cm = safeNum(cx) or false, safeNum(cy) or false, mapID
             end
             x, y = p.cx or nil, p.cy or nil
           else
             x, y = p.zx, p.zy
           end
+          if x and y and view and (x < view[1] or x > view[3] or y < view[2] or y > view[4]) then x, y = nil, nil end
           local key = x and y and (math.floor(x * W * sc / 14) .. ':' .. math.floor(y * Hh * sc / 14))
           if key and not placed[key] then
             placed[key] = true
@@ -395,7 +415,7 @@ do
     local owner = {}
     pcall(OM.RegisterCallback, owner, 'OpenMap_ViewChanged', function() pcall(GA.refresh) end)
     pcall(OM.RegisterCallback, owner, 'OpenMap_StitchedChanged', function()
-      for _, l in pairs(pts) do for _, p in ipairs(l) do p.cx, p.cy = nil, nil end end
+      for _, l in pairs(pts) do for _, p in ipairs(l) do p.cm = nil end end
       GA.refresh(true)
     end)
   end
