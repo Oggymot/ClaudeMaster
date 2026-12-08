@@ -126,10 +126,75 @@ local function wantSeal(c)
   if ns.known('Seal of Command') then return 'Seal of Command' end
   return ns.known('Seal of the Crusader') and 'Seal of the Crusader' or nil
 end
-local function wantAura(c)
-  if c.group and ns.known('Retribution Aura') and c.tankUp then return 'Retribution Aura' end
-  return ns.known('Devotion Aura') and 'Devotion Aura' or nil
+-- aury na mne (mimo boj): { [jmeno] = 'me' | 'other' } - 'other' = drzi ji jiny paladin v parte
+local AURA_SET = {} for _, n in ipairs(AURAS) do AURA_SET[n] = true end
+local function auraSources()
+  if ns.inCombat() then return nil end
+  local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+  if not get then return nil end
+  local t = {}
+  for i = 1, 40 do
+    local ok, a = pcall(get, 'player', i, 'HELPFUL')
+    if not ok or type(a) ~= 'table' then break end
+    local n = safe(a.name)
+    if n and AURA_SET[n] then
+      local src = safe(a.sourceUnit)
+      t[n] = (src == 'player' or safeBool(a.isFromPlayerOrPlayerPet) == true) and 'me' or 'other'
+    end
+  end
+  return t
 end
+local RES_AURA = { fire = 'Fire Resistance Aura', frost = 'Frost Resistance Aura', shadow = 'Shadow Resistance Aura' }
+local AURA_WHY = {
+  ['Devotion Aura'] = 'Devotion Aura: vic armoru pro tebe i partu',
+  ['Retribution Aura'] = 'Retribution Aura: kdo bije tebe / partu, dostane holy damage zpet',
+  ['Concentration Aura'] = 'Lecis: Concentration Aura (leceni se pri zasahu neprerusuje)',
+  ['Sanctity Aura'] = 'Ret: Sanctity Aura (vic holy damage)',
+}
+local function palSpec()
+  local G = ns.Gear
+  return G and G.spec and pc(G.spec)
+end
+-- jakou auru chci: jmeno, duvod (nil = nevim / vsechny drzi nekdo jiny)
+local function wantAura(c)
+  local src = c.auraSrc or {}
+  local function ok(n) return n and ns.known(n) and src[n] ~= 'other' end
+  -- na mountu: rychlejsi jizda (po sesednuti addon poradi zpatky)
+  if IsMounted and safeBool(pc(IsMounted)) == true and ok('Crusader Aura') then
+    return 'Crusader Aura', 'Na mountu: Crusader Aura (rychlejsi jizda)'
+  end
+  -- cil (pred pullem) bije ohnem / mrazem / stinem: odolnost pro celou partu
+  if c.hostile and not c.inCombat then
+    local I = ns.Immune
+    local sc = (c.mob and c.mob.school) or (I and I.guessSchool and I.tname and I.guessSchool(I.tname))
+    local ra = RES_AURA[sc]
+    if ra and ok(ra) then
+      return ra, ('Cil bije %s: %s'):format((I and I.SCHOOL_CZ and I.SCHOOL_CZ[sc]) or sc, ra)
+    end
+  end
+  local sp = palSpec()
+  local list = {}
+  local function add(n) list[#list + 1] = n end
+  if sp == 'holy' then add('Concentration Aura') add('Devotion Aura')
+  elseif sp == 'ret' then
+    add('Sanctity Aura')
+    if c.group and c.tankUp then add('Retribution Aura') end
+    add('Devotion Aura') add('Retribution Aura')
+  elseif sp == 'prot' then add('Devotion Aura') add('Retribution Aura')
+  else
+    if c.group and c.tankUp then add('Retribution Aura') end
+    add('Devotion Aura') add('Retribution Aura')
+  end
+  add('Concentration Aura')
+  for i, n in ipairs(list) do
+    if ok(n) then
+      local why = AURA_WHY[n] or n
+      if i > 1 and src[list[1]] == 'other' then why = why .. ' (' .. list[1] .. ' uz drzi jiny paladin)' end
+      return n, why
+    end
+  end
+end
+PA.wantAura = wantAura
 local function wantBless(c)
   local pref = c.db.palBless
   if pref and pref ~= 'auto' and ns.known(pref) then return pref end
@@ -183,6 +248,9 @@ E.context = function()
     c.sealLeft = SEAL_DUR - (GetTime() - ns.castAt[c.seal])
   end
   c.palAura = activeOf(AURAS, nil, ' Aura$')
+  c.auraSrc = auraSources()
+  c.myAura = nil
+  if c.auraSrc then for n, w in pairs(c.auraSrc) do if w == 'me' then c.myAura = n end end end
   c.bless = activeOf(BLESS, nil, 'Blessing of')
   c.forb = forbearance()
   c.healerUp = false
@@ -235,10 +303,27 @@ local function decide(c, s)
 
   ---------------------------------------------------------------- mimo boj
   if not c.inCombat then
-    local aura = wantAura(c)
-    if c.palAura == false and aura and not s.used.aura then
-      s.used.aura = true
-      return A(aura, 'Chybi aura')
+    local aura, why = wantAura(c)
+    if aura and not s.used.aura then
+      -- moje aura (aura jineho paladina se nepocita); bez dat jen puvodni "chybi aura"
+      local mine = c.auraSrc and c.myAura or (c.palAura or nil)
+      local missing = c.auraSrc and not c.myAura or c.palAura == false
+      if missing then
+        s.used.aura = true
+        return A(aura, 'Chybi aura - ' .. (why or aura))
+      elseif not (mine and mine ~= aura) then
+        PA.auraAsk = nil
+      else
+        -- prepnuti: kdyz ho hrac 30 s ignoruje, dalsich 10 min to same neradit
+        local ask = PA.auraAsk
+        if not ask or ask.aura ~= aura or ask.from ~= mine then PA.auraAsk = { aura = aura, from = mine, at = GetTime() } ask = PA.auraAsk end
+        local age = GetTime() - ask.at
+        if age < 30 or age > 630 then
+          if age > 630 then ask.at = GetTime() end
+          s.used.aura = true
+          return A(aura, 'Prepni auru: ' .. (why or aura))
+        end
+      end
     end
     -- tank se stitem ve skupine: Righteous Fury (vic threatu)
     if c.rf == false and c.shield and c.group and not town and ready('Righteous Fury') then
