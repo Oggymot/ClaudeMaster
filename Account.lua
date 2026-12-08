@@ -15,10 +15,13 @@ local function acc()
   a.profiles = a.profiles or {}
   return a
 end
+-- klic postavy = GUID (jedinecny i pro dve postavy se stejnym jmenem); stary klic Jmeno-Realm jen pro prevod
 local function me()
   local n, r = safe(pc(UnitName, 'player')), safe(pc(GetRealmName))
   if type(n) ~= 'string' then return nil end
-  return n .. '-' .. (type(r) == 'string' and r or '?'), n
+  local legacy = n .. '-' .. (type(r) == 'string' and r or '?')
+  local g = safe(pc(UnitGUID, 'player'))
+  return type(g) == 'string' and g ~= '' and g or legacy, n, legacy
 end
 
 ------------------------------------------------------------------------------------------
@@ -41,11 +44,20 @@ local function scanBags(list)
 end
 local bankOpen = false
 function A.scan(withBank)
-  local key, name = me()
+  local key, name, legacy = me()
   if not key then return end
   local a = acc()
-  local c = a.chars[key] or {}
-  c.name, c.class, c.at = name, select(2, pc(UnitClass, 'player')), time and time() or 0
+  local cls = select(2, pc(UnitClass, 'player'))
+  local c = a.chars[key]
+  -- prevod ze stareho klice (jmeno): jen kdyz sedi trida - jinak jsou to data druhe postavy se stejnym jmenem
+  local old = legacy ~= key and a.chars[legacy]
+  if old then
+    if not c and old.class == cls then c = old end
+    if old.class == cls then a.chars[legacy] = nil end
+  end
+  c = c or {}
+  c.name, c.class, c.at = name, cls, time and time() or 0
+  c.realm = safe(pc(GetRealmName))
   c.bags = scanBags({ 0, 1, 2, 3, 4, 5 })
   if withBank then c.bank = scanBags(BANK) c.bankAt = time and time() or 0 end
   a.chars[key] = c
@@ -67,14 +79,16 @@ function A.bankChars()
 end
 -- kolik toho maji ostatni postavy (a moje banka): { {who, bags, bank} }, soucet
 function A.elsewhere(id)
-  local key = me()
+  local key, myName = me()
   local out, sum = {}, 0
   for k, c in pairs(acc().chars) do
     local b = (c.bags and c.bags[id]) or 0
     local bk = (c.bank and c.bank[id]) or 0
     if k == key then b = 0 end   -- vlastni batoh vidis
     if b + bk > 0 then
-      out[#out + 1] = { who = (k == key) and 'banka' or c.name or k, bags = b, bank = bk, mine = k == key }
+      local nm = c.name or k
+      if k ~= key and c.name == myName and c.class then nm = nm .. ' (' .. ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.class]) or c.class) .. ')' end
+      out[#out + 1] = { who = (k == key) and 'banka' or nm, bags = b, bank = bk, mine = k == key }
       sum = sum + b + bk
     end
   end
@@ -102,7 +116,7 @@ function A.listChars()
     local nb, nk = 0, 0
     for _ in pairs(c.bags or {}) do nb = nb + 1 end
     for _ in pairs(c.bank or {}) do nk = nk + 1 end
-    say(('  %s%s: batohy %d druhu, banka %s, naposledy %s'):format(k, k == key and ' (ty)' or '', nb,
+    say(('  %s (%s)%s: batohy %d druhu, banka %s, naposledy %s'):format(c.name or k, c.class or '?', k == key and ' - ty' or '', nb,
       c.bank and (nk .. ' druhu') or 'neulozena', (c.at and date) and date('%d.%m. %H:%M', c.at) or '?'))
   end
   say(('Ulozenych postav: %d. Soubor: WTF\\Account\\<UCET>\\SavedVariables\\ClaudeMaster.lua (spolecny pro ucet, zapisuje se pri odhlaseni).'):format(n))

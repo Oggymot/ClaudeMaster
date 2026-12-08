@@ -677,7 +677,13 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
     chars = A and A.bankChars and A.bankChars() or {}
     if ci > #chars then ci = 1 end
     local c = chars[ci]
-    who.text:SetText(c and ('Postava: ' .. c.name) or 'Postava: -')
+    local cn = c and c.name
+    if c and c.class then
+      local same = 0
+      for _, x in ipairs(chars) do if x.name == c.name then same = same + 1 end end
+      if same > 1 then cn = cn .. ' (' .. ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.class]) or c.class) .. ')' end
+    end
+    who.text:SetText(cn and ('Postava: ' .. cn) or 'Postava: -')
     local mode = MODES[mi][1]
     modeB.text:SetText(MODES[mi][2])
     for _, b in ipairs(cells) do b:Hide() end
