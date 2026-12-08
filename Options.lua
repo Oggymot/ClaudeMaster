@@ -619,7 +619,7 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
   local status = p.note('', 11)
   -- postava + hledani
   local chars, ci = {}, 1
-  local who = button(p.c, 'Postava', 210, function() end, 'Klik = dalsi postava na uctu.')
+  local who = button(p.c, 'Postava', 210, function() end, 'Klik = dalsi postava, pravy klik = predchozi. Na konci: vsechny postavy najednou (barva podkladu = postava).')
   local MODES = { { 'bank', 'Banka' }, { 'bags', 'Batohy' }, { 'both', 'Banka + batohy' } }
   local mi = 1
   for i, m in ipairs(MODES) do if m[1] == db.bankView then mi = i end end
@@ -629,7 +629,7 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
   eb:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
   eb:SetBackdropColor(0, 0, 0, 0.55) eb:SetBackdropBorderColor(0.3, 0.34, 0.42, 1)
   eb:SetFont(FONT, 12, '') eb:SetTextInsets(8, 8, 0, 0) eb:SetTextColor(1, 1, 1)
-  eb.hint = label(eb, 'Hledat v bance...', 11, 0.5, 0.52, 0.58) eb.hint:SetPoint('LEFT', 8, 0)
+  eb.hint = label(eb, 'Hledat...', 11, 0.5, 0.52, 0.58) eb.hint:SetPoint('LEFT', 8, 0)
   eb:SetScript('OnEscapePressed', function() eb:ClearFocus() end)
   eb:SetScript('OnEnterPressed', function() eb:ClearFocus() end)
   p.row(who, modeB, eb)
@@ -653,6 +653,8 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
       pcall(GameTooltip.SetItemByID, GameTooltip, self.id)
       if (self.bk or 0) > 0 then GameTooltip:AddLine(('V bance: %d'):format(self.bk), 0.4, 0.8, 1) end
       if (self.bg or 0) > 0 then GameTooltip:AddLine(('V batozich: %d'):format(self.bg), 0.4, 0.8, 1) end
+      if self.who then GameTooltip:AddLine('Postava: ' .. self.who, 1, 1, 1) end
+      if self.sum and self.sum ~= self.n then GameTooltip:AddLine(('Celkem u vsech postav: %d'):format(self.sum), 0.6, 0.9, 0.6) end
       GameTooltip:Show()
     end)
     b:SetScript('OnLeave', function() GameTooltip:Hide() end)
@@ -673,46 +675,67 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
     return ns.safe(name), ns.safeNum(q), ns.safe(typ), tex
   end
   local pending = false
+  -- barvy podkladu postav v rezimu "vsechny postavy"
+  local PAL = { { 0.25, 0.55, 1 }, { 1, 0.55, 0.15 }, { 0.3, 0.85, 0.35 }, { 0.85, 0.3, 0.85 }, { 1, 0.9, 0.2 },
+    { 0.2, 0.85, 0.85 }, { 1, 0.3, 0.3 }, { 0.6, 0.45, 0.3 }, { 0.65, 0.65, 0.75 }, { 0.5, 0.3, 1 } }
+  local function hex(c) return ('|cff%02x%02x%02x'):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255)) end
   local function draw()
     chars = A and A.bankChars and A.bankChars() or {}
-    if ci > #chars then ci = 1 end
+    local nOpt = #chars + (#chars > 1 and 1 or 0)   -- posledni volba = vsechny postavy
+    if ci > nOpt or ci < 1 then ci = 1 end
+    local all = #chars > 1 and ci == #chars + 1
     local c = chars[ci]
-    who.text:SetText(c and A.label(c) or 'Postava: -')
+    who.text:SetText(all and 'Vsechny postavy' or (c and A.label(c)) or 'Postava: -')
     local mode = MODES[mi][1]
     modeB.text:SetText(MODES[mi][2])
     for _, b in ipairs(cells) do b:Hide() end
-    if not c then
+    if not c and not all then
       status.fs:SetText('Zatim nic ulozeno.')
       status.fit() grid:SetHeight(1) p.layout() return
     end
     local filt = (eb:GetText() or ''):lower()
     eb.hint:SetShown(filt == '' and not eb:HasFocus())
-    local list, total, missing = {}, 0, false
-    local src = {}
-    if mode ~= 'bags' then for id, n in pairs(c.bank or {}) do src[id] = { (src[id] or {})[1] or 0, n } end end
-    if mode ~= 'bank' then for id, n in pairs(c.bags or {}) do src[id] = { n, (src[id] or {})[2] or 0 } end end
-    for id, e in pairs(src) do
-      local bg, bk = e[1] or 0, e[2] or 0
-      local n = bg + bk
-      local name, q, typ, tex = info(id)
-      if not name then missing = true end
-      total = total + 1
-      if filt == '' or (name and name:lower():find(filt, 1, true)) then
-        list[#list + 1] = { id = id, n = n, bg = bg, bk = bk, name = name or ('#' .. id), q = q or 1, typ = typ or '~', tex = tex }
+    local list, kinds, missing = {}, {}, false
+    local sum = {}   -- [id] = soucet u vsech zobrazenych postav (do tooltipu)
+    for idx, ch in ipairs(chars) do
+      if all or idx == ci then
+        local src = {}
+        if mode ~= 'bags' then for id, n in pairs(ch.bank or {}) do src[id] = { (src[id] or {})[1] or 0, n } end end
+        if mode ~= 'bank' then for id, n in pairs(ch.bags or {}) do src[id] = { n, (src[id] or {})[2] or 0 } end end
+        for id, e in pairs(src) do
+          local bg, bk = e[1] or 0, e[2] or 0
+          local n = bg + bk
+          local name, q, typ, tex = info(id)
+          if not name then missing = true end
+          kinds[id] = true
+          sum[id] = (sum[id] or 0) + n
+          if filt == '' or (name and name:lower():find(filt, 1, true)) then
+            list[#list + 1] = { id = id, n = n, bg = bg, bk = bk, name = name or ('#' .. id), q = q or 1, typ = typ or '~', tex = tex,
+              ch = idx, who = A.label(ch) }
+          end
+        end
       end
     end
-    -- razeni: typ, kvalita (lepsi napred), jmeno
+    -- razeni: typ, kvalita (lepsi napred), jmeno, postava (stejne itemy ruznych postav vedle sebe)
     table.sort(list, function(x, y)
       if x.typ ~= y.typ then return x.typ < y.typ end
       if x.q ~= y.q then return x.q > y.q end
-      return x.name < y.name
+      if x.name ~= y.name then return x.name < y.name end
+      return x.ch < y.ch
     end)
     local cols = math.max(1, math.floor((CW + GAP) / (SZ + GAP)))
     for i, e in ipairs(list) do
       local b = cell(i)
       b.id, b.n, b.bg, b.bk = e.id, e.n, e.bg, e.bk
+      b.who, b.sum = all and e.who or nil, all and sum[e.id] or nil
       b.ic:SetTexture(e.tex or 'Interface\\Icons\\INV_Misc_QuestionMark')
       b.cnt:SetText(e.n > 1 and e.n or '')
+      if all then
+        local pc2 = PAL[(e.ch - 1) % #PAL + 1]
+        b:SetBackdropColor(pc2[1], pc2[2], pc2[3], 0.75)
+      else
+        b:SetBackdropColor(0, 0, 0, 0.5)
+      end
       local col = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.q]
       if col and e.q >= 2 then b:SetBackdropBorderColor(col.r, col.g, col.b, 1) else b:SetBackdropBorderColor(0.25, 0.27, 0.32, 1) end
       b:ClearAllPoints()
@@ -720,14 +743,22 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
       b:Show()
     end
     grid:SetHeight(math.max(1, math.ceil(#list / cols) * (SZ + GAP)))
-    local when = ''
-    if mode ~= 'bags' then
-      if c.bankAt and c.bankAt > 0 and date then when = ', banka ulozena ' .. date('%d.%m. %H:%M', c.bankAt)
-      elseif not c.bank then when = ', |cffff8855banku tahle postava jeste neotevrela|r' end
+    local total = 0
+    for _ in pairs(kinds) do total = total + 1 end
+    local extra = ''
+    if all then
+      -- legenda: barva = postava
+      local lg = {}
+      for idx, ch in ipairs(chars) do lg[#lg + 1] = hex(PAL[(idx - 1) % #PAL + 1]) .. (ch.full or ch.name or '?') .. '|r' end
+      extra = '\n' .. table.concat(lg, '   ')
+    elseif mode ~= 'bags' then
+      if c.bankAt and c.bankAt > 0 and date then extra = ', banka ulozena ' .. date('%d.%m. %H:%M', c.bankAt)
+      elseif not c.bank then extra = ', |cffff8855banku tahle postava jeste neotevrela|r' end
     end
-    status.fs:SetText(('%d druhu itemu%s%s%s'):format(total, filt ~= '' and (' (zobrazeno ' .. #list .. ')') or '', when,
-      #chars > 1 and ('   |cff8a93a6postava ' .. ci .. ' z ' .. #chars .. '|r')
-        or '   |cff8a93a6(dalsi postavy se objevi, az se za ne jednou prihlasis)|r'))
+    local pos = #chars > 1 and ('   |cff8a93a6' .. (all and 'vsechny postavy' or ('postava ' .. ci .. ' z ' .. #chars)) .. '|r')
+      or '   |cff8a93a6(dalsi postavy se objevi, az se za ne jednou prihlasis)|r'
+    status.fs:SetText(('%d druhu itemu%s%s%s'):format(total, filt ~= '' and (' (zobrazeno ' .. #list .. ')') or '', all and pos or (extra .. pos),
+      all and extra or ''))
     status.fit()
     p.layout() p.upd()
     -- nektere itemy hra jeste nenacetla -> prekreslit za chvili
@@ -736,7 +767,8 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
       C_Timer.After(1, function() pending = false if grid:IsVisible() then pcall(draw) end end)
     end
   end
-  who:SetScript('OnClick', function() ci = ci + 1 draw() end)
+  who:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
+  who:SetScript('OnClick', function(_, btn) ci = ci + (btn == 'RightButton' and -1 or 1) if ci < 1 then local n = #(A.bankChars()) ci = n + (n > 1 and 1 or 0) end draw() end)
   modeB:SetScript('OnClick', function() mi = mi % #MODES + 1 db.bankView = MODES[mi][1] draw() end)
   eb:SetScript('OnTextChanged', function() draw() end)
   eb:SetScript('OnEditFocusGained', function() eb.hint:Hide() eb:SetBackdropBorderColor(accent()) end)

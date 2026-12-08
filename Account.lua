@@ -73,7 +73,7 @@ function A.label(c, size)
   if t then
     size = size or 14
     return ('|TInterface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes:%d:%d:0:0:256:256:%d:%d:%d:%d|t '):format(size, size,
-      t[1] * 256, t[2] * 256, t[3] * 256, t[4] * 256) .. nm
+      math.floor(t[1] * 256 + 0.5), math.floor(t[2] * 256 + 0.5), math.floor(t[3] * 256 + 0.5), math.floor(t[4] * 256 + 0.5)) .. nm
   end
   local cls = c.class and ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.class]) or c.class)
   return nm .. (cls and (' (' .. cls .. ')') or '')
