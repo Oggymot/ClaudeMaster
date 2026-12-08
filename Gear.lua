@@ -1205,7 +1205,8 @@ function G.peerUps(link, st, req, fl)
   if loc == 'INVTYPE_WEAPON' then slots = { 16 } end
   local now = GetTime()
   for name, p in pairs(G.peers) do
-    if now - p.at < 900 and inParty(name) and canUse(p.cls, p.lvl, link, loc, fl or {}) then
+    -- posledni znama data partaka (i z doby pred bojem / bossem - v boji zpravy mezi addony nechodi)
+    if now - p.at < 4 * 3600 and inParty(name) and canUse(p.cls, p.lvl, link, loc, fl or {}) then
       local new = G.score(st, G.weightsFor(p.spec, p.lvl))
       local old
       if loc == 'INVTYPE_2HWEAPON' then old = (p.sc[16] or 0) + (p.sc[17] or 0)
@@ -1310,6 +1311,14 @@ for _, e in ipairs({ 'PLAYER_EQUIPMENT_CHANGED', 'GROUP_ROSTER_UPDATE', 'PLAYER_
   pcall(sf.RegisterEvent, sf, e)
 end
 sf:SetScript('OnEvent', function() G.shareSoon(3) end)
+-- po boji: poslat znovu, kdyz uz dlouho nic neodeslo (behem boje / bosse zpravy nechodi)
+do
+  local rf = CreateFrame('Frame')
+  pcall(rf.RegisterEvent, rf, 'PLAYER_REGEN_ENABLED')
+  rf:SetScript('OnEvent', function()
+    if IsInGroup and IsInGroup() and GetTime() - (G.shareOk or -999) > 120 then G.shareSoon(2) end
+  end)
+end
 -- v parte jednou za 5 min znovu (at partak nezapomene)
 if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(300, function() if IsInGroup and IsInGroup() then G.shareSoon(1) end end) end
 
@@ -2156,3 +2165,85 @@ mf:SetScript('OnEvent', function()
     C_Timer.After(1.5, function() pcall(updateBtn) end)
   end)
 end)
+
+------------------------------------------------------------------------------------------
+-- Okno hodu o loot (need / greed / pass): komu by item pomohl - tobe a partakum s addonem
+------------------------------------------------------------------------------------------
+local function rollText(rollID)
+  local link = safe(pc(GetLootRollItemLink, rollID))
+  if type(link) ~= 'string' or not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then return nil end
+  if not (equipLocOf(link) and SLOTS[equipLocOf(link)]) then return nil end
+  local st, blocked, req, fl = G.parse(pc(C_TooltipInfo.GetHyperlink, link))
+  if not st then return nil end
+  fl = fl or {}
+  local parts = {}
+  if not blocked then
+    local pct = G.compare(link, st)
+    if pct and pct > 0.02 then parts[#parts + 1] = ('|cffffffffTy|r |cff40ff60+%d %%|r'):format(math.floor(pct * 100 + 0.5)) end
+  end
+  for i, p in ipairs(G.peerUps(link, st, req, fl)) do
+    if i > 3 then break end
+    parts[#parts + 1] = ('|cff66ccff%s|r %s'):format(p.name,
+      p.empty and '|cff40ff60prazdny slot|r' or ('|cff40ff60+%d %%|r'):format(math.floor(p.pct * 100 + 0.5)))
+  end
+  -- partaci bez dat (bez addonu / jeste neposlali)
+  local missing = 0
+  for i = 1, 4 do
+    local n = safe(pc(UnitName, 'party' .. i))
+    if type(n) == 'string' and not G.peers[n] then missing = missing + 1 end
+  end
+  local tail = missing > 0 and (' |cff667080(%d bez dat)|r'):format(missing) or ''
+  if #parts == 0 then return '|cff9aa6b8CM: nikomu z party to nepomuze|r' .. tail end
+  return 'CM: ' .. table.concat(parts, ', ') .. tail
+end
+G.rollText = rollText
+local rollFs = setmetatable({}, { __mode = 'k' })
+local function rollFrames()
+  local out = {}
+  for i = 1, (NUM_GROUP_LOOT_FRAMES or 4) do
+    local f = _G['GroupLootFrame' .. i]
+    if f then out[#out + 1] = f end
+  end
+  local C = _G.GroupLootContainer
+  if C and type(C.rollFrames) == 'table' then for _, f in pairs(C.rollFrames) do out[#out + 1] = f end end
+  return out
+end
+local function paintRolls()
+  if ns.db and ns.db.rollTips == false then return end
+  for _, f in ipairs(rollFrames()) do
+    local id = f.IsShown and f:IsShown() and safeNum(f.rollID)
+    local fs = rollFs[f]
+    if id then
+      if not fs then
+        fs = f:CreateFontString(nil, 'OVERLAY', 'GameFontNormalSmall')
+        fs:SetPoint('BOTTOMLEFT', f, 'TOPLEFT', 4, 2)
+        fs:SetJustifyH('LEFT')
+        rollFs[f] = fs
+      end
+      local ok, t = pcall(rollText, id)
+      fs:SetText(ok and t or '')
+      fs:Show()
+    elseif fs then fs:Hide() end
+  end
+end
+do
+  local lf = CreateFrame('Frame')
+  pcall(lf.RegisterEvent, lf, 'START_LOOT_ROLL')
+  pcall(lf.RegisterEvent, lf, 'GET_ITEM_INFO_RECEIVED')
+  lf:SetScript('OnEvent', function(_, ev)
+    if not C_Timer then return end
+    if ev == 'START_LOOT_ROLL' then
+      -- chybi data nekoho z party -> pozadat o ne (mimo boj dojdou hned, jinak po boji)
+      if ns.Duo and ns.Duo.rawSend then
+        for i = 1, 4 do
+          local n = safe(pc(UnitName, 'party' .. i))
+          if type(n) == 'string' and not G.peers[n] then pcall(ns.Duo.rawSend, 'G^?') break end
+        end
+      end
+      C_Timer.After(0.2, function() pcall(paintRolls) end)
+      C_Timer.After(1.5, function() pcall(paintRolls) end)
+    else
+      C_Timer.After(0.3, function() pcall(paintRolls) end)
+    end
+  end)
+end

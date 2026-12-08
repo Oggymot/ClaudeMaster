@@ -590,6 +590,9 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
   p.add(checkbox(p.c, 'V tooltipu i tvoje dalsi postavy', 'Komu z tvych postav na uctu by vec pomohla (podle jejich vybaveni, specu '
     .. 'a levelu z posledniho prihlaseni; trida musi umet vec nosit). Takove veci addon neoznaci k prodeji. Soulbound se neukazuje.',
     function() return db.altGearTips ~= false end, function(v) db.altGearTips = v end), 6, 24)
+  p.add(checkbox(p.c, 'U hodu o loot: komu se item hodi', 'Nad oknem Need / Greed / Pass radek: o kolik by item vylepsil tebe '
+    .. 'a partaky s ClaudeMasterem (podle jejich posledne poslanych dat - v boji zpravy nechodi, posilaji se po boji).',
+    function() return db.rollTips ~= false end, function(v) db.rollTips = v end), 6, 24)
 
   p.add(checkbox(p.c, 'Pripominat Find Herbs / Find Minerals', 'Kdyz sledovani bylin nebo rud na minimape neni zapnute '
     .. '(typicky po smrti), ukaze se tip - klik ho zapne. Pravy klik na tip = skryt na 30 min.',
