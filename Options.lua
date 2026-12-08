@@ -624,6 +624,11 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
   local mi = 1
   for i, m in ipairs(MODES) do if m[1] == db.bankView then mi = i end end
   local modeB = button(p.c, 'Banka', 120, function() end, 'Klik = banka / batohy / oboji.')
+  local SORTS = { { 'typ', 'Typ' }, { 'q', 'Kvalita' }, { 'name', 'Jmeno' }, { 'n', 'Pocet' }, { 'lvl', 'Item level' },
+    { 'price', 'Cena u vendora' }, { 'ch', 'Postava' } }
+  local si = 1
+  for i, m in ipairs(SORTS) do if m[1] == db.bankSort then si = i end end
+  local sortB = button(p.c, 'Radit: Typ', 140, function() end, 'Razeni: typ, kvalita, jmeno, pocet, item level, cena u vendora, postava (u vsech postav). Pravy klik = zpet.')
   local eb = CreateFrame('EditBox', nil, p.c, 'BackdropTemplate')
   eb:SetSize(math.max(100, CW - 360), 24) eb:SetAutoFocus(false)
   eb:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
@@ -632,7 +637,7 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
   eb.hint = label(eb, 'Hledat...', 11, 0.5, 0.52, 0.58) eb.hint:SetPoint('LEFT', 8, 0)
   eb:SetScript('OnEscapePressed', function() eb:ClearFocus() end)
   eb:SetScript('OnEnterPressed', function() eb:ClearFocus() end)
-  p.row(who, modeB, eb)
+  p.row(who, modeB, sortB, eb)
   -- mrizka ikon
   local grid = CreateFrame('Frame', nil, p.c) grid:SetSize(CW, 10)
   p.add(grid, 8)
@@ -669,10 +674,10 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
   end
   local function info(id)
     local gi = C_Item and C_Item.GetItemInfo or GetItemInfo
-    local name, _, q, _, _, typ, _, _, _, tex = pc(gi, id)
+    local name, _, q, ilvl, _, typ, _, _, _, tex, price = pc(gi, id)
     if not tex and GetItemIcon then tex = pc(GetItemIcon, id) end
     if not name and C_Item and C_Item.RequestLoadItemDataByID then pc(C_Item.RequestLoadItemDataByID, id) end
-    return ns.safe(name), ns.safeNum(q), ns.safe(typ), tex
+    return ns.safe(name), ns.safeNum(q), ns.safe(typ), tex, ns.safeNum(ilvl), ns.safeNum(price)
   end
   local pending = false
   -- barvy podkladu postav v rezimu "vsechny postavy"
@@ -705,23 +710,34 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
         for id, e in pairs(src) do
           local bg, bk = e[1] or 0, e[2] or 0
           local n = bg + bk
-          local name, q, typ, tex = info(id)
+          local name, q, typ, tex, ilvl, price = info(id)
           if not name then missing = true end
           kinds[id] = true
           sum[id] = (sum[id] or 0) + n
           if filt == '' or (name and name:lower():find(filt, 1, true)) then
             list[#list + 1] = { id = id, n = n, bg = bg, bk = bk, name = name or ('#' .. id), q = q or 1, typ = typ or '~', tex = tex,
-              ch = idx, who = A.label(ch) }
+              ch = idx, who = A.label(ch), lvl = ilvl or 0, price = (price or 0) * n }
           end
         end
       end
     end
-    -- razeni: typ, kvalita (lepsi napred), jmeno, postava (stejne itemy ruznych postav vedle sebe)
-    table.sort(list, function(x, y)
+    -- razeni podle volby; pri shode typ, kvalita, jmeno, postava (stejne itemy ruznych postav vedle sebe)
+    local sk = SORTS[si][1]
+    sortB.text:SetText('Radit: ' .. SORTS[si][2])
+    local function base(x, y)
       if x.typ ~= y.typ then return x.typ < y.typ end
       if x.q ~= y.q then return x.q > y.q end
       if x.name ~= y.name then return x.name < y.name end
       return x.ch < y.ch
+    end
+    table.sort(list, function(x, y)
+      if sk == 'q' and x.q ~= y.q then return x.q > y.q end
+      if sk == 'name' and x.name ~= y.name then return x.name < y.name end
+      if sk == 'n' and x.n ~= y.n then return x.n > y.n end
+      if sk == 'lvl' and x.lvl ~= y.lvl then return x.lvl > y.lvl end
+      if sk == 'price' and x.price ~= y.price then return x.price > y.price end
+      if sk == 'ch' and x.ch ~= y.ch then return x.ch < y.ch end
+      return base(x, y)
     end)
     local cols = math.max(1, math.floor((CW + GAP) / (SZ + GAP)))
     for i, e in ipairs(list) do
@@ -769,6 +785,11 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
   end
   who:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
   who:SetScript('OnClick', function(_, btn) ci = ci + (btn == 'RightButton' and -1 or 1) if ci < 1 then local n = #(A.bankChars()) ci = n + (n > 1 and 1 or 0) end draw() end)
+  sortB:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
+  sortB:SetScript('OnClick', function(_, btn)
+    si = (si - 1 + (btn == 'RightButton' and -1 or 1)) % #SORTS + 1
+    db.bankSort = SORTS[si][1] draw()
+  end)
   modeB:SetScript('OnClick', function() mi = mi % #MODES + 1 db.bankView = MODES[mi][1] draw() end)
   eb:SetScript('OnTextChanged', function() draw() end)
   eb:SetScript('OnEditFocusGained', function() eb.hint:Hide() eb:SetBackdropBorderColor(accent()) end)
