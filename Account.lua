@@ -42,6 +42,35 @@ local function scanBags(list)
   end
   return out
 end
+-- cele jmeno i s prijmenim (Forever): radek 1 tooltipu postavy nebo UnitPVPName; musi obsahovat jmeno
+local function clean(t)
+  if type(t) ~= 'string' then return nil end
+  t = t:gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', ''):gsub('^%s+', ''):gsub('%s+$', '')
+  return t ~= '' and t or nil
+end
+function A.fullName(name)
+  if type(name) ~= 'string' then return nil end
+  local best
+  local function try(t)
+    t = clean(safe(t))
+    if t and t ~= name and t:find(name, 1, true) and #t <= #name + 30 and (not best or #t > #best) then best = t end
+  end
+  if C_TooltipInfo and C_TooltipInfo.GetUnit then
+    local d = pc(C_TooltipInfo.GetUnit, 'player')
+    local l = type(d) == 'table' and type(d.lines) == 'table' and d.lines[1]
+    if type(l) == 'table' then try(l.leftText) end
+  end
+  try(pc(UnitPVPName, 'player'))
+  -- bez jmena realmu ("Oggy Doom-Realm")
+  if best then best = best:gsub('%-[^%s]+$', '') end
+  return best
+end
+-- jak postavu ukazat: "Oggy Doom (Mage)"
+function A.label(c)
+  if type(c) ~= 'table' then return '?' end
+  local cls = c.class and ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.class]) or c.class)
+  return (c.full or c.name or '?') .. (cls and (' (' .. cls .. ')') or '')
+end
 local bankOpen = false
 function A.scan(withBank)
   local key, name, legacy = me()
@@ -58,6 +87,7 @@ function A.scan(withBank)
   c = c or {}
   c.name, c.class, c.at = name, cls, time and time() or 0
   c.realm = safe(pc(GetRealmName))
+  c.full = A.fullName(name) or c.full
   c.bags = scanBags({ 0, 1, 2, 3, 4, 5 })
   if withBank then c.bank = scanBags(BANK) c.bankAt = time and time() or 0 end
   a.chars[key] = c
@@ -68,7 +98,7 @@ function A.bankChars()
   local out = {}
   for k, c in pairs(acc().chars) do
     if type(c.bank) == 'table' or type(c.bags) == 'table' then
-      out[#out + 1] = { key = k, name = c.name or k, class = c.class, bank = c.bank, bags = c.bags, bankAt = c.bankAt, mine = k == key }
+      out[#out + 1] = { key = k, name = c.name or k, full = c.full, class = c.class, bank = c.bank, bags = c.bags, bankAt = c.bankAt, mine = k == key }
     end
   end
   table.sort(out, function(x, y)
@@ -86,8 +116,7 @@ function A.elsewhere(id)
     local bk = (c.bank and c.bank[id]) or 0
     if k == key then b = 0 end   -- vlastni batoh vidis
     if b + bk > 0 then
-      local nm = c.name or k
-      if k ~= key and c.name == myName and c.class then nm = nm .. ' (' .. ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.class]) or c.class) .. ')' end
+      local nm = (c.name == myName) and A.label(c) or (c.full or c.name or k)
       out[#out + 1] = { who = (k == key) and 'banka' or nm, bags = b, bank = bk, mine = k == key }
       sum = sum + b + bk
     end
@@ -116,7 +145,7 @@ function A.listChars()
     local nb, nk = 0, 0
     for _ in pairs(c.bags or {}) do nb = nb + 1 end
     for _ in pairs(c.bank or {}) do nk = nk + 1 end
-    say(('  %s (%s)%s: batohy %d druhu, banka %s, naposledy %s'):format(c.name or k, c.class or '?', k == key and ' - ty' or '', nb,
+    say(('  %s%s: batohy %d druhu, banka %s, naposledy %s'):format(A.label(c), k == key and ' - ty' or '', nb,
       c.bank and (nk .. ' druhu') or 'neulozena', (c.at and date) and date('%d.%m. %H:%M', c.at) or '?'))
   end
   say(('Ulozenych postav: %d. Soubor: WTF\\Account\\<UCET>\\SavedVariables\\ClaudeMaster.lua (spolecny pro ucet, zapisuje se pri odhlaseni).'):format(n))

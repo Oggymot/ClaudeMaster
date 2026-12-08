@@ -619,13 +619,13 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
   local status = p.note('', 11)
   -- postava + hledani
   local chars, ci = {}, 1
-  local who = button(p.c, 'Postava', 150, function() end, 'Klik = dalsi postava na uctu.')
+  local who = button(p.c, 'Postava', 210, function() end, 'Klik = dalsi postava na uctu.')
   local MODES = { { 'bank', 'Banka' }, { 'bags', 'Batohy' }, { 'both', 'Banka + batohy' } }
   local mi = 1
   for i, m in ipairs(MODES) do if m[1] == db.bankView then mi = i end end
   local modeB = button(p.c, 'Banka', 120, function() end, 'Klik = banka / batohy / oboji.')
   local eb = CreateFrame('EditBox', nil, p.c, 'BackdropTemplate')
-  eb:SetSize(math.max(120, CW - 300), 24) eb:SetAutoFocus(false)
+  eb:SetSize(math.max(100, CW - 360), 24) eb:SetAutoFocus(false)
   eb:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
   eb:SetBackdropColor(0, 0, 0, 0.55) eb:SetBackdropBorderColor(0.3, 0.34, 0.42, 1)
   eb:SetFont(FONT, 12, '') eb:SetTextInsets(8, 8, 0, 0) eb:SetTextColor(1, 1, 1)
@@ -677,13 +677,7 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
     chars = A and A.bankChars and A.bankChars() or {}
     if ci > #chars then ci = 1 end
     local c = chars[ci]
-    local cn = c and c.name
-    if c and c.class then
-      local same = 0
-      for _, x in ipairs(chars) do if x.name == c.name then same = same + 1 end end
-      if same > 1 then cn = cn .. ' (' .. ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.class]) or c.class) .. ')' end
-    end
-    who.text:SetText(cn and ('Postava: ' .. cn) or 'Postava: -')
+    who.text:SetText(c and A.label(c) or 'Postava: -')
     local mode = MODES[mi][1]
     modeB.text:SetText(MODES[mi][2])
     for _, b in ipairs(cells) do b:Hide() end
