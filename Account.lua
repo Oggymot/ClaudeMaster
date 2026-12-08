@@ -65,11 +65,18 @@ function A.fullName(name)
   if best then best = best:gsub('%-[^%s]+$', '') end
   return best
 end
--- jak postavu ukazat: "Oggy Doom (Mage)"
-function A.label(c)
+-- jak postavu ukazat: ikona tridy + "Oggy Doom" (bez ikony textury: "Oggy Doom (Mage)")
+function A.label(c, size)
   if type(c) ~= 'table' then return '?' end
+  local nm = c.full or c.name or '?'
+  local t = c.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[c.class]
+  if t then
+    size = size or 14
+    return ('|TInterface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes:%d:%d:0:0:256:256:%d:%d:%d:%d|t '):format(size, size,
+      t[1] * 256, t[2] * 256, t[3] * 256, t[4] * 256) .. nm
+  end
   local cls = c.class and ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.class]) or c.class)
-  return (c.full or c.name or '?') .. (cls and (' (' .. cls .. ')') or '')
+  return nm .. (cls and (' (' .. cls .. ')') or '')
 end
 local bankOpen = false
 function A.scan(withBank)
