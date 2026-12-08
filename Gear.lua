@@ -881,6 +881,7 @@ function G.upgrades(force)
   G.sellMap = {}
   G.sellByLink = {}
   G.giftMap = {}
+  G.peerMap, G.altMap = {}, {}   -- sipky v batohu: hodi se partakovi / tve dalsi postave
   G.questMap = {}
   G.questByLink = {}
   G.junkMap = {}
@@ -929,12 +930,12 @@ function G.upgrades(force)
         end
         -- hodi se pro jiny spec tve tridy (offspec) -> neprodavat
         if sell and st and not blocked and not why and G.offspecs and #G.offspecs(link, st) > 0 then sell = nil end
-        if sell and st and not fl.bound and G.altUps and #G.altUps(link, st, req, fl) > 0 then sell = nil end
+        local altU = st and not fl.bound and G.altUps and G.altUps(link, st, req, fl)[1]
+        if altU then sell = nil G.altMap[key] = true end
         -- partak v parte by to vyuzil (a jde to predat) -> neprodavat, tooltip rekne komu
-        if st and not fl.bound and G.peerUps and not (not why and pct and pct > 0.03) then
-          local pu = G.peerUps(link, st, req, fl)[1]
-          if pu then sell, gift = nil, pu.name end
-        end
+        local pu = st and not fl.bound and G.peerUps and G.peerUps(link, st, req, fl)[1]
+        if pu then G.peerMap[key] = true end
+        if pu and not (not why and pct and pct > 0.03) then sell, gift = nil, pu.name end
         if not why then
           if pct > 0.03 and new > 1 then
             local u = { link = link, id = safeNum(info.itemID), pct = pct, old = oldLink, slot = eqSlot, bag = bag, bslot = slot,
@@ -1408,14 +1409,35 @@ local ARROW = 'Interface\\AddOns\\ClaudeMaster\\Textures\\UpgradeArrow'   -- sip
 local COIN_T = 'Interface\\MoneyFrame\\UI-GoldIcon'
 local QUEST_T = 'Interface\\GossipFrame\\AvailableQuestIcon'
 local GIFT_T = 'Interface\\FriendsFrame\\UI-Toast-FriendOnlineIcon'
-local function mark(btn, on)
+-- sipky: zelena = pro tebe, modra = pro partaka v parte, tyrkysove zelena = pro tvou dalsi postavu;
+-- vic najednou = sipky lehce pres sebe vedle sebe (tvoje vpravo)
+local ARROW_COL = { me = nil, peer = { 0.35, 0.65, 1 }, alt = { 0.3, 1, 0.75 } }
+local function mark(btn, kinds)
   if not btn then return end
-  if on and not btn.cmUp then
-    local t = btn:CreateTexture(nil, 'OVERLAY', nil, 7)
-    t:SetTexture(ARROW) t:SetSize(16, 16) t:SetPoint('BOTTOMRIGHT', btn, 'BOTTOMRIGHT', 1, -1)
-    btn.cmUp = t
+  local list = {}
+  if type(kinds) == 'table' then
+    for _, k in ipairs({ 'me', 'peer', 'alt' }) do if kinds[k] then list[#list + 1] = k end end
+  elseif kinds then list[1] = 'me' end
+  btn.cmUps = btn.cmUps or {}
+  for i = 1, 3 do
+    local k = list[i]
+    local t = btn.cmUps[i]
+    if k and not t then
+      t = btn:CreateTexture(nil, 'OVERLAY', nil, 8 - i)
+      t:SetTexture(ARROW) t:SetSize(16, 16)
+      t:SetPoint('BOTTOMRIGHT', btn, 'BOTTOMRIGHT', 1 - (i - 1) * 7, -1)
+      btn.cmUps[i] = t
+    end
+    if t then
+      if k then
+        local c = ARROW_COL[k]
+        if t.SetDesaturated then t:SetDesaturated(c and true or false) end
+        if c then t:SetVertexColor(c[1], c[2], c[3]) else t:SetVertexColor(1, 1, 1) end
+        t:Show()
+      else t:Hide() end
+    end
   end
-  if btn.cmUp then btn.cmUp:SetShown(on and true or false) end
+  btn.cmUp = btn.cmUps[1]
 end
 local function sellMark(btn, on)
   if not btn then return end
@@ -1535,9 +1557,11 @@ function G.refreshBags()
     slot = okS and slot or nil
     local key = bag and slot and (bag .. ':' .. slot)
     local up = key and map[key] ~= nil
-    mark(b, up)
-    sellMark(b, show and key and not up and G.sellMap and G.sellMap[key])
-    giftMark(b, show and key and not up and G.giftMap and G.giftMap[key])
+    local pu = key and G.peerMap and G.peerMap[key]
+    local au = key and G.altMap and G.altMap[key]
+    mark(b, { me = up, peer = pu, alt = au })
+    sellMark(b, show and key and not up and not pu and not au and G.sellMap and G.sellMap[key])
+    giftMark(b, show and key and not up and not pu and G.giftMap and G.giftMap[key])
     -- hotovy quest: jen v tooltipu (bez sedeho vykricniku)
     local qm = key and not up and G.questMap and G.questMap[key]
     questMark(b, qm and not qm.done and qm)
@@ -1860,7 +1884,7 @@ local function onRoll(rollID, attempt)
   local loc = equipLocOf(link)
   local d = C_TooltipInfo and C_TooltipInfo.GetLootRollItem and pc(C_TooltipInfo.GetLootRollItem, rollID)
   if type(d) ~= 'table' then d = tipData(nil, nil, nil, link) end
-  local txt, tex
+  local txt, tex, peerUp
   if loc and SLOTS[loc] and not G.toolProf(link, select(2, itemInfo(link))) then
     -- vybaveni: vylepseni pro me / pro partaky
     local st, blocked, req, fl = G.parse(d)
@@ -1879,6 +1903,7 @@ local function onRoll(rollID, attempt)
     -- parta s addonem: komu jinemu je to vylepsenim
     local ok, ups = pcall(G.peerUps, link, st, req, fl or {})
     if ok and ups and ups[1] then
+      peerUp = true
       local mine = (not blocked and pct and pct > 0.02) and pct or 0
       for i, p in ipairs(ups) do
         if i > 2 then break end
@@ -1923,6 +1948,7 @@ local function onRoll(rollID, attempt)
       if i > 2 then break end
       lines[#lines + 1] = ('%s |cff66ccff%s|r |cff40ff60vyuzije (%s)|r'):format(UP, p.name, p.prof)
     end
+    if usePeer[1] then peerUp = true end
     if not useMe and usePeer[1] then lines[#lines + 1] = '|cffffcc00Tobe ne - nech ho partakovi (Pass / Greed)|r' end
     if not useMe and not usePeer[1] then
       local price = GetItemInfo and safeNum(select(11, pc(GetItemInfo, link)))
@@ -1937,6 +1963,13 @@ local function onRoll(rollID, attempt)
     end
     txt = table.concat(lines, '\n')
   end
+  -- partaci, od kterych nemam data (bez addonu / jeste neposlali)
+  local missing = 0
+  for i = 1, 4 do
+    local n = safe(pc(UnitName, 'party' .. i))
+    if type(n) == 'string' and not G.peers[n] then missing = missing + 1 end
+  end
+  if missing > 0 then txt = txt .. ('\n|cff667080%d z party bez dat (bez addonu, nebo jeste neposlali)|r'):format(missing) end
   -- plny batoh: item se nevejde
   local free = 0
   local gf = (C_Container and C_Container.GetContainerNumFreeSlots) or GetContainerNumFreeSlots
@@ -1947,7 +1980,7 @@ local function onRoll(rollID, attempt)
   for _, fr in ipairs(rollFrames()) do if fr:IsShown() and rollIdOf(fr) == rollID then known = true break end end
   if not known then findRollFrame(rollID) end
   for _, fr in ipairs(rollFrames()) do
-    if fr.cmUp and rollIdOf(fr) == rollID then fr.cmUp:Hide() end
+    if fr.cmUps and rollIdOf(fr) == rollID then for _, t in ipairs(fr.cmUps) do t:Hide() end end
     -- bublina vedle okna hodu (jako Pawn), zmizi s oknem
     if fr:IsShown() and rollIdOf(fr) == rollID then
       if not fr.cmTip then
@@ -1973,19 +2006,36 @@ local function onRoll(rollID, attempt)
     if attempt < 4 and C_Timer then C_Timer.After(0.5, function() pcall(onRoll, rollID, attempt + 1) end) return end
     ns.say(link .. ' ' .. txt)
   end
-  if tex then
+  -- sipky na ikone: zelena = pro tebe, modra = pro partaka (obe = vedle sebe)
+  if tex or peerUp then
     for _, fr in ipairs(rollFrames()) do
       if fr:IsShown() and rollIdOf(fr) == rollID then
         local ic = fr.IconFrame or fr.Icon or fr.icon or fr.button or fr
-        if not fr.cmUp then
-          local host = (type(ic) == 'table' and ic.CreateTexture and ic ~= fr and ic.GetChildren) and ic or fr
-          local t = host:CreateTexture(nil, 'OVERLAY', nil, 7)
-          t:SetSize(20, 20) t:SetPoint('BOTTOMRIGHT', ic, 'BOTTOMRIGHT', 4, -4)
-          fr.cmUp = t
+        fr.cmUps = fr.cmUps or {}
+        local kinds = {}
+        if tex then kinds[#kinds + 1] = 'me' end
+        if peerUp then kinds[#kinds + 1] = 'peer' end
+        for i = 1, 2 do
+          local t = fr.cmUps[i]
+          if kinds[i] and not t then
+            local host = (type(ic) == 'table' and ic.CreateTexture and ic ~= fr and ic.GetChildren) and ic or fr
+            t = host:CreateTexture(nil, 'OVERLAY', nil, 8 - i)
+            t:SetSize(20, 20) t:SetPoint('BOTTOMRIGHT', ic, 'BOTTOMRIGHT', 4 - (i - 1) * 9, -4)
+            t:SetTexture(ARROW)
+            fr.cmUps[i] = t
+          end
+          if t then
+            if kinds[i] then
+              local blue = kinds[i] == 'peer'
+              if t.SetDesaturated then t:SetDesaturated(blue) end
+              if blue then t:SetVertexColor(0.35, 0.65, 1) else t:SetVertexColor(1, 1, 1) end
+              t:Show()
+            else t:Hide() end
+          end
         end
-        fr.cmUp:SetTexture(tex) fr.cmUp:Show()
-      elseif fr.cmUp and rollIdOf(fr) ~= rollID and not fr:IsShown() then
-        fr.cmUp:Hide()
+        fr.cmUp = fr.cmUps[1]
+      elseif fr.cmUps and rollIdOf(fr) ~= rollID and not fr:IsShown() then
+        for _, t in ipairs(fr.cmUps) do t:Hide() end
       end
     end
   end
@@ -1993,6 +2043,13 @@ end
 local rf = CreateFrame('Frame')
 pcall(rf.RegisterEvent, rf, 'START_LOOT_ROLL')
 rf:SetScript('OnEvent', function(_, _, rollID)
+  -- chybi data nekoho z party -> pozadat o ne (v boji / u bosse dojdou az po nem)
+  if ns.Duo and ns.Duo.rawSend then
+    for i = 1, 4 do
+      local n = safe(pc(UnitName, 'party' .. i))
+      if type(n) == 'string' and not G.peers[n] then pcall(ns.Duo.rawSend, 'G^?') break end
+    end
+  end
   -- okno hodu se vytvori az po udalosti: chvili pockat
   if C_Timer then C_Timer.After(0.3, function() pcall(onRoll, rollID) end) else pcall(onRoll, rollID) end
 end)
@@ -2165,85 +2222,3 @@ mf:SetScript('OnEvent', function()
     C_Timer.After(1.5, function() pcall(updateBtn) end)
   end)
 end)
-
-------------------------------------------------------------------------------------------
--- Okno hodu o loot (need / greed / pass): komu by item pomohl - tobe a partakum s addonem
-------------------------------------------------------------------------------------------
-local function rollText(rollID)
-  local link = safe(pc(GetLootRollItemLink, rollID))
-  if type(link) ~= 'string' or not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then return nil end
-  if not (equipLocOf(link) and SLOTS[equipLocOf(link)]) then return nil end
-  local st, blocked, req, fl = G.parse(pc(C_TooltipInfo.GetHyperlink, link))
-  if not st then return nil end
-  fl = fl or {}
-  local parts = {}
-  if not blocked then
-    local pct = G.compare(link, st)
-    if pct and pct > 0.02 then parts[#parts + 1] = ('|cffffffffTy|r |cff40ff60+%d %%|r'):format(math.floor(pct * 100 + 0.5)) end
-  end
-  for i, p in ipairs(G.peerUps(link, st, req, fl)) do
-    if i > 3 then break end
-    parts[#parts + 1] = ('|cff66ccff%s|r %s'):format(p.name,
-      p.empty and '|cff40ff60prazdny slot|r' or ('|cff40ff60+%d %%|r'):format(math.floor(p.pct * 100 + 0.5)))
-  end
-  -- partaci bez dat (bez addonu / jeste neposlali)
-  local missing = 0
-  for i = 1, 4 do
-    local n = safe(pc(UnitName, 'party' .. i))
-    if type(n) == 'string' and not G.peers[n] then missing = missing + 1 end
-  end
-  local tail = missing > 0 and (' |cff667080(%d bez dat)|r'):format(missing) or ''
-  if #parts == 0 then return '|cff9aa6b8CM: nikomu z party to nepomuze|r' .. tail end
-  return 'CM: ' .. table.concat(parts, ', ') .. tail
-end
-G.rollText = rollText
-local rollFs = setmetatable({}, { __mode = 'k' })
-local function rollFrames()
-  local out = {}
-  for i = 1, (NUM_GROUP_LOOT_FRAMES or 4) do
-    local f = _G['GroupLootFrame' .. i]
-    if f then out[#out + 1] = f end
-  end
-  local C = _G.GroupLootContainer
-  if C and type(C.rollFrames) == 'table' then for _, f in pairs(C.rollFrames) do out[#out + 1] = f end end
-  return out
-end
-local function paintRolls()
-  if ns.db and ns.db.rollTips == false then return end
-  for _, f in ipairs(rollFrames()) do
-    local id = f.IsShown and f:IsShown() and safeNum(f.rollID)
-    local fs = rollFs[f]
-    if id then
-      if not fs then
-        fs = f:CreateFontString(nil, 'OVERLAY', 'GameFontNormalSmall')
-        fs:SetPoint('BOTTOMLEFT', f, 'TOPLEFT', 4, 2)
-        fs:SetJustifyH('LEFT')
-        rollFs[f] = fs
-      end
-      local ok, t = pcall(rollText, id)
-      fs:SetText(ok and t or '')
-      fs:Show()
-    elseif fs then fs:Hide() end
-  end
-end
-do
-  local lf = CreateFrame('Frame')
-  pcall(lf.RegisterEvent, lf, 'START_LOOT_ROLL')
-  pcall(lf.RegisterEvent, lf, 'GET_ITEM_INFO_RECEIVED')
-  lf:SetScript('OnEvent', function(_, ev)
-    if not C_Timer then return end
-    if ev == 'START_LOOT_ROLL' then
-      -- chybi data nekoho z party -> pozadat o ne (mimo boj dojdou hned, jinak po boji)
-      if ns.Duo and ns.Duo.rawSend then
-        for i = 1, 4 do
-          local n = safe(pc(UnitName, 'party' .. i))
-          if type(n) == 'string' and not G.peers[n] then pcall(ns.Duo.rawSend, 'G^?') break end
-        end
-      end
-      C_Timer.After(0.2, function() pcall(paintRolls) end)
-      C_Timer.After(1.5, function() pcall(paintRolls) end)
-    else
-      C_Timer.After(0.3, function() pcall(paintRolls) end)
-    end
-  end)
-end
