@@ -587,6 +587,9 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
   p.add(checkbox(p.c, 'V tooltipu i ostatni specy (offspec)', 'Pod porovnanim ukaze, o kolik by vec byla lepsi pro jine specy '
     .. 'tve tridy (proti jejich ulozene sade, jinak proti tomu, co mas na sobe). Takove veci addon neoznaci k prodeji.',
     function() return db.offspecTips ~= false end, function(v) db.offspecTips = v end), 6, 24)
+  p.add(checkbox(p.c, 'V tooltipu i tvoje dalsi postavy', 'Komu z tvych postav na uctu by vec pomohla (podle jejich vybaveni, specu '
+    .. 'a levelu z posledniho prihlaseni; trida musi umet vec nosit). Takove veci addon neoznaci k prodeji. Soulbound se neukazuje.',
+    function() return db.altGearTips ~= false end, function(v) db.altGearTips = v end), 6, 24)
 
   p.add(checkbox(p.c, 'Pripominat Find Herbs / Find Minerals', 'Kdyz sledovani bylin nebo rud na minimape neni zapnute '
     .. '(typicky po smrti), ukaze se tip - klik ho zapne. Pravy klik na tip = skryt na 30 min.',

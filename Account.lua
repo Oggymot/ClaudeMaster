@@ -95,9 +95,25 @@ function A.scan(withBank)
   c.name, c.class, c.at = name, cls, time and time() or 0
   c.realm = safe(pc(GetRealmName))
   c.full = A.fullName(name) or c.full
+  -- pro hodnoceni itemu z jinych postav: level, spec a nasazene vybaveni
+  c.level = ns.safeNum(pc(UnitLevel, 'player')) or c.level
+  if ns.Gear and ns.Gear.spec then c.spec = pc(ns.Gear.spec) or c.spec end
+  local eq = {}
+  for slot = 1, 18 do
+    local l = safe(pc(GetInventoryItemLink, 'player', slot))
+    if type(l) == 'string' then eq[slot] = l end
+  end
+  c.eq = eq
   c.bags = scanBags({ 0, 1, 2, 3, 4, 5 })
   if withBank then c.bank = scanBags(BANK) c.bankAt = time and time() or 0 end
   a.chars[key] = c
+end
+-- ostatni postavy na uctu (pro hodnoceni itemu): { {key, c} }
+function A.alts()
+  local key = me()
+  local out = {}
+  for k, c in pairs(acc().chars) do if k ~= key and type(c) == 'table' then out[#out + 1] = { key = k, c = c } end end
+  return out
 end
 -- postavy na uctu s ulozenou bankou / batohy: { {key, name, class, bank, bankAt, mine} } (moje prvni)
 function A.bankChars()
@@ -132,7 +148,8 @@ function A.elsewhere(id)
   return out, sum
 end
 local f = CreateFrame('Frame')
-for _, e in ipairs({ 'PLAYER_ENTERING_WORLD', 'BAG_UPDATE_DELAYED', 'BANKFRAME_OPENED', 'BANKFRAME_CLOSED', 'PLAYERBANKSLOTS_CHANGED' }) do
+for _, e in ipairs({ 'PLAYER_ENTERING_WORLD', 'BAG_UPDATE_DELAYED', 'BANKFRAME_OPENED', 'BANKFRAME_CLOSED', 'PLAYERBANKSLOTS_CHANGED',
+  'PLAYER_EQUIPMENT_CHANGED', 'PLAYER_LEVEL_UP', 'PLAYER_TALENT_UPDATE' }) do
   pcall(f.RegisterEvent, f, e)
 end
 local pend = false

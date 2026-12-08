@@ -534,6 +534,13 @@ local function onItemTip(tt, data)
     local ok, rest = pcall(G.myTip, tt, link, st, blocked, req, fl, why0)
     if ok then why0 = rest end
   end
+  -- hodi se to tvym dalsim postavam? pak to neradit prodat
+  local alts = {}
+  if st and not fl.bound and G.altUps then
+    local okA, r = pcall(G.altUps, link, st, req, fl)
+    if okA and r then alts = r end
+  end
+  if #alts > 0 then why0 = nil end
   -- itemy na quest (hra u nich nic nepise)
   local qn = (G.questByLink and G.questByLink[link])
   if not qn then
@@ -563,6 +570,16 @@ local function onItemTip(tt, data)
       tt:AddLine(('%s |cff66ccff%s|r |cff40ff60vyuzije (%s)|r'):format(UP, p.name, p.prof))
     end
   end
+  -- tvoje dalsi postavy (jen kdyz to neni Soulbound - jinak jim to neposles)
+  do
+    for i, p in ipairs(alts) do
+      if i > 3 then break end
+      local s = p.empty and ('%s %s |cff40ff60prazdny slot|r'):format(UP, p.label)
+        or ('%s %s |cff40ff60+%d %%|r'):format(UP, p.label, math.floor(p.pct * 100 + 0.5))
+      if p.req then s = s .. (' |cffffcc00(od lvl %d)|r'):format(p.req) end
+      tt:AddLine(s)
+    end
+  end
   -- parta s addonem: komu by se to hodilo (jen kdyz to neni Soulbound)
   if st and not fl.bound and G.peerUps then
     for i, p in ipairs(G.peerUps(link, st, req, fl)) do
@@ -573,6 +590,83 @@ local function onItemTip(tt, data)
       tt:AddLine(s)
     end
   end
+end
+------------------------------------------------------------------------------------------
+-- Tvoje dalsi postavy na uctu (alti): hodil by se jim item? (jejich ulozene vybaveni, spec a level)
+------------------------------------------------------------------------------------------
+-- zbroj (classID 4): 1 cloth, 2 leather, 3 mail, 4 plate, 6 stit, 7 libram, 8 idol, 9 totem; 0 = sperky, plast apod.
+-- zbrane (classID 2): 0 1h sekera, 1 2h sekera, 2 luk, 3 puska, 4 1h palcat, 5 2h palcat, 6 kopi, 7 1h mec, 8 2h mec,
+-- 10 hul, 13 pest, 15 dyka, 16 vrhaci, 18 kuse, 19 hulka
+local function set(...) local t = {} for _, v in ipairs({ ... }) do t[v] = true end return t end
+local PROF = {
+  MAGE = { a = set(0, 1), w = set(7, 10, 15, 19) },
+  WARLOCK = { a = set(0, 1), w = set(7, 10, 15, 19) },
+  PRIEST = { a = set(0, 1), w = set(4, 10, 15, 19) },
+  DRUID = { a = set(0, 1, 2, 8), w = set(4, 5, 10, 13, 15) },
+  ROGUE = { a = set(0, 1, 2), w = set(2, 3, 4, 7, 13, 15, 16, 18) },
+  HUNTER = { a = set(0, 1, 2, 3), w = set(0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 16, 18), mail = 40 },
+  SHAMAN = { a = set(0, 1, 2, 3, 6, 9), w = set(0, 1, 4, 5, 10, 13, 15), mail = 40 },
+  WARRIOR = { a = set(0, 1, 2, 3, 4, 6), w = set(0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18), plate = 40 },
+  PALADIN = { a = set(0, 1, 2, 3, 4, 6, 7), w = set(0, 1, 4, 5, 6, 7, 8), plate = 40 },
+}
+-- umi to trida nosit? (nil = nevim)
+local function canWear(cls, lvl, link, fl)
+  local p = PROF[cls]
+  if not p then return nil end
+  if fl and fl.classes then
+    local loc = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[cls]) or cls
+    local fem = LOCALIZED_CLASS_NAMES_FEMALE and LOCALIZED_CLASS_NAMES_FEMALE[cls]
+    if not (fl.classes:find(loc, 1, true) or (fem and fl.classes:find(fem, 1, true))) then return false end
+  end
+  local f = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+  local _, _, _, _, _, ci, sc = pc(f, link)
+  ci, sc = safeNum(ci), safeNum(sc)
+  if ci == 4 then
+    if sc and not p.a[sc] then return false end
+    if sc == 3 and p.mail and (lvl or 60) < p.mail then return false end
+    if sc == 4 and p.plate and (lvl or 60) < p.plate then return false end
+  elseif ci == 2 then
+    if sc and not p.w[sc] then return false end
+  end
+  return true
+end
+G.canWear = canWear
+local altEq = {}
+local function eqOfAlt(key, c)
+  local sig = {}
+  for s = 1, 18 do sig[#sig + 1] = c.eq[s] or '' end
+  sig = table.concat(sig, '|')
+  local e = altEq[key]
+  if e and e.sig == sig then return e.eq end
+  local eq = {}
+  for slot, l in pairs(c.eq) do
+    local st = G.parse(C_TooltipInfo and C_TooltipInfo.GetHyperlink and pc(C_TooltipInfo.GetHyperlink, l))
+    if st then eq[slot] = { link = l, st = st, loc = equipLocOf(l), set = SETOF[st] } end
+  end
+  -- prazdny tooltip (item jeste nenacteny) -> nepamatovat
+  local n = 0 for _ in pairs(eq) do n = n + 1 end
+  local m = 0 for _ in pairs(c.eq) do m = m + 1 end
+  if n >= m then altEq[key] = { sig = sig, eq = eq } end
+  return eq
+end
+-- { {label, pct, req, empty} } alti, kterym by item pomohl (> 3 %)
+function G.altUps(link, st, req, fl)
+  if not (ns.db and ns.db.altGearTips ~= false and ns.Account and ns.Account.alts) then return {} end
+  if not (equipLocOf(link) and SLOTS[equipLocOf(link)]) then return {} end
+  local out = {}
+  for _, e in ipairs(ns.Account.alts()) do
+    local c = e.c
+    if c.class and type(c.eq) == 'table' and canWear(c.class, c.level, link, fl) then
+      local w = G.weightsFor(c.spec or CLASS_DEFAULT[c.class] or 'generic', c.level or 60)
+      local ok, pct, oldLink = pcall(G.compare, link, st, w, eqOfAlt(e.key, c))
+      if ok and pct and pct > 0.03 then
+        out[#out + 1] = { label = ns.Account.label(c, 12), pct = pct, empty = not oldLink,
+          req = (req and c.level and req > c.level) and req or nil }
+      end
+    end
+  end
+  table.sort(out, function(x, y) return x.pct > y.pct end)
+  return out
 end
 -- jeden radek: sipka + % vs nasazeny | ostatni specy | set | prodat
 function G.myTip(tt, link, st, blocked, req, fl, sellWhy)
@@ -835,6 +929,7 @@ function G.upgrades(force)
         end
         -- hodi se pro jiny spec tve tridy (offspec) -> neprodavat
         if sell and st and not blocked and not why and G.offspecs and #G.offspecs(link, st) > 0 then sell = nil end
+        if sell and st and not fl.bound and G.altUps and #G.altUps(link, st, req, fl) > 0 then sell = nil end
         -- partak v parte by to vyuzil (a jde to predat) -> neprodavat, tooltip rekne komu
         if st and not fl.bound and G.peerUps and not (not why and pct and pct > 0.03) then
           local pu = G.peerUps(link, st, req, fl)[1]
