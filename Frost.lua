@@ -82,6 +82,10 @@ function E.context()
     local lv, my = safeNum(pc(UnitLevel, 'target')), safeNum(pc(UnitLevel, 'player')) or 1
     c.elite = cls == 'elite' or cls == 'rareelite' or cls == 'worldboss' or lv == -1
     c.boss = cls == 'worldboss' or lv == -1
+    -- raid build / raid: dlouhy boj na bosse = setrit manu dopredu (gem driv, Evocation driv, Fire Blast jen s manou)
+    local T = ns.Talents
+    c.raidMode = (IsInRaid and safeBool(pc(IsInRaid)) == true) or (T and T.buildKey and pc(T.buildKey) == 'frostraid') or false
+    c.longFight = c.boss or (c.raidMode and c.elite and (IsInGroup and safeBool(pc(IsInGroup)) == true)) or false
     c.levelDiff = lv and lv > 0 and (lv - my) or (lv == -1 and 10) or 0
     c.tough = c.elite or c.tPlayer or c.levelDiff >= 3
     c.thp, c.thpExact, c.thpLo, c.thpHi = ns.healthPct('target')
@@ -621,7 +625,7 @@ local function decide(c, s)
   --     a jen kdyz je dost many (je drazsi na manu nez Frostbolt).
   local novaSoon = c.near and c.aggro and ready('Frost Nova')
   if ready('Fire Blast') and s.fof == 0 and frozenLeft <= 0 and not novaSoon and c.manaKnown
-    and s.mana > math.max(db.conserveMana or 0.3, 0.35) and c.inRange ~= false
+    and s.mana > math.max(db.conserveMana or 0.3, c.longFight and 0.5 or 0.35) and c.inRange ~= false
     and (C_Spell and C_Spell.IsSpellInRange and ns.id('Fire Blast')
       and safeBool(pc(C_Spell.IsSpellInRange, ns.id('Fire Blast'), 'target'))) ~= false then   -- Fire Blast ma kratsi dosah
     return A('Fire Blast', 'Fire Blast: instant mezi Frostbolty (sdili CD s Ice Lance)')
@@ -651,8 +655,9 @@ local function decide(c, s)
   if c.manaKnown and c.mana < db.conserveMana and ns.known('Shoot') and not c.tough and c.ttd and c.ttd < 6 then
     return A('Shoot', 'Setri manu: mob brzy padne, wand')
   end
-  if c.manaKnown and c.mana < 0.15 and ready('Evocation') and c.enemies.onMe == 0 then
-    return A('Evocation', 'Malo many a nikdo na tobe: Evocation')
+  if c.manaKnown and c.mana < (c.longFight and 0.2 or 0.15) and ready('Evocation') and c.enemies.onMe == 0
+    and (not c.longFight or not c.ttd or c.ttd > 25) then
+    return A('Evocation', c.longFight and 'Boss, mana pod 20 %: Evocation (nikdo te nebije)' or 'Malo many a nikdo na tobe: Evocation')
   end
   if c.inRange == false then return A(filler, 'Cil je mimo dosah - priblizit se') end
   -- 13) Filler
@@ -822,8 +827,10 @@ function E.plan(c)
       util = A('Cold Snap', 'Cold Snap: reset Ice Block / Barrier / Novy')
     end
     local gem = ns.Bags.best('gem')
-    if not util and gem and c.manaKnown and c.mana < c.db.gemMana and ns.itemReady(gem, 'gem', 120) then
-      util = A('item:' .. gem, ('Mana %d%%: pouzij mana gem'):format(math.floor(c.mana * 100)), 'item', { item = gem })
+    local gemAt = c.longFight and math.max(c.db.gemMana or 0.7, 0.8) or c.db.gemMana
+    if not util and gem and c.manaKnown and c.mana < gemAt and ns.itemReady(gem, 'gem', 120) then
+      util = A('item:' .. gem, c.longFight and ('Boss, mana %d%%: mana gem hned (2 min CD - stihnes ho vic krat)'):format(math.floor(c.mana * 100))
+        or ('Mana %d%%: pouzij mana gem'):format(math.floor(c.mana * 100)), 'item', { item = gem })
     end
     -- v dungeonu setrit velke cooldowny na bosse (nebo velky pull)
     local bigFight = c.instance and (c.boss or c.enemies.combat >= c.db.aoe + 1)

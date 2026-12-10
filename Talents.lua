@@ -255,6 +255,48 @@ local BUILDS = {
       'Tvoje hlavni vetev, ale tenhle talent ti malo pomuze.',
     },
   },
+  frostraid = {
+    class = 'MAGE', band = 3, gear = 'frost', alt = true, sim = true,
+    label = 'Frost - raid', desc = 'Frost + 15-18 bodu v Arcane (Arcane Concentration, Arcane Impact). Ciste damage na bosse, bez kitingu a zmrazovani (bosse zmrazit nejde). Overeno simulatorem wowforeversim.com: cca o 15 % vic DPS nez questovaci Frost.',
+    trees = { 'Arcane', 'Fire', 'Frost' },
+    list = {
+      { 'Improved Frostbolt', 5, 'Frostbolt se castuje rychleji - tvuj hlavni damage.' },
+      { 'Precision', 3, '+6 % zasah - v raidu na bossech nejdulezitejsi, dokud nemas hit cap.' },
+      { 'Ice Shards', 5, '+100 % damage kritu mrazivych kouzel.' },
+      { 'Piercing Ice', 3, '+damage mrazivych kouzel.' },
+      { 'Frost Channeling', 3, 'Mrazova kouzla o 15 % levnejsi - mana na dlouhe bossy.' },
+      { 'Ice Lance', 1, 'S Fingers of Frost 4x damage.' },
+      { 'Ice Block', 1, 'Nouzove: imunita na 10 s (a cesta k Ice Barrier).' },
+      { 'Shatter', 3, '+krit na zmrazene cile (Fingers of Frost).' },
+      { 'Fingers of Frost', 2, 'Proc: 2 kouzla jako na zmrazeny cil (Ice Lance!).' },
+      { 'Cold Snap', 1, 'Obnovi mrazive cooldowny - cesta k Ice Barrier.' },
+      { "Winter's Chill", 5, 'Stacky zesili dalsi kouzla.' },
+      { 'Ice Barrier', 1, 'Stit + az +20 % mrazivy damage - drz ho porad.' },
+      { 'Arcane Focus', 5, 'Prvni rada Arcane - vstupenka k Arcane Concentration.' },
+      { 'Arcane Subtlety', 2, '-15 odolnosti cile proti vsem tvym kouzlum.' },
+      { 'Arcane Concentration', 5, 'Clearcasting: 10 % sance na dalsi kouzlo zdarma - hodne many na dlouhych bossech.' },
+      { 'Arcane Impact', 3, '+krit kouzel.' },
+      { 'Arcane Meditation', 3, 'Regenerace many i pri castovani.' },
+      { 'Incineration', 3, '+krit Ice Lance (z Fire) - kdyz zbydou body.' },
+    },
+    no = {
+      ['Frostbite'] = 'Raid: bosse zmrazit nejde - body do damage.',
+      ['Permafrost'] = 'Raid: zpomalovani bosse nepotrebujes.',
+      ['Improved Frost Nova'] = 'Raid: kiting nepotrebujes.',
+      ['Arctic Reach'] = 'Raid: dosah navic damage neprida.',
+      ['Improved Blizzard'] = 'Raid: zpomaleni z Blizzardu nepotrebujes.',
+      ['Frost Warding'] = 'Raid: obrana misto damage.',
+      ['Wand Specialization'] = 'Wand v raidu skoro nepouzivas.',
+      ['Arcane Resilience'] = 'Armor misto damage.',
+      ['Missile Barrage'] = 'Simulator: body na cestu k nemu chybi jinde, vyjde to hur.',
+      ['Improved Channeling'] = 'Plati jen na Arcane kouzla - Frost z toho nic nema.',
+    },
+    tree = {
+      'Arcane - pro raid odsud jen Arcane Focus, Subtlety, Concentration, Impact a Meditation.',
+      'Ohen - pro raid odsud jen Incineration, kdyz zbydou body.',
+      'Tvoje hlavni vetev, ale tenhle talent ti v raidu malo pomuze.',
+    },
+  },
   fire = {
     class = 'MAGE', band = 2, gear = 'fire',
     label = 'Fire', desc = 'Fireball, Pyroblast (Heating Up), Ignite, Fire Power, Combustion. Silny single target, stoji na kritu. Podle talentu Foreveru.',
@@ -608,7 +650,7 @@ local BUILDS = {
 }
 T.BUILDS = BUILDS
 local DEFAULT = { MAGE = 'frost', WARLOCK = 'destro', PALADIN = 'ret', DRUID = 'resto', SHAMAN = 'shhybrid', HUNTER = 'hbm' }
-local ORDER = { 'frost', 'fire', 'arcane', 'destro', 'affli', 'demo', 'ret', 'prot', 'holy', 'balance', 'feral', 'resto',
+local ORDER = { 'frost', 'frostraid', 'fire', 'arcane', 'destro', 'affli', 'demo', 'ret', 'prot', 'holy', 'balance', 'feral', 'resto',
   'shhybrid', 'shresto', 'shele', 'shenh', 'hbm', 'hmm', 'hsv' }
 
 -- vlastni build = ulozene talenty postavy (poradi: vetev s nejvic body, pak shora dolu)
@@ -670,7 +712,7 @@ function T.autoKey()
   end
   local mb = T.mainBand()
   if mb then
-    for k, b in pairs(BUILDS) do if b.class == ns.class and b.band == mb then return k end end
+    for k, b in pairs(BUILDS) do if b.class == ns.class and b.band == mb and not b.alt then return k end end
   end
   return DEFAULT[ns.class]
 end
