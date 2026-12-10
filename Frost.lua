@@ -243,9 +243,9 @@ local function decide(c, s)
   end
   local frozenLeft = s.frozenUntil - s.t
   local fbCast = ns.castTime('Frostbolt')
-  -- filler: prvni kouzlo, na ktere cil neni imunni
+  -- filler: prvni kouzlo, na ktere cil neni imunni (mraz imunni -> Frostfire Bolt: pocita se nizsi odpor a bere frost talenty)
   local filler = 'Shoot'
-  for _, n in ipairs({ 'Frostbolt', 'Fireball', 'Frostfire Bolt', 'Arcane Missiles', 'Scorch' }) do
+  for _, n in ipairs({ 'Frostbolt', 'Frostfire Bolt', 'Fireball', 'Arcane Missiles', 'Scorch' }) do
     if can(n) then filler = n break end
   end
   local nEnemies = c.enemies.combat
