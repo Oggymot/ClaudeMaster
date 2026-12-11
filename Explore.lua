@@ -222,13 +222,21 @@ local function scanItems(job, cands, eval, fin)
       C_Timer.After(0.5, tick)
       return
     end
-    fin(#rest)
+    fin(rest)
   end
   C_Timer.After(0.3, tick)
 end
-local function missText(n)
-  if n <= 0 then return nil end
-  return { text = ('|cff9aa6b8%d itemu se ze serveru nenacetlo, chybi ve vysledku. Zkus to za chvili znovu.|r'):format(n) }
+-- itemy bez dat ze serveru (na Foreveru casto vubec nejsou): jmenovat je, at je jasne, o co jde
+local function missText(list)
+  if #list == 0 then return nil end
+  local names = {}
+  for k, id in ipairs(list) do
+    if k > 5 then break end
+    local it = DB().item[id]
+    names[#names + 1] = it and it[1] or ('#' .. id)
+  end
+  return { text = ('|cff667080%d itemu nema data ze serveru, nehodnoceno (%s%s). Na serveru nejspis nejsou.|r'):format(
+    #list, table.concat(names, ', '), #list > 5 and ', ...' or '') }
 end
 -- loot bossu z DungeonJournal (Forever dungeony, ktere ForeverDB nema): itemy z dungeonu tveho levelu
 local function fdjCands(L, below, above, slot, skip)
