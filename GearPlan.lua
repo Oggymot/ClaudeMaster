@@ -125,6 +125,7 @@ ev:SetScript('OnEvent', function(_, _, guid)
   if pending and (not guid or safe(guid) == pending.guid) then C_Timer.After(0.3, function() finish(0) end) end
 end)
 
+function GP.busy() return pending ~= nil end
 function GP.inspect(unit)
   unit = unit or 'target'
   if safeBool(pc(UnitIsPlayer, unit)) ~= true then ns.say('Zamer hrace, jehoz vybavu chces porovnat.') return end
@@ -255,6 +256,33 @@ local function setPieces(data)
   return sname, names
 end
 local setJob
+-- dungeonove tier sety: T0 (Dungeon Set 1, dropy ve Scholo / Strat / UBRS) a T0.5 (Dungeon Set 2, retez questu od
+-- Deliany (Ironforge) / Mokvara (Orgrimmar); ve Foreveru si u kazdeho kusu vybiras verzi podle specu)
+local TIER = {
+  MAGE = { "Magister's", "Sorcerer's" }, WARLOCK = { 'Dreadmist', 'Deathmist' }, PALADIN = { 'Lightforge', 'Soulforge' },
+  DRUID = { 'Wildheart', 'Feralheart' }, SHAMAN = { 'of Elements', 'of The Five Thunders' }, HUNTER = { "Beaststalker's", "Beastmaster's" },
+  PRIEST = { 'Devout', 'Virtuous' }, ROGUE = { 'Shadowcraft', 'Darkmantle' }, WARRIOR = { 'of Valor', 'of Heroism' },
+}
+GP.TIER = TIER
+local function tierOf(name)
+  local t = TIER[ns.class or ''] or {}
+  if type(name) ~= 'string' then return nil end
+  for i, pre in ipairs(t) do
+    if name:sub(1, #pre + 1) == pre .. ' ' or (pre:sub(1, 3) == 'of ' and name:sub(-#pre) == pre) then return i end
+  end
+end
+-- prvni quest retezu T0.5 (An Earnest Proposition) pro moji classu
+local function t05Quest()
+  local Dx = D()
+  if not (Dx and Dx.quest) then return nil end
+  local best
+  for qid, q in pairs(Dx.quest) do
+    if q[1] == 'An Earnest Proposition' and (not R().classOk or R().classOk(qid)) then
+      if not best or (R().questClass and R().questClass(qid)) then best = qid end
+    end
+  end
+  return best
+end
 -- vysledek: { name = { name, n, b (bonusy), pieces = { {id, name, slot, delta, pct, src, own} } } }
 function GP.sets(done)
   local G = ns.Gear
@@ -276,7 +304,8 @@ function GP.sets(done)
   if Dx and Dx.item then
     for id, it in pairs(Dx.item) do
       local q, req, cls = it[2], it[3], it[5]
-      if (q or 0) >= 3 and (q or 0) <= 5 and (cls == 4 or cls == 2) and req and req >= math.min(L - 15, 45) and req <= L + 8 then add(id) end
+      if (q or 0) >= 3 and (q or 0) <= 5 and (cls == 4 or cls == 2) and req and req >= math.min(L - 15, 45) and req <= L + 8 then add(id)
+      elseif (q or 0) >= 3 and cls == 4 and tierOf(it[1]) then add(id) end   -- T0 / T0.5 (T0.5 ma req 0)
     end
   end
   if setJob then setJob.cancel = true end
@@ -392,6 +421,35 @@ function GP.sets(done)
     local out = {}
     out[#out + 1] = { hero = true, icon = 'Interface\\Icons\\INV_Chest_Cloth_25',
       title = 'Sety pro tebe', sub = 'Procenta = zlepseni cele tve vybavy (kusy + setove bonusy) podle vah gearu. Klik na set = kusy a odkud je ziskat.' }
+    -- T0 / T0.5 tve classy
+    local tiers = {}
+    for _, s in ipairs(res) do
+      local t = tierOf(s.pieces[1] and s.pieces[1].name)
+      if t then tiers[#tiers + 1] = { t = t, s = s } end
+    end
+    table.sort(tiers, function(a, b) return a.t < b.t end)
+    if #tiers > 0 or TIER[ns.class or ''] then
+      out[#out + 1] = { head = 'Dungeonove tier sety (T0 / T0.5)' }
+      local seenT = {}
+      for _, e in ipairs(tiers) do
+        local s = e.s
+        seenT[e.t] = true
+        local how = e.t == 1 and 'kusy padaji z bossu ve Scholomance, Stratholme a Blackrock Spire - klik = ktery kus kde'
+          or 'retez questu (Deliana / Mokvar): vymena T0 kusu + zlato, verze podle specu - klik = kusy'
+        out[#out + 1] = { icon = X() and s.pieces[1].id and X().itemIcon(s.pieces[1].id) or nil,
+          title = ('T%s: %s  |cff9aa6b8(%d/%d mas)|r'):format(e.t == 1 and '0' or '0.5', s.name, s.have, s.n or #s.pieces),
+          sub = how, right = pctText(s.best and s.best.v / total or 0),
+          open = function() return GP.setDetail(s), s.name end }
+      end
+      local q = t05Quest()
+      if q and X() and X().quest then
+        out[#out + 1] = { icon = 'Interface\\GossipFrame\\AvailableQuestIcon', title = 'T0.5: retez questu - An Earnest Proposition',
+          sub = 'Potrebujes cely T0, Honored u Argent Dawn, level 58 a dost zlata (~220g). Klik = postup a kroky retezu.',
+          open = function() return X().quest(q) end }
+      elseif not seenT[2] then
+        out[#out + 1] = { text = '|cff9aa6b8T0.5: retez questu od Deliany (Ironforge) / Mokvara (Orgrimmar) - nejdriv cely T0 a Honored u Argent Dawn.|r' }
+      end
+    end
     if #combos > 0 then
       out[#out + 1] = { head = 'Nejlepsi kombinace' }
       local shown, sig = 0, {}

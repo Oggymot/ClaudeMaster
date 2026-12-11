@@ -194,7 +194,9 @@ local function myName() return safe(pc(UnitName, 'player')) end
 
 local function rawSend(msg)
   if not Duo.ok or not (IsInGroup and IsInGroup()) then return false end
-  local ok, res = pcall(C_ChatInfo.SendAddonMessage, Duo.prefix, msg, 'PARTY')
+  -- gear (G^) v raidu celemu raidu - u hodu na loot jde o vsechny, ne jen o podskupinu
+  local chan = (msg:sub(1, 2) == 'G^' and IsInRaid and IsInRaid()) and 'RAID' or 'PARTY'
+  local ok, res = pcall(C_ChatInfo.SendAddonMessage, Duo.prefix, msg, chan)
   -- novejsi API vraci kod vysledku (0 = ok), starsi nic
   res = safeNum(res)
   if ok and (res == nil or res == 0) then Duo.sent = (Duo.sent or 0) + 1 return true end

@@ -1007,7 +1007,10 @@ local function inParty(name)
   local ok, r = pcall(UnitInParty, name)
   if not ok then return true end
   r = safeBool(r)
-  return r ~= false
+  if r ~= false then return true end
+  -- raid: UnitInParty je jen pro podskupinu
+  if UnitInRaid and pc(UnitInRaid, name) ~= nil then return true end
+  return false
 end
 local PROFMAT = {
   Cloth = { 'Tailoring', 'First Aid' }, Leather = { 'Leatherworking', 'Skinning' },
@@ -1200,6 +1203,82 @@ function G.partyStatus()
   end
   return out
 end
+-- jednotky skupiny (party nebo raid, bez me)
+function G.groupUnits()
+  local out = {}
+  if IsInRaid and safeBool(pc(IsInRaid)) == true then
+    local n = safeNum(pc(GetNumGroupMembers)) or 0
+    for i = 1, n do
+      local u = 'raid' .. i
+      if safeBool(pc(UnitIsUnit, u, 'player')) ~= true and safeBool(pc(UnitExists, u)) == true then out[#out + 1] = u end
+    end
+  else
+    for i = 1, 4 do local u = 'party' .. i if safeBool(pc(UnitExists, u)) == true then out[#out + 1] = u end end
+  end
+  return out
+end
+-- Partaci bez addonu: mimo boj si je po jednom prozkoumam (inspect) a skore slotu odhadnu z jejich vybavy
+-- s vychozimi vahami classy. Data z addonu maji vzdy prednost.
+local PEER_DEF = { MAGE = 'frost', WARLOCK = 'destro', PALADIN = 'ret', DRUID = 'balance', SHAMAN = 'shhybrid', HUNTER = 'hunter' }
+local PEER_W = {
+  WARRIOR = { str = 1, agi = 0.6, ap = 0.5, crit = 14, hit = 14, sta = 0.4, armor = 0.01, dps = 5 },
+  ROGUE = { agi = 1, str = 0.5, ap = 0.5, crit = 14, hit = 14, sta = 0.3, dps = 5 },
+  PRIEST = { heal = 1, sp = 0.8, int = 0.6, spi = 0.5, mp5 = 1.8, sta = 0.2 },
+}
+local insp = { at = -99, cur = nil, tried = {} }
+local function inspectRead()
+  local c = insp.cur
+  insp.cur = nil
+  if not c then return end
+  if safe(pc(UnitGUID, c.unit)) ~= c.guid then return end
+  local w = PEER_W[c.cls] or G.weightsFor(PEER_DEF[c.cls] or 'generic', c.lvl)
+  local sc, n, two = {}, 0, false
+  for s = 1, 18 do
+    local link = safe(pc(GetInventoryItemLink, c.unit, s))
+    if type(link) == 'string' then
+      local st = G.parse(pc(C_TooltipInfo.GetHyperlink, link))
+      if st then sc[s] = G.score(st, w) n = n + 1 end
+      if s == 16 and equipLocOf(link) == 'INVTYPE_2HWEAPON' then two = true end
+    end
+  end
+  if not (InspectFrame and InspectFrame:IsShown()) and ClearInspectPlayer then pcall(ClearInspectPlayer) end
+  if n == 0 then return end
+  local p = G.peers[c.name]
+  if p and not p.insp then return end            -- mezitim prisla data z addonu
+  G.peers[c.name] = { cls = c.cls, spec = PEER_DEF[c.cls] or 'odhad', lvl = c.lvl, two = two, sc = sc, at = GetTime(), insp = true, w = w }
+  upCache = nil
+end
+local function inspectNext()
+  if InCombatLockdown() or insp.cur or not (IsInGroup and IsInGroup()) then return end
+  if InspectFrame and InspectFrame:IsShown() then return end
+  if ns.GearPlan and ns.GearPlan.busy and ns.GearPlan.busy() then return end
+  if ns.db and ns.db.peerInspect == false then return end
+  local now = GetTime()
+  for _, u in ipairs(G.groupUnits()) do
+    local nm = safe(pc(UnitName, u))
+    local p = nm and G.peers[nm]
+    local need = type(nm) == 'string' and (not p or (p.insp and now - p.at > 600) or (not p.insp and now - p.at > 4 * 3600))
+    if need and now - (insp.tried[nm] or -99) > 60 and safeBool(pc(UnitIsConnected, u)) ~= false
+      and (not CanInspect or safeBool(pc(CanInspect, u)) ~= false)
+      and (not CheckInteractDistance or safeBool(pc(CheckInteractDistance, u, 1)) == true) then
+      local _, cls = pc(UnitClass, u)
+      insp.tried[nm] = now
+      insp.cur = { unit = u, name = nm, guid = safe(pc(UnitGUID, u)), cls = safe(cls) or '?', lvl = safeNum(pc(UnitLevel, u)) or 60, at = now }
+      pc(NotifyInspect, u)
+      -- odpoved neprisla: uvolnit
+      C_Timer.After(4, function() if insp.cur and insp.cur.at == now then insp.cur = nil end end)
+      return
+    end
+  end
+end
+do
+  local f = CreateFrame('Frame')
+  pcall(f.RegisterEvent, f, 'INSPECT_READY')
+  f:SetScript('OnEvent', function(_, _, guid)
+    if insp.cur and (not guid or safe(guid) == insp.cur.guid) then C_Timer.After(0.3, inspectRead) end
+  end)
+  if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(3, function() pcall(inspectNext) end) end
+end
 function G.peerUps(link, st, req, fl)
   local out = {}
   local loc = equipLocOf(link)
@@ -1210,7 +1289,7 @@ function G.peerUps(link, st, req, fl)
   for name, p in pairs(G.peers) do
     -- posledni znama data partaka (i z doby pred bojem / bossem - v boji zpravy mezi addony nechodi)
     if now - p.at < 4 * 3600 and inParty(name) and canUse(p.cls, p.lvl, link, loc, fl or {}) then
-      local new = G.score(st, G.weightsFor(p.spec, p.lvl))
+      local new = G.score(st, p.w or G.weightsFor(p.spec, p.lvl))
       local old
       if loc == 'INVTYPE_2HWEAPON' then old = (p.sc[16] or 0) + (p.sc[17] or 0)
       elseif (slots[1] == 16 or slots[1] == 17) and p.two then old = nil       -- vs obourucka: nesrovnavat
@@ -1223,7 +1302,7 @@ function G.peerUps(link, st, req, fl)
       if old and new > 0.5 then
         local pct = old > 0 and (new - old) / old or 1
         if pct > 0.02 then
-          out[#out + 1] = { name = name, pct = pct, empty = old <= 0, req = (req and req > p.lvl) and req or nil }
+          out[#out + 1] = { name = name, pct = pct, empty = old <= 0, req = (req and req > p.lvl) and req or nil, est = p.insp }
         end
       end
     end
@@ -1912,6 +1991,7 @@ local function onRoll(rollID, attempt)
         local s2 = p.empty and ('|cff66ccff%s|r |cff40ff60prazdny slot|r'):format(p.name)
           or ('|cff66ccff%s|r |cff40ff60+%d %%|r'):format(p.name, math.floor(p.pct * 100 + 0.5))
         if p.req then s2 = s2 .. (' |cffffcc00(od lvl %d)|r'):format(p.req) end
+        if p.est then s2 = s2 .. ' |cff9aa6b8(odhad z inspectu)|r' end
         txt = txt .. '\n' .. UP .. ' ' .. s2
       end
       local best = ups[1]
@@ -1966,12 +2046,19 @@ local function onRoll(rollID, attempt)
     txt = table.concat(lines, '\n')
   end
   -- partaci, od kterych nemam data (bez addonu / jeste neposlali)
-  local missing = 0
-  for i = 1, 4 do
-    local n = safe(pc(UnitName, 'party' .. i))
-    if type(n) == 'string' and not G.peers[n] then missing = missing + 1 end
+  local missing, est, names = 0, 0, {}
+  for _, u in ipairs(G.groupUnits()) do
+    local n = safe(pc(UnitName, u))
+    if type(n) == 'string' then
+      local p = G.peers[n]
+      if not p then missing = missing + 1 names[#names + 1] = n elseif p.insp then est = est + 1 end
+    end
   end
-  if missing > 0 then txt = txt .. ('\n|cff667080%d z party bez dat (bez addonu, nebo jeste neposlali)|r'):format(missing) end
+  if est > 0 then txt = txt .. ('\n|cff667080%d bez addonu - odhad z jejich vybavy (inspect)|r'):format(est) end
+  if missing > 0 then
+    txt = txt .. ('\n|cff667080Bez dat: %s (bez addonu a zatim neprozkoumani - musi byt do 28 yd mimo boj)|r')
+      :format(table.concat(names, ', ', 1, math.min(#names, 4)) .. (#names > 4 and '...' or ''))
+  end
   -- plny batoh: item se nevejde
   local free = 0
   local gf = (C_Container and C_Container.GetContainerNumFreeSlots) or GetContainerNumFreeSlots
