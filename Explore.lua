@@ -201,8 +201,10 @@ local function scanItems(job, cands, eval, fin)
     while i < #queue and n < 40 do
       i, n = i + 1, n + 1
       local id = queue[i]
-      local data = itemReady(id) and pc(C_TooltipInfo.GetItemByID, id)
-      if not tipReady(data) then
+      local data = pc(C_TooltipInfo.GetItemByID, id)
+      -- nektere itemy server nikdy "nenacte" (IsItemDataCachedByID zustane false), ale tooltip
+      -- z lokalnich dat klienta je kompletni -> po 2 s cekani ho vzit (driv takto vypadly helmy)
+      if not (tipReady(data) and (itemReady(id) or GetTime() - t0 > 2)) then
         rest[#rest + 1] = id
         if C_Item and C_Item.RequestLoadItemDataByID then pc(C_Item.RequestLoadItemDataByID, id) end
       else
