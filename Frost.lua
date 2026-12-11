@@ -660,7 +660,8 @@ local function decide(c, s)
   --     Sdili 8s cooldown s Ice Lance -> ne, kdyz cekame FoF / zmrazeni (tam ma Ice Lance 4x dmg),
   --     a jen kdyz je dost many (je drazsi na manu nez Frostbolt).
   local novaSoon = c.near and c.aggro and ready('Frost Nova')
-  if ready('Fire Blast') and s.fof == 0 and frozenLeft <= 0 and not novaSoon and c.manaKnown
+  --     Boss / raid (longFight): NE - wowsims Forever: Fire Blast blokuje Ice Lance pro FoF (822 -> 800 DPS).
+  if ready('Fire Blast') and not c.longFight and s.fof == 0 and frozenLeft <= 0 and not novaSoon and c.manaKnown
     and s.mana > math.max(db.conserveMana or 0.3, c.longFight and 0.5 or 0.35) and c.inRange ~= false
     and (C_Spell and C_Spell.IsSpellInRange and ns.id('Fire Blast')
       and safeBool(pc(C_Spell.IsSpellInRange, ns.id('Fire Blast'), 'target'))) ~= false then   -- Fire Blast ma kratsi dosah
