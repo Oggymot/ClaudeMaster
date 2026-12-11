@@ -297,6 +297,48 @@ local BUILDS = {
       'Tvoje hlavni vetev, ale tenhle talent ti v raidu malo pomuze.',
     },
   },
+  frostsim = {
+    class = 'MAGE', band = 3, gear = 'frost', alt = true, sim = true,
+    label = 'Frost - sim (max DPS)', desc = 'Doporuceny build simulatoru wowforeversim.com (18/0/31): nejvyssi DPS na bossovi v simulaci (490 vs 443 Ioi, 417 questovaci Frost). Ciste damage - bez Ice Block, Cold Snap a Ice Barrier, takze zadna obrana.',
+    trees = { 'Arcane', 'Fire', 'Frost' },
+    list = {
+      { 'Improved Frostbolt', 5, 'Frostbolt se castuje rychleji - tvuj hlavni damage.' },
+      { 'Elemental Precision', 5, '+zasah kouzel - na bossech nejdulezitejsi.' },
+      { 'Precision', 3, '+zasah kouzel (kdyz Elemental Precision ve hre neni).' },
+      { 'Ice Shards', 5, '+100 % damage kritu mrazivych kouzel.' },
+      { 'Piercing Ice', 3, '+damage mrazivych kouzel.' },
+      { 'Frost Channeling', 3, 'Mrazova kouzla levnejsi - mana na dlouhe bossy.' },
+      { 'Ice Lance', 1, 'S Fingers of Frost 4x damage.' },
+      { 'Shatter', 3, '+krit na zmrazene cile (Fingers of Frost).' },
+      { 'Fingers of Frost', 2, 'Proc: 2 kouzla jako na zmrazeny cil (Ice Lance!).' },
+      { "Winter's Chill", 4, 'Stacky zesili dalsi kouzla.' },
+      { 'Arcane Focus', 5, 'Prvni rada Arcane - vstupenka k Arcane Concentration.' },
+      { 'Arcane Subtlety', 2, '-15 odolnosti cile proti vsem tvym kouzlum.' },
+      { 'Arcane Concentration', 5, 'Clearcasting: 10 % sance na dalsi kouzlo zdarma.' },
+      { 'Arcane Impact', 3, '+krit kouzel.' },
+      { 'Arcane Meditation', 3, 'Regenerace many i pri castovani.' },
+      { 'Incineration', 2, '+krit Ice Lance (z Fire) - kdyz zbydou body.' },
+    },
+    no = {
+      ['Ice Barrier'] = 'Sim build: body radsi do damage (simulator Ice Barrier nevyuzije). Chces-li obranu, vezmi Frost - raid.',
+      ['Ice Block'] = 'Sim build: jen cesta k Ice Barrier - tady ne.',
+      ['Cold Snap'] = 'Sim build: jen cesta k Ice Barrier - tady ne.',
+      ['Frostbite'] = 'Bosse zmrazit nejde - body do damage.',
+      ['Permafrost'] = 'Zpomalovani bosse nepotrebujes.',
+      ['Improved Frost Nova'] = 'Kiting na bossovi nepotrebujes.',
+      ['Arctic Reach'] = 'Dosah navic damage neprida.',
+      ['Improved Blizzard'] = 'Zpomaleni z Blizzardu nepotrebujes.',
+      ['Frost Warding'] = 'Obrana misto damage.',
+      ['Wand Specialization'] = 'Wand na bossovi skoro nepouzivas.',
+      ['Missile Barrage'] = 'Simulator: body na cestu k nemu chybi jinde, vyjde to hur.',
+      ['Improved Channeling'] = 'Plati jen na Arcane kouzla - Frost z toho nic nema.',
+    },
+    tree = {
+      'Arcane - odsud jen Arcane Focus, Subtlety, Concentration, Impact a Meditation.',
+      'Ohen - odsud nanejvys Incineration, kdyz zbydou body.',
+      'Tvoje hlavni vetev, ale tenhle talent ti na bossovi malo pomuze.',
+    },
+  },
   fire = {
     class = 'MAGE', band = 2, gear = 'fire',
     label = 'Fire', desc = 'Fireball, Pyroblast (Heating Up), Ignite, Fire Power, Combustion. Silny single target, stoji na kritu. Podle talentu Foreveru.',
@@ -650,7 +692,7 @@ local BUILDS = {
 }
 T.BUILDS = BUILDS
 local DEFAULT = { MAGE = 'frost', WARLOCK = 'destro', PALADIN = 'ret', DRUID = 'resto', SHAMAN = 'shhybrid', HUNTER = 'hbm' }
-local ORDER = { 'frost', 'frostraid', 'fire', 'arcane', 'destro', 'affli', 'demo', 'ret', 'prot', 'holy', 'balance', 'feral', 'resto',
+local ORDER = { 'frost', 'frostraid', 'frostsim', 'fire', 'arcane', 'destro', 'affli', 'demo', 'ret', 'prot', 'holy', 'balance', 'feral', 'resto',
   'shhybrid', 'shresto', 'shele', 'shenh', 'hbm', 'hmm', 'hsv' }
 
 -- vlastni build = ulozene talenty postavy (poradi: vetev s nejvic body, pak shora dolu)

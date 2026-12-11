@@ -84,7 +84,7 @@ function E.context()
     c.boss = cls == 'worldboss' or lv == -1
     -- raid build / raid: dlouhy boj na bosse = setrit manu dopredu (gem driv, Evocation driv, Fire Blast jen s manou)
     local T = ns.Talents
-    c.raidMode = (IsInRaid and safeBool(pc(IsInRaid)) == true) or (T and T.buildKey and pc(T.buildKey) == 'frostraid') or false
+    c.raidMode = (IsInRaid and safeBool(pc(IsInRaid)) == true) or (T and T.buildKey and (pc(T.buildKey) == 'frostraid' or pc(T.buildKey) == 'frostsim')) or false
     c.longFight = c.boss or (c.raidMode and c.elite and (IsInGroup and safeBool(pc(IsInGroup)) == true)) or false
     c.levelDiff = lv and lv > 0 and (lv - my) or (lv == -1 and 10) or 0
     c.tough = c.elite or c.tPlayer or c.levelDiff >= 3
