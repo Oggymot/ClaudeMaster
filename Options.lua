@@ -534,7 +534,12 @@ PAGES[#PAGES + 1] = { key = 'build', name = 'Build', icon = 'Interface\\Icons\\I
       if r then
         local tex = r.e and r.e.spellId and C_Spell and C_Spell.GetSpellTexture and ns.safe(ns.pc(C_Spell.GetSpellTexture, r.e.spellId))
         f.icon:SetTexture(tex or 'Interface\\Icons\\INV_Misc_QuestionMark')
-        f.name:SetText(('%s  |cffaaaaaa%d/%d|r%s'):format(r.name, r.cur, r.target, r.can and '  |cff55ee66- muzes hned|r' or ''))
+        local canTxt = ''
+        if r.can then
+          local n = math.min(T.freePoints() or 0, r.target - r.cur)
+          canTxt = n > 1 and ('  |cff55ee66- muzes hned (az +%d)|r'):format(n) or '  |cff55ee66- muzes hned (+1)|r'
+        end
+        f.name:SetText(('%s  |cffaaaaaa%d/%d|r%s'):format(r.name, r.cur, r.target, canTxt))
         f.why:SetText(r.why)
         f:SetHeight(math.max(32, 18 + math.ceil(f.why:GetStringHeight()) + 2))
         f:Show()
@@ -542,7 +547,7 @@ PAGES[#PAGES + 1] = { key = 'build', name = 'Build', icon = 'Interface\\Icons\\I
     end
     if not ns.talentsRead then none.fs:SetText('Talenty se nepodarilo precist - otevri jednou okno talentu (N).')
     elseif #nx == 0 then none.fs:SetText('Build mas kompletni.')
-    else none.fs:SetText(('Volne body: %d'):format(T.freePoints())) end
+    else none.fs:SetText(('Volne body: %d  (x/y = mas / cil buildu; volne body se deli mezi vsechny radky)'):format(T.freePoints())) end
   end }
   p.items[#p.items + 1] = nf
 end }
