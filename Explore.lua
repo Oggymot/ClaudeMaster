@@ -372,6 +372,8 @@ local function srcOf(id)
   local ct = craftText(id, true)
   if ct then return ct, 'c', id end
 end
+X.srcOf, X.itemName, X.itemIcon, X.slotOf, X.firstSpot = function(id) return srcOf(id) end, itemName, itemIcon, slotOf, firstSpot
+X.fdjSrc, X.QCOL, X.SLOTNAME = fdjSrc, QCOL, SLOTNAME
 function X.wishlist(done, slot)
   local D = DB()
   local L = lvl()
@@ -433,6 +435,8 @@ function X.wishlist(done, slot)
       local slot, b = o[1], o[2]
       if b then
         local src, kind, who = srcOf(b.id)
+        -- vcetne aukce u BoE (GearPlan)
+        if ns.GearPlan and ns.GearPlan.source then src = ns.GearPlan.source(b.id) or src end
         local p, d
         if kind == 'q' then local qg = D.qg[who] and D.qg[who][1] if qg then p, d = firstSpot(qg, me) end
         elseif kind == 'f' then local _, ep = fdjSrc(b.id) p, d = ep, ep and me and R().dist(me, ep.w)

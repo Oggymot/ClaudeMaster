@@ -218,7 +218,7 @@ local function setLine(t, set)
     db.setTh = db.setTh or {}
     if th then db.setTh[txt] = th elseif db.setTh[txt] then th = db.setTh[txt] end
   end
-  set.b[#set.b + 1] = { th = th, st = bst, active = active }
+  set.b[#set.b + 1] = { th = th, st = bst, active = active, text = txt }
   return true
 end
 function G.parse(data)
@@ -334,6 +334,7 @@ local function equipped()
   return t
 end
 function G.invalidate() eqCache = nil end
+G.equipped = function() return equipped() end
 G.tipData, G.equipLocOf = function(...) return tipData(...) end, equipLocOf
 
 -- Porovnani: skore noveho vs. to, co by nahradil. -> pct (0.12 = +12 %), nahrazovany item, slot
@@ -398,6 +399,7 @@ local function setDelta(st, eq, slot, w)
   return gain, loss
 end
 G.setDelta = setDelta
+G.setBonus = setBonus
 -- w = vahy (nil = aktualni spec), eqo = vybaveni k porovnani (nil = co mas na sobe)
 function G.compare(link, st, w, eqo)
   local loc = equipLocOf(link)

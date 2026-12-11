@@ -862,7 +862,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     local odd = false
     for i, r in ipairs(rows) do
       local l = list and list[i]
-      r.p, r.link, r.tipText, r.open = nil, nil, nil, nil
+      r.p, r.link, r.tipText, r.open, r.run = nil, nil, nil, nil, nil
       r.arrow:Hide() r.hline:Hide() r.heroRow = nil r.icon:SetSize(26, 26) r.title:SetFont(FONT, 12, '')
       if not l then r:Hide()
       elseif l.head then
@@ -894,13 +894,13 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
         r.sub:SetText(l.sub or '')
         r.right:SetText(l.right or '') r.right2:SetText(l.right2 or '')
         local rw = math.max(r.right:GetStringWidth(), r.right2:GetStringWidth())
-        local tw = CW - (hero and 64 or 48) - rw - 10 - (l.open and 14 or 0)
+        local tw = CW - (hero and 64 or 48) - rw - 10 - ((l.open or l.run) and 14 or 0)
         r.title:SetWidth(tw) r.sub:SetWidth(tw)
         if l.bar then r.bar:SetWidth(math.max(2, CW * math.min(1, l.bar))) r.bar:Show() else r.bar:Hide() end
-        r.p, r.link, r.tipText, r.open = l.p, l.link, l.tip, l.open
-        r.arrow:SetShown(l.open ~= nil)
+        r.p, r.link, r.tipText, r.open, r.run = l.p, l.link, l.tip, l.open, l.run
+        r.arrow:SetShown(l.open ~= nil or l.run ~= nil)
         r.right:ClearAllPoints() r.right2:ClearAllPoints()
-        local ro = l.open and -24 or -8
+        local ro = (l.open or l.run) and -24 or -8
         r.right:SetPoint('TOPRIGHT', ro, hero and -8 or -4) r.right2:SetPoint('BOTTOMRIGHT', ro, hero and 8 or 4)
         r:Show()
       end
@@ -955,23 +955,78 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     filters[#filters + 1] = b
     return b
   end
-  p.row(filter('Kde levelit', 110, 'Kde levelit', function() return ns.Explore.leveling() end,
-      'Oblasti s nejvic questy pro tvuj level a kolik XP daji.'),
-    filter('Dropy pro tebe', 120, 'Dropy pro tebe', function(cb, sl) return ns.Explore.drops(cb, sl) end,
-      'Zelene a lepsi itemy z mobu tveho levelu, ktere jsou pro tebe vylepsenim (podle vah gearu). Kdyz jde na stejny slot vyrobit neco lepsiho, radek ukaze "(craft lepsi)". Pocita se par vterin. Pod tlacitky muzes vybrat slot.', true),
-    filter('Blizko', 80, 'Blizko', function() return ns.Explore.nearby() end, 'Questy k vzeti a rare moby pobliz.'),
-    filter('Moje questy', 100, 'Moje questy', function() return ns.Explore.active() end,
+  -- filtry rozdelene do kategorii: Questy / Vybava / Svet (kategorie = nabidka s popisem, pod ni tlacitka)
+  local function F(b, desc) b.desc = desc return b end
+  local fLevel = F(filter('Kde levelit', 110, 'Kde levelit', function() return ns.Explore.leveling() end,
+      'Oblasti s nejvic questy pro tvuj level a kolik XP daji.'), 'Oblasti s nejvic questy pro tvuj level a kolik XP daji.')
+  local fActive = F(filter('Moje questy', 100, 'Moje questy', function() return ns.Explore.active() end,
       'Questy v logu: hotove k odevzdani nahore, pak rozpracovane podle vzdalenosti. Klik = detail (cile, retez, co odemkne).'),
-    filter('Seznam prani', 110, 'Seznam prani', function(cb, sl) return ns.Explore.wishlist(cb, sl) end,
+    'Questy v logu: hotove k odevzdani nahore, pak podle vzdalenosti.')
+  local fNear = F(filter('Blizko', 80, 'Blizko', function() return ns.Explore.nearby() end, 'Questy k vzeti a rare moby pobliz.'),
+    'Questy k vzeti a rare moby pobliz.')
+  local fRoute = F(button(p.c, 'Trasa questu', 110, function() if ns.Route then ns.Route.toggle() end end, 'Okno s trasou questu (/cm trasa).'),
+    'Okno s planem trasy questu (/cm trasa).')
+  local fWish = F(filter('Seznam prani', 110, 'Seznam prani', function(cb, sl) return ns.Explore.wishlist(cb, sl) end,
       'Nejlepsi dosazitelny item na kazdy slot pro tvuj level az +6 (odmeny z questu, dropy, obchodnici) podle vah gearu. Pocita se par vterin. Vyber slot = vsechny moznosti pro nej.', true),
-    filter('Craft / AH', 95, 'Craft / AH', function(cb, sl) return ns.Explore.crafts(cb, sl) end,
+    'Nejlepsi dosazitelny item na kazdy slot (quest, drop, boss, vendor, craft) a kde ho ziskat.')
+  local fCmp = F(filter('Porovnat', 85, 'Porovnat', function() return ns.GearPlan.compareView() end,
+      'Prozkoumej jineho hrace (zamer ho, do ~28 yd) a porovnej jeho vybavu s tvou: o kolik by ti kazdy jeho item pomohl a kde ho ziskat (quest, drop, boss, aukce...). /cm porovnej'),
+    'Vybava jineho hrace proti tve: co by ti pomohlo a odkud to je (i aukce).')
+  local fSets = F(filter('Sety', 60, 'Sety', function(cb) return ns.GearPlan.sets(cb) end,
+      'Sety, ktere muzes nosit: kolik kusu mas, bonusy, odkud chybejici kusy a nejlepsi kombinace (napr. 4 + 2 kusy dvou setu) podle vah gearu.'),
+    'Sety pro tebe, bonusy, odkud kusy a nejlepsi kombinace setu.')
+  local fDrops = F(filter('Dropy pro tebe', 120, 'Dropy pro tebe', function(cb, sl) return ns.Explore.drops(cb, sl) end,
+      'Zelene a lepsi itemy z mobu tveho levelu, ktere jsou pro tebe vylepsenim (podle vah gearu). Kdyz jde na stejny slot vyrobit neco lepsiho, radek ukaze "(craft lepsi)". Pocita se par vterin. Pod tlacitky muzes vybrat slot.', true),
+    'Vylepseni, ktera padaji z mobu tveho levelu.')
+  local fCraft = F(filter('Craft / AH', 95, 'Craft / AH', function(cb, sl) return ns.Explore.crafts(cb, sl) end,
       'Vylepseni, ktera jde vyrobit (kovar, kozeluh, krejci, inzenyr) - sama, nebo nechat vyrobit / koupit na aukci. '
       .. 'U kazdeho: profese a potrebny skill, odkud je recept, cena z aukce (kdyz ji addon zna). Vyber slot = vsechny moznosti.', true),
-    filter('Dungeony', 90, 'Dungeony', function() return ns.Explore.dungeons() end,
+    'Vylepseni z profesi: vyrobit sam, nechat vyrobit nebo koupit na aukci.')
+  local fDung = F(filter('Dungeony', 90, 'Dungeony', function() return ns.Explore.dungeons() end,
       'Prehled dungeonu z addonu DungeonJournal: pro tvuj level nahore, vchod, popis, questy (v logu / k vzeti / hotove) a bossove s lootem serazenym podle vylepseni pro tebe.'),
-    filter('Suroviny', 90, 'Suroviny', function() return ns.Explore.gather() end,
+    'Dungeony pro tvuj level: vchod, questy a loot bossu podle prinosu pro tebe.')
+  local fGath = F(filter('Suroviny', 90, 'Suroviny', function() return ns.Explore.gather() end,
       'Byliny a rudy pobliz podle tveho skillu (Herbalism / Mining) a kde farmit materialy, ktere chybi do planu profese.'),
-    button(p.c, 'Trasa questu', 110, function() if ns.Route then ns.Route.toggle() end end, 'Okno s trasou questu (/cm trasa).'))
+    'Byliny a rudy pobliz a kde farmit materialy do profese.')
+  local CATS = {
+    { key = 'quest', name = 'Questy', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fLevel, fNear, fRoute } },
+    { key = 'gear', name = 'Vybava', icon = 'Interface\\Icons\\INV_Chest_Chain_05', list = { fWish, fCmp, fSets, fDrops, fCraft } },
+    { key = 'world', name = 'Svet', icon = 'Interface\\Icons\\INV_Misc_Map_01', list = { fDung, fGath } },
+  }
+  local catBtns = {}
+  local function selectCat(cat, menu)
+    db.exploreCat = cat.key
+    for _, c in ipairs(CATS) do
+      c.row:SetShown(c == cat)
+      local on = c == cat
+      c.btn:SetBackdropColor(accent(on and 0.5 or 0.1)) c.btn:SetBackdropBorderColor(accent(on and 1 or 0.4))
+    end
+    if slotRow and not (active and active.bySlot and cat.row:IsShown()) then slotRow:Hide() end
+    if menu then
+      activate(nil)
+      local list = { { hero = true, icon = cat.icon, title = cat.name, sub = 'Vyber, co chces videt (nebo pouzij tlacitka nahore).' } }
+      for _, b in ipairs(cat.list) do
+        list[#list + 1] = { icon = cat.icon, title = b.text and b.text:GetText() or '?', sub = b.desc or '',
+          run = function() b:Click() end }
+      end
+      view(list, cat.name)
+    else
+      p.layout()
+    end
+  end
+  for _, cat in ipairs(CATS) do
+    local cb
+    cb = button(p.c, cat.name, 110, function() selectCat(cat, true) end, nil)
+    cb:SetHeight(26) cb.text:SetFont(FONT, 13, '')
+    cb:HookScript('OnLeave', function()
+      local on = db.exploreCat == cat.key
+      cb:SetBackdropColor(accent(on and 0.5 or 0.1)) cb:SetBackdropBorderColor(accent(on and 1 or 0.4))
+    end)
+    cat.btn = cb
+    catBtns[#catBtns + 1] = cb
+  end
+  p.row(unpack(catBtns))
+  for _, cat in ipairs(CATS) do cat.row = p.row(unpack(cat.list)) cat.row:Hide() end
   -- radek slotu: klik = jen tenhle slot (vsechny moznosti), znovu klik / Vse = zpet
   do
     local list = { 'Vse' }
@@ -998,6 +1053,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     paintSlots()
     slotRow:Hide()
   end
+  do local c0 = CATS[1] for _, c in ipairs(CATS) do if c.key == db.exploreCat then c0 = c end end selectCat(c0, false) end
   p.add(head, 6)
   for i = 1, 160 do
     local r = CreateFrame('Button', nil, p.c)
@@ -1026,6 +1082,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
         ns.Route.showOnMap(self.p, t, sb)
         return
       end
+      if btn ~= 'RightButton' and self.run then self.run() return end
       if btn ~= 'RightButton' and self.open then
         local list, what = self.open()
         view(list, what or '', true)
@@ -1045,7 +1102,8 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       else GameTooltip:AddLine(self.title:GetText() or '', 1, 1, 1, true) GameTooltip:AddLine(self.sub:GetText() or '', 0.7, 0.7, 0.7, true) end
       if self.tipText then GameTooltip:AddLine(self.tipText, 0.8, 0.8, 0.8, true) end
       local isQ = type(self.link) == 'string' and self.link:find('^quest:')
-      if self.open then GameTooltip:AddLine('Klik = detail' .. (isQ and ', pravy klik = aktivovat quest / sipka' or (self.p and ', pravy klik = sipka na mape' or '')), 0.55, 0.85, 1)
+      if self.run then GameTooltip:AddLine('Klik = otevrit', 0.55, 0.85, 1)
+      elseif self.open then GameTooltip:AddLine('Klik = detail' .. (isQ and ', pravy klik = aktivovat quest / sipka' or (self.p and ', pravy klik = sipka na mape' or '')), 0.55, 0.85, 1)
       elseif self.p then GameTooltip:AddLine('Klik = sipka na mape', 0.55, 0.85, 1) end
       if self.p then GameTooltip:AddLine('Shift + klik = ukazat na mape', 0.55, 0.85, 1) end
       GameTooltip:Show()
