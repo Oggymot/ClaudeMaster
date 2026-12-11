@@ -329,6 +329,39 @@ function R.lootOpen(npc)
   for _, e in ipairs(list) do if R.instOpen(e[1]) and not CL[e[1]] then return true end end
   return false
 end
+-- jde item na WoW Forever ziskat? (drop z dostupneho moba / objektu, obchodnik, odmena dostupneho questu, raid z DJ)
+local itemOk, questOk
+itemOk = function(iid, depth)
+  if (depth or 0) > 3 then return true end
+  if type(DB.vend) == 'table' and DB.vend[iid] then return true end
+  if type(DB.odrop) == 'table' and DB.odrop[iid] then return true end
+  local fl = R.fdjLoot and R.fdjLoot()
+  if fl and fl[iid] then return true end
+  local dl = DB.drop and DB.drop[iid]
+  local known = false
+  if dl then
+    known = true
+    for j = 1, #dl - 1, 2 do if (dl[j + 1] or 0) > 0 and R.lootOpen(dl[j]) then return true end end
+  end
+  local rq = DB.rew and DB.rew[iid]
+  if type(rq) == 'table' then
+    known = true
+    for _, q in ipairs(rq) do if questOk(q, (depth or 0) + 1) then return true end end
+  end
+  return not known      -- o zdroji nic nevime -> neblokovat
+end
+-- quest pro tebe dostupny: tvoje trida a potrebne itemy jdou ziskat (ne Vek'nilash's Circlet z AQ, Desecrated Circlet z Naxxu)
+questOk = function(qid, depth)
+  local cls, mine = R.questClass(qid)
+  if cls and not mine then return false end
+  local x = DB.qx and DB.qx[qid]
+  for _, iid in ipairs(type(x) == 'table' and type(x[10]) == 'table' and x[10] or {}) do
+    if not itemOk(iid, depth) then return false end
+  end
+  return true
+end
+function R.questObtainable(qid) return questOk(qid, 0) end
+function R.itemObtainable(iid) return itemOk(iid, 0) end
 -- proc nedostupny: nazev instance + kdy (nebo nil)
 function R.srcClosedWhy(npc)
   local key = type(npc) == 'number' and ('c' .. npc) or npc

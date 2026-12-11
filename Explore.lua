@@ -475,7 +475,9 @@ local wishJob
 local function srcOf(id)
   local D = DB()
   local rq = D.rew and D.rew[id]
-  if rq and rq[1] and D.quest[rq[1]] then return ('quest %s'):format(D.quest[rq[1]][1]), 'q', rq[1] end
+  for _, q in ipairs(type(rq) == 'table' and rq or {}) do
+    if D.quest[q] and (not R().questObtainable or R().questObtainable(q)) then return ('quest %s'):format(D.quest[q][1]), 'q', q end
+  end
   local vs = D.vend and D.vend[id]
   if vs then for _, n in ipairs(vs) do if R().factionOk('c' .. n) then return 'koupit u ' .. R().npcName('c' .. n), 'v', n end end end
   local dl = D.drop[id]
@@ -503,7 +505,8 @@ function X.wishlist(done, slot)
     local q, req, cls = it[2], it[3], it[5]
     if (q or 0) >= 2 and (cls == 2 or cls == 4) and req and req >= L - (slot and 12 or 3) and req <= L + 6
       and (not slot or slotOf(id) == slot)
-      and ((D.rew and D.rew[id]) or (D.vend and D.vend[id]) or (D.drop[id] and openDrop(id))) then
+      and ((D.rew and D.rew[id]) or (D.vend and D.vend[id]) or (D.drop[id] and openDrop(id)))
+      and (not R().itemObtainable or R().itemObtainable(id)) then
       cands[#cands + 1] = id
       if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     end
