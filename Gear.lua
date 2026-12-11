@@ -1252,7 +1252,7 @@ local function inspectNext()
   if InCombatLockdown() or insp.cur or not (IsInGroup and IsInGroup()) then return end
   if InspectFrame and InspectFrame:IsShown() then return end
   if ns.GearPlan and ns.GearPlan.busy and ns.GearPlan.busy() then return end
-  if ns.db and ns.db.peerInspect == false then return end
+  if not (ns.db and ns.db.peerInspect == true) then return end
   local now = GetTime()
   for _, u in ipairs(G.groupUnits()) do
     local nm = safe(pc(UnitName, u))
@@ -1357,9 +1357,12 @@ function G.share()
     if e then parts[#parts + 1] = slot .. ':' .. fmt1(G.score(e.st, w)) end
   end
   local mh = eq[16]
+  -- na konci ^~Jmeno: kdyz hra v instanci skryje odesilatele, prijemce i tak vi, od koho to je
+  local me = safe(pc(UnitName, 'player')) or '?'
   local msg = ('G^%s^%s^%d^%s^%s'):format(ns.class or '?', s, lvl, (mh and mh.loc == 'INVTYPE_2HWEAPON') and '1' or '0',
     table.concat(parts, ','))
-  local okS, sent = pcall(ns.Duo.rawSend, msg:sub(1, 250))
+  msg = msg:sub(1, 250 - #me - 2) .. '^~' .. me
+  local okS, sent = pcall(ns.Duo.rawSend, msg)
   G.shareOk = okS and sent and GetTime() or G.shareOk
   -- neodeslano (napr. omezeni rychlosti zprav): zkusit znovu za chvili
   if not (okS and sent) and C_Timer then
@@ -2051,12 +2054,14 @@ local function onRoll(rollID, attempt)
     local n = safe(pc(UnitName, u))
     if type(n) == 'string' then
       local p = G.peers[n]
-      if not p then missing = missing + 1 names[#names + 1] = n elseif p.insp then est = est + 1 end
+      -- bez dat jen ten, kdo addon ma (posila stav), ostatni nas nezajimaji
+      local hasAddon = ns.Duo and ns.Duo.peers and ns.Duo.peers[n]
+      if not p and hasAddon then missing = missing + 1 names[#names + 1] = n elseif p and p.insp then est = est + 1 end
     end
   end
   if est > 0 then txt = txt .. ('\n|cff667080%d bez addonu - odhad z jejich vybavy (inspect)|r'):format(est) end
   if missing > 0 then
-    txt = txt .. ('\n|cff667080Bez dat: %s (bez addonu a zatim neprozkoumani - musi byt do 28 yd mimo boj)|r')
+    txt = txt .. ('\n|cffffaa55%s: addon ma, ale gear data zatim neprisla (pozadano znovu; /cm duo = diagnostika)|r')
       :format(table.concat(names, ', ', 1, math.min(#names, 4)) .. (#names > 4 and '...' or ''))
   end
   -- plny batoh: item se nevejde

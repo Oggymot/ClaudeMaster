@@ -192,16 +192,53 @@ local function unitByName(name)
 end
 local function myName() return safe(pc(UnitName, 'player')) end
 
+-- kanal: skupina z vyhledavani (instance) = INSTANCE_CHAT; gear (G^) v raidu celemu raidu
+local function chanFor(msg)
+  local home = IsInGroup and safeBool(pc(IsInGroup, LE_PARTY_CATEGORY_HOME or 1))
+  local inst = IsInGroup and LE_PARTY_CATEGORY_INSTANCE and safeBool(pc(IsInGroup, LE_PARTY_CATEGORY_INSTANCE))
+  if inst and home == false then return 'INSTANCE_CHAT' end
+  if msg:sub(1, 2) == 'G^' and IsInRaid and IsInRaid() then return 'RAID' end
+  return 'PARTY'
+end
+-- fronta: WoW pusti jen par zprav za sekundu (na prefix) - pri limitu se zprava neztrati, ale odejde pozdeji.
+-- Stejny druh zpravy (prvni 2 znaky, napr. G^ / S,) nahradi starsi ve fronte; G^ ma prednost.
+local queue = {}
+local function trySend(msg)
+  local chan = chanFor(msg)
+  local ok, res = pcall(C_ChatInfo.SendAddonMessage, Duo.prefix, msg, chan)
+  -- novejsi API vraci kod vysledku (0 = ok), nekde true/false (false = neodeslano, nejspis limit), starsi nic
+  if res == false then res = 3 elseif res == true then res = nil else res = safeNum(res) end
+  if ok and (res == nil or res == 0) then return true end
+  -- spatny kanal (napr. skupina z vyhledavani): zkusit instancni
+  if ok and (res == 4 or res == 5) and chan ~= 'INSTANCE_CHAT' then
+    local ok2, r2 = pcall(C_ChatInfo.SendAddonMessage, Duo.prefix, msg, 'INSTANCE_CHAT')
+    r2 = safeNum(r2)
+    if ok2 and (r2 == nil or r2 == 0) then return true end
+  end
+  return false, ok and res or -1, ok and ('kod ' .. tostring(res)) or tostring(res)
+end
 local function rawSend(msg)
   if not Duo.ok or not (IsInGroup and IsInGroup()) then return false end
-  -- gear (G^) v raidu celemu raidu - u hodu na loot jde o vsechny, ne jen o podskupinu
-  local chan = (msg:sub(1, 2) == 'G^' and IsInRaid and IsInRaid()) and 'RAID' or 'PARTY'
-  local ok, res = pcall(C_ChatInfo.SendAddonMessage, Duo.prefix, msg, chan)
-  -- novejsi API vraci kod vysledku (0 = ok), starsi nic
-  res = safeNum(res)
-  if ok and (res == nil or res == 0) then Duo.sent = (Duo.sent or 0) + 1 return true end
-  Duo.fail = (Duo.fail or 0) + 1 Duo.failWhy = ok and ('kod ' .. tostring(res)) or tostring(res)
+  local okS, code, why = trySend(msg)
+  if okS then Duo.sent = (Duo.sent or 0) + 1 return true end
+  Duo.fail = (Duo.fail or 0) + 1 Duo.failWhy = why
+  -- limit zprav (3 = addon, 8 = kanal): do fronty, odejde pozdeji
+  if code == 3 or code == 8 then
+    local k = msg:sub(1, 2)
+    for i = #queue, 1, -1 do if queue[i]:sub(1, 2) == k and k ~= 'QI' and k ~= 'QW' then table.remove(queue, i) end end
+    if k == 'G^' then table.insert(queue, 1, msg) else queue[#queue + 1] = msg end
+    while #queue > 20 do table.remove(queue) end
+    Duo.queued = (Duo.queued or 0) + 1
+    return true
+  end
   return false
+end
+if C_Timer and C_Timer.NewTicker then
+  C_Timer.NewTicker(1.1, function()
+    if #queue == 0 or not (IsInGroup and IsInGroup()) then if not (IsInGroup and IsInGroup()) then queue = {} end return end
+    local okS = trySend(queue[1])
+    if okS then table.remove(queue, 1) Duo.sent = (Duo.sent or 0) + 1 end
+  end)
 end
 
 -- Priprava mimo boj (soulstone, healthstone, pet, armor, buff...): parťák s pullem pocka
@@ -324,7 +361,11 @@ local dev = CreateFrame('Frame')
 pcall(dev.RegisterEvent, dev, 'CHAT_MSG_ADDON')
 dev:SetScript('OnEvent', function(_, _, prefix, msg, _, sender)
   prefix, msg, sender = safe(prefix), safe(msg), safe(sender)
-  if prefix ~= Duo.prefix or type(msg) ~= 'string' or type(sender) ~= 'string' then return end
+  if prefix ~= Duo.prefix or type(msg) ~= 'string' then return end
+  -- odesilatel skryty (instance): gear zprava nese jmeno na konci (G^...^~Jmeno)
+  if type(sender) ~= 'string' then sender = msg:sub(1, 2) == 'G^' and msg:match('%^~([^%^]+)$') or nil end
+  if type(sender) ~= 'string' then Duo.hidden = (Duo.hidden or 0) + 1 return end
+  Duo.recv = (Duo.recv or 0) + 1
   local name = sender:match('^([^%- ]+)') or sender   -- 'Jmeno-Realm' nebo 'Jmeno Realm'
   if name == myName() then return end
   if msg == 'K' then Duo.claims[name] = GetTime() return end
@@ -367,6 +408,13 @@ dev:SetScript('OnEvent', function(_, _, prefix, msg, _, sender)
     ai = n(6), hs = n(7) or 0, drink = n(8) == 1, combat = n(9) == 1, hp = (n(10) or -1) >= 0 and n(10) or nil, prep = (f[11] and f[11] ~= '-') and f[11] or nil,
     cw = n(12), cf = n(13), cm = n(14), uw = n(15) == 1,
     at = GetTime(), unit = unitByName(name) }
+  -- parťák s addonem, ale bez gear dat (pro hody na loot): pozadat o ne (nejvys jednou za minutu)
+  local G = ns.Gear
+  if G and G.peers and not G.peers[name] and GetTime() - (Duo.gAskAt or -99) > 60 then
+    Duo.gAskAt = GetTime()
+    rawSend('G^?')
+    if G.shareSoon then G.shareSoon(2) end
+  end
 end)
 
 -- parťák s addonem (cerstva data do 15 s)
@@ -438,8 +486,20 @@ end
 
 -- /cm duo: stav spojeni
 function Duo.status()
-  ns.say(('Duo: kanal %s | odeslano %d, chyb %d%s | pamet mobu od partaka: %d'):format(Duo.ok and 'registrovan' or '|cffff5555NEREGISTROVAN|r',
-    Duo.sent or 0, Duo.fail or 0, Duo.failWhy and (' (' .. Duo.failWhy .. ')') or '', Duo.mobRecv or 0))
+  ns.say(('Duo: kanal %s (%s) | odeslano %d, chyb %d%s, ve fronte %d | prijato %d%s | pamet mobu od partaka: %d'):format(
+    Duo.ok and 'registrovan' or '|cffff5555NEREGISTROVAN|r', (IsInGroup and IsInGroup()) and chanFor('G^') or '-',
+    Duo.sent or 0, Duo.fail or 0, Duo.failWhy and (' (' .. Duo.failWhy .. ')') or '', #queue, Duo.recv or 0,
+    (Duo.hidden or 0) > 0 and (', skrytych ' .. Duo.hidden) or '', Duo.mobRecv or 0))
+  -- gear data partaku (pro hody na loot)
+  local G = ns.Gear
+  if G and G.peers then
+    local gp = {}
+    for nm, p in pairs(G.peers) do
+      gp[#gp + 1] = ('%s %s (%s, pred %d min)'):format(nm, p.insp and 'odhad' or 'addon', p.cls or '?', math.floor((GetTime() - p.at) / 60))
+    end
+    ns.say('Gear data: ' .. (#gp > 0 and table.concat(gp, ', ') or '|cffff5555od nikoho|r')
+      .. ((G.shareOk and (' | moje odeslana pred %d s'):format(math.floor(GetTime() - G.shareOk))) or ' | moje jeste neodesla'))
+  end
   if not (IsInGroup and IsInGroup()) then ns.say('Nejsi v parte - data se posilaji jen v parte.') end
   local any = false
   for nm, p in pairs(Duo.peers) do
