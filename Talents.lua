@@ -992,8 +992,12 @@ local function addAdvice(tt)
     else
       tt:AddLine(ic(WAIT) .. ('|cffffd200Ber|r  %d/%d'):format(cur, tgt))
     end
+    local left = tgt - cur
+    tt:AddLine(('|cffffffffPlan buildu: %d %s|r%s'):format(tgt, tgt == 1 and 'bod' or (tgt < 5 and 'body' or 'bodu'),
+      left > 0 and ('  |cff80ff80- klikni jeste %dx|r'):format(left) or '  |cff00ff00- hotovo|r'))
     tt:AddLine('     ' .. rec[3], 0.9, 0.9, 0.9, true)
   else
+    tt:AddLine('|cffffffffPlan buildu: 0 bodu|r' .. ((e.rank or 0) > 0 and ('  |cffff6060(mas %d navic)|r'):format(e.rank) or ''))
     if b.sim or b.no[e.name] then tt:AddLine(ic(NO) .. '|cffff6060Neber|r')
     else tt:AddLine(ic(WAIT) .. '|cffff9933Mimo build|r') end
     tt:AddLine('     ' .. (b.no[e.name] or b.tree[band(e.x)]), 0.8, 0.8, 0.8, true)
