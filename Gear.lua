@@ -137,6 +137,8 @@ local function parseLine(t, st)
   v = t:match('critical strike with spells by (%d+)') if v then st.spcrit = (st.spcrit or 0) + num(v) return end
   v = t:match('critical strike by (%d+)') if v then st.crit = (st.crit or 0) + num(v) return end
   v = t:match('chance to hit with spells by (%d+)') if v then st.sphit = (st.sphit or 0) + num(v) return end
+  v = t:match('chance to hit with all spells and attacks by (%d+)')
+  if v then st.hit = (st.hit or 0) + num(v) st.sphit = (st.sphit or 0) + num(v) return end
   v = t:match('chance to hit by (%d+)') if v then st.hit = (st.hit or 0) + num(v) return end
   v = t:match('[Aa]ttack [Pp]ower by (%d+)') if v then st.ap = (st.ap or 0) + num(v) return end
   v = t:match('Restores (%d+) [Mm]ana per 5') if v then st.mp5 = (st.mp5 or 0) + num(v) return end
@@ -256,6 +258,12 @@ function G.parse(data)
     end
     local r = safe(l.rightText)
     if type(r) == 'string' and isRed(l.rightColor) then blocked = true end   -- napr. "Plate" cervene = neumis
+  end
+  -- caster item s obecnym "chance to hit by 1%" (napr. Spellweaver's Turban): hit je pro kouzla,
+  -- jinak by ho caster (vaha jen sphit) nepocital vubec a kus by vypadal hur, nez je
+  if st.hit and not st.sphit and (st.sp or st.heal or st.shadowsp or st.firesp or st.frostsp or st.arcanesp
+      or st.natsp or st.holysp) and not (st.str or st.agi or st.ap) then
+    st.sphit, st.hit = st.hit, nil
   end
   if set and #set.b > 0 then
     -- aktivni bonusy bez znameho prahu: bonusy jsou v tooltipu serazene podle prahu -> odzadu:
