@@ -257,7 +257,7 @@ local BUILDS = {
   },
   frostraid = {
     class = 'MAGE', band = 3, gear = 'frost', alt = true, sim = true,
-    label = 'Frost - raid', desc = 'Frost + 15 bodu v Arcane (Arcane Concentration, Missile Barrage). Build hrace Ioi - na wowsims.com/forever (aktualni stromy hry) nejvyssi DPS: 523 vs 437 preset stranky a 425 questovaci Frost. Ma i Ice Block, Cold Snap a Ice Barrier.',
+    label = 'Frost - raid', desc = 'Frost + 15 bodu v Arcane (Arcane Concentration, Missile Barrage). Build hrace Ioi - na wowsims.com/forever (frost rotace) nejvyssi DPS: 822, preset Frost Med 822, Frost Incin 810, questovaci Frost 795. Ma i Ice Block, Cold Snap a Ice Barrier.',
     trees = { 'Arcane', 'Fire', 'Frost' },
     list = {
       { 'Improved Frostbolt', 5, 'Frostbolt se castuje rychleji - tvuj hlavni damage.' },
@@ -277,7 +277,7 @@ local BUILDS = {
       { 'Arcane Resilience', 3, 'Prvni rada Arcane - armor a cesta dal.' },
       { 'Arcane Subtlety', 2, '-odolnost cile proti tvym kouzlum.' },
       { 'Arcane Concentration', 5, 'Clearcasting: sance na dalsi kouzlo zdarma - mana na dlouhych bossech.' },
-      { 'Missile Barrage', 2, 'Proc: rychle Arcane Missiles zdarma - tady je ten skok v DPS.' },
+      { 'Missile Barrage', 2, 'Proc: rychle Arcane Missiles zdarma.' },
       { 'Arcane Blast', 1, 'Posledni bod v Arcane.' },
       { 'Incineration', 2, '+krit Ice Lance (z Fire).' },
     },
@@ -291,14 +291,14 @@ local BUILDS = {
       ['Magic Absorption'] = 'Simulator: body jinde daji vic.',
     },
     tree = {
-      'Arcane - pro raid odsud Concentration, Missile Barrage a cesta k nim.',
+      'Arcane - pro raid odsud Subtlety, Concentration, Missile Barrage a cesta k nim.',
       'Ohen - pro raid odsud jen Incineration.',
       'Tvoje hlavni vetev, ale tenhle talent ti v raidu malo pomuze.',
     },
   },
   frostsim = {
     class = 'MAGE', band = 3, gear = 'frost', alt = true, sim = true,
-    label = 'Frost - sim preset', desc = 'Preset "Frost Med" simulatoru wowsims.com/forever (18/0/33): 437 DPS. Bez Missile Barrage, misto toho Arcane Meditation (mana). Na wowsims vychazi Frost - raid (523) lepe.',
+    label = 'Frost - sim preset', desc = 'Preset "Frost Med" simulatoru wowsims.com/forever (18/0/33): 822 DPS, stejne jako Frost - raid. Misto Missile Barrage ma Arcane Meditation (mana).',
     trees = { 'Arcane', 'Fire', 'Frost' },
     list = {
       { 'Improved Frostbolt', 5, 'Frostbolt se castuje rychleji - tvuj hlavni damage.' },

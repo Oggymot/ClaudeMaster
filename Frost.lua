@@ -226,6 +226,32 @@ end
 ------------------------------------------------------------------------------------------
 -- Rozhodnuti pro jeden krok
 ------------------------------------------------------------------------------------------
+-- Winter's Chill: stacky na cili z tvych mrazivych kouzel (aury cile v boji casto nejdou cist),
+-- proto pocitame zasahy. 5 stacku -> Cone of Cold (jako rotace simulatoru wowsims Forever).
+local WC = { n = 0, at = 0 }
+ns.wc = WC
+do
+  local f = CreateFrame('Frame')
+  pcall(f.RegisterUnitEvent, f, 'UNIT_SPELLCAST_SUCCEEDED', 'player')
+  pcall(f.RegisterEvent, f, 'PLAYER_TARGET_CHANGED')
+  pcall(f.RegisterEvent, f, 'PLAYER_REGEN_ENABLED')
+  local ADD = { ['Frostbolt'] = true, ['Ice Lance'] = true, ['Frostfire Bolt'] = true }
+  f:SetScript('OnEvent', function(_, ev, _, _, id)
+    if ev ~= 'UNIT_SPELLCAST_SUCCEEDED' then WC.n = 0 return end
+    local n = ns.nameOf and ns.nameOf(safeNum(id))
+    if not n then return end
+    local now = GetTime()
+    if now - WC.at > 15 then WC.n = 0 end
+    if ADD[n] then WC.n = math.min(5, WC.n + 1) WC.at = now
+    elseif n == 'Cone of Cold' then WC.n = 0 WC.at = now end
+  end)
+end
+function ns.wcStacks()
+  if (ns.talent("Winter's Chill") or 0) <= 0 then return 0 end
+  if GetTime() - WC.at > 15 then return 0 end
+  return WC.n
+end
+
 local function A(name, reason, kind, extra)
   local a = { name = name, reason = reason, kind = kind or 'spell' }
   if extra then for k, v in pairs(extra) do a[k] = v end end
@@ -610,6 +636,16 @@ local function decide(c, s)
       return A('Frostbolt', ('Zmrazeny cil (%.1fs): Frostbolt'):format(frozenLeft))
     end
     if c.near and ready('Cone of Cold') then return A('Cone of Cold', 'Zmrazeny cil u tebe: Cone of Cold') end
+  end
+  -- 8a) Winter's Chill 5 stacku -> Cone of Cold (wowsims Forever: hlavni damage navic na bossovi)
+  if s.step == 1 and c.hostile and c.near and not bad('Cone of Cold') and (ns.wcStacks() or 0) >= 5 then
+    if ready('Cone of Cold') then
+      return A('Cone of Cold', "Winter's Chill 5 stacku: Cone of Cold (cil do 10 yd)")
+    end
+    if c.longFight and not c.hpLow50 and ns.known('Cold Snap') and ns.cdLeft('Cold Snap') <= 0
+      and ns.cdLeft('Cone of Cold') >= 7 then
+      return A('Cold Snap', "Winter's Chill 5, Cone of Cold na CD: Cold Snap ho resetuje")
+    end
   end
   -- 9) Fingers of Frost
   if s.fofBatch and s.casting == 'Frostbolt' and ready('Ice Lance') then
