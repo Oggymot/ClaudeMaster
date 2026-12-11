@@ -257,12 +257,13 @@ local BUILDS = {
   },
   frostraid = {
     class = 'MAGE', band = 3, gear = 'frost', alt = true, sim = true,
-    label = 'Frost - raid', desc = 'Frost + 15 bodu v Arcane (Arcane Concentration, Missile Barrage). Build hrace Ioi upraveny podle wowsims.com/forever (aktualni stromy hry): 530 DPS vs 523 original Ioi, 437 preset stranky a 425 questovaci Frost. Ma i Ice Block, Cold Snap a Ice Barrier.',
+    label = 'Frost - raid', desc = 'Frost + 15 bodu v Arcane (Arcane Concentration, Missile Barrage). Build hrace Ioi - na wowsims.com/forever (aktualni stromy hry) nejvyssi DPS: 523 vs 437 preset stranky a 425 questovaci Frost. Ma i Ice Block, Cold Snap a Ice Barrier.',
     trees = { 'Arcane', 'Fire', 'Frost' },
     list = {
       { 'Improved Frostbolt', 5, 'Frostbolt se castuje rychleji - tvuj hlavni damage.' },
       { 'Precision', 3, '+6 % zasah - na bossech nejdulezitejsi, dokud nemas hit cap.' },
       { 'Ice Shards', 5, '+100 % damage kritu mrazivych kouzel.' },
+      { 'Frost Channeling', 3, 'Mrazova kouzla levnejsi - a hlavne body navic, aby ses dostal na 20 bodu v Frost (dalsi rada).' },
       { 'Improved Blizzard', 1, 'Cesta dal ve stromu (a zpomaleni na AoE).' },
       { 'Ice Lance', 1, 'S Fingers of Frost 4x damage.' },
       { 'Ice Block', 1, 'Nouzove: imunita na 10 s (a cesta k Ice Barrier).' },
@@ -278,7 +279,7 @@ local BUILDS = {
       { 'Arcane Concentration', 5, 'Clearcasting: sance na dalsi kouzlo zdarma - mana na dlouhych bossech.' },
       { 'Missile Barrage', 2, 'Proc: rychle Arcane Missiles zdarma - tady je ten skok v DPS.' },
       { 'Arcane Blast', 1, 'Posledni bod v Arcane.' },
-      { 'Incineration', 5, '+krit Ice Lance (z Fire) - simulator: lepsi nez Frost Channeling.' },
+      { 'Incineration', 2, '+krit Ice Lance (z Fire).' },
     },
     no = {
       ['Frostbite'] = 'Raid: bosse zmrazit nejde - body do damage.',
@@ -287,7 +288,6 @@ local BUILDS = {
       ['Arctic Reach'] = 'Raid: dosah navic damage neprida.',
       ['Frost Warding'] = 'Raid: obrana misto damage.',
       ['Improved Channeling'] = 'Simulator: body jinde daji vic.',
-      ['Frost Channeling'] = 'Simulator: Incineration 5 da vic (530 vs 523 DPS).',
       ['Magic Absorption'] = 'Simulator: body jinde daji vic.',
     },
     tree = {
@@ -298,7 +298,7 @@ local BUILDS = {
   },
   frostsim = {
     class = 'MAGE', band = 3, gear = 'frost', alt = true, sim = true,
-    label = 'Frost - sim preset', desc = 'Preset "Frost Med" simulatoru wowsims.com/forever (18/0/33): 437 DPS. Bez Missile Barrage, misto toho Arcane Meditation (mana). Na wowsims vychazi Frost - raid (530) lepe.',
+    label = 'Frost - sim preset', desc = 'Preset "Frost Med" simulatoru wowsims.com/forever (18/0/33): 437 DPS. Bez Missile Barrage, misto toho Arcane Meditation (mana). Na wowsims vychazi Frost - raid (523) lepe.',
     trees = { 'Arcane', 'Fire', 'Frost' },
     list = {
       { 'Improved Frostbolt', 5, 'Frostbolt se castuje rychleji - tvuj hlavni damage.' },
