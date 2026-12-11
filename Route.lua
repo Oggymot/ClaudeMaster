@@ -503,12 +503,17 @@ function R.fdjLoot()
     if type(d) == 'table' and type(d.bosses) == 'table' and not d.questChainPage then
       for _, b in ipairs(d.bosses) do
         if type(b) == 'table' and type(b.name) == 'string' then
-          fdjBossMap[b.name] = dn
-          if b.npcID then fdjBossMap[tonumber(b.npcID) or 0] = dn end
+          -- DungeonJournal 3.x: "Trash Drops" (b.trash) = loot z bezne havete, neni to boss
+          if not b.trash then
+            fdjBossMap[b.name] = dn
+            if b.npcID then fdjBossMap[tonumber(b.npcID) or 0] = dn end
+          end
           for _, it in ipairs(type(b.loot) == 'table' and b.loot or {}) do
             local id = type(it) == 'table' and tonumber(it[1])
-            if id and not fdjLootMap[id] then
-              fdjLootMap[id] = { boss = b.name, dungeon = dn, npc = tonumber(b.npcID), name = it[2], slot = it[3], q = tonumber(it[4]) }
+            local old = id and fdjLootMap[id]
+            -- item u bosse i v trash lootu: zdroj = boss (pairs() ma nahodne poradi)
+            if id and (not old or (old.trash and not b.trash)) then
+              fdjLootMap[id] = { boss = b.name, dungeon = dn, npc = tonumber(b.npcID), name = it[2], slot = it[3], q = tonumber(it[4]), trash = b.trash and true or nil }
             end
           end
         end

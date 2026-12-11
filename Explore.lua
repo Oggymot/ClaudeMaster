@@ -440,7 +440,7 @@ function X.drops(done, slot)
       if r.fdj then
         local e, ep = fdjSrc(r.id)
         p, d = ep, ep and me and R().dist(me, ep.w)
-        sub = ('%sboss %s, |cffff9933dungeon %s|r'):format(slot and '' or ((slotOf(r.id) or '?') .. ' - '), e.boss or '?', e.dungeon or '?')
+        sub = ('%s%s, |cffff9933dungeon %s|r'):format(slot and '' or ((slotOf(r.id) or '?') .. ' - '), e.trash and 'trash (bezni mobove)' or ('boss ' .. (e.boss or '?')), e.dungeon or '?')
         title = ('|c%s%s|r'):format(QCOL[e.q or 1] or 'ffffffff', e.name or ('#' .. r.id))
       end
       local cb = craftBest[slotOf(r.id) or '?']
@@ -479,7 +479,7 @@ local function srcOf(id)
     if bn then return ('pada z %s (%.1f %%)'):format(R().npcName('c' .. bn), bc / 100), 'd', bn end
   end
   local e = fdjSrc(id)
-  if e then return ('boss %s (|cffff9933%s|r)'):format(e.boss or '?', e.dungeon or '?'), 'f', id end
+  if e then return ('%s (|cffff9933%s|r)'):format(e.trash and 'trash (bezni mobove)' or ('boss ' .. (e.boss or '?')), e.dungeon or '?'), 'f', id end
   local ct = craftText(id, true)
   if ct then return ct, 'c', id end
 end
@@ -1440,7 +1440,7 @@ function X.item(id)
   end
   if fe then
     out[#out + 1] = { head = 'Pada z bosse (DungeonJournal)' }
-    out[#out + 1] = { icon = ICON.rare, title = fe.boss or '?', sub = '|cffff9933dungeon ' .. (fe.dungeon or '?') .. '|r' .. (fp and (' (vchod: ' .. where(fp) .. ')') or ''),
+    out[#out + 1] = { icon = ICON.rare, title = fe.trash and 'Trash (bezni mobove)' or fe.boss or '?', sub = '|cffff9933dungeon ' .. (fe.dungeon or '?') .. '|r' .. (fp and (' (vchod: ' .. where(fp) .. ')') or ''),
       right2 = yd(fp and me and R().dist(me, fp.w)), p = fp, open = function() return X.dungeon(fe.dungeon) end }
   end
   local dl = D.drop[id]
