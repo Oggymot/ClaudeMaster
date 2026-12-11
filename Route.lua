@@ -286,6 +286,11 @@ R.CONTENT = {
     ['Naxxramas'] = { "Anub'Rekhan", 'Grand Widow Faerlina', 'Maexxna', 'Noth the Plaguebringer', 'Heigan the Unclean', 'Loatheb',
       'Instructor Razuvious', 'Gothik the Harvester', "Thane Korth'azz", 'Lady Blaumeux', 'Highlord Mograine', 'Sir Zeliek',
       'Patchwerk', 'Grobbulus', 'Gluth', 'Thaddius', 'Sapphiron', "Kel'Thuzad", 'Atiesh' },
+    -- world bossove: na Foreveru zatim zadni (jen jednodenni event na konci bety), k 6. 12. 2026
+    ['world boss (zatim neni)'] = { 'Lord Kazzak', 'Azuregos', 'Emeriss', 'Lethon', 'Taerar', 'Ysondre' },
+    -- Scourge Invasion (event k Naxxramasu): na Foreveru neni
+    ['Scourge Invasion (event)'] = { 'Lumbering Horror', 'Spirit of the Damned', 'Bone Witch', 'Scorn', 'Sever',
+      'Balzaphon', "Lady Falther'ess", 'Revanchion', 'Malformed Revenant' },
     ['Silithus (world boss)'] = { 'Prince Skaldrenox', 'Lord Skwol', 'Baron Kazum', 'High Marshal Whirlaxis',
       'Colossus of Zora', 'Colossus of Regal', 'Colossus of Ashi', 'The Duke of Cynders', 'The Duke of Fathoms',
       'The Duke of Shards', 'The Duke of Zephyrs', 'Crimson Templar', 'Azure Templar', 'Hoary Templar', 'Earthen Templar' },
@@ -329,36 +334,151 @@ function R.lootOpen(npc)
   for _, e in ipairs(list) do if R.instOpen(e[1]) and not CL[e[1]] then return true end end
   return false
 end
--- jde item na WoW Forever ziskat? (drop z dostupneho moba / objektu, obchodnik, odmena dostupneho questu, raid z DJ)
-local itemOk, questOk
-itemOk = function(iid, depth)
-  if (depth or 0) > 3 then return true end
-  if type(DB.vend) == 'table' and DB.vend[iid] then return true end
-  if type(DB.odrop) == 'table' and DB.odrop[iid] then return true end
-  local fl = R.fdjLoot and R.fdjLoot()
-  if fl and fl[iid] then return true end
-  local dl = DB.drop and DB.drop[iid]
-  local known = false
-  if dl then
-    known = true
-    for j = 1, #dl - 1, 2 do if (dl[j + 1] or 0) > 0 and R.lootOpen(dl[j]) then return true end end
+-- spawny zdroje (mob 'c123' / objekt 'o45'): true = aspon jeden v otevrenem obsahu, false = vsechny v zavrenem
+-- (nebo zamceny boss), nil = databaze o spawnu nic nevi
+local function spawnOpen(key)
+  if key:sub(1, 1) == 'c' and lockedNpc(tonumber(key:sub(2)) or 0) then return false end
+  local list = type(DB.spw) == 'table' and DB.spw[key]
+  if type(list) == 'table' and #list > 0 then
+    local CL = R.CONTENT.classicLoot
+    for _, e in ipairs(list) do if R.instOpen(e[1]) and not CL[e[1]] then return true end end
+    return false
   end
-  local rq = DB.rew and DB.rew[iid]
+  if type(DB.spm) == 'table' and DB.spm[key] then return true end   -- poloha z WoW Forever (mapa)
+  return nil
+end
+-- drop list itemu ({id, sance, ...}) ma zdroj, ktery na Foreveru jde: mob / objekt se spawnem v otevrenem obsahu.
+-- Zdroj bez spawnu v databazi (Flamewaker Healer v MC) se pocita jen tehdy, kdyz zadny jiny zdroj neni prokazatelne
+-- v zavrenem obsahu (Bracers of Might: Molten Giant [MC] + Flamewaker Healer [bez spawnu] -> nedostupne).
+-- -> jde (spawn v otevrenem obsahu), nevime (zdroj bez spawnu), zavreno (zdroj jen v zavrenem obsahu)
+local function dropState(dl, prefix)
+  local unknown, closed = false, false
+  if type(dl) ~= 'table' then return false, false, false end
+  for j = 1, #dl - 1, 2 do
+    local ch = dl[j + 1] or 0
+    if ch > 0 or prefix == 'o' then
+      local o = spawnOpen((prefix or 'c') .. dl[j])
+      -- objekt se sanci 0 (= neznama): jen "nevime" (Wind Stone v Silithu: Abyssal Signet ve skutecnosti pada z vevody)
+      if o and ch == 0 then o = nil end
+      if o then return true, unknown, closed elseif o == false then closed = true else unknown = true end
+    end
+  end
+  return false, unknown, closed
+end
+function R.dropOpen(dl, prefix)
+  local open, unknown, closed = dropState(dl, prefix)
+  return open or (unknown and not closed)
+end
+-- quest na WoW Forever neni: smazany (qgone) nebo ho klient Foreveru nezna (qnoclient, napr. Dreadnaught z Naxxu)
+function R.questGone(qid)
+  if type(DB.qgone) == 'table' and DB.qgone[qid] then return true end
+  return type(DB.qnoclient) == 'table' and DB.qnoclient[qid] ~= nil
+end
+-- questy, ktere potrebuji item, o kterem ForeverDB nevi (bez nej quest nejde vzit / videt)
+-- The Balance of Light and Shadow (Benediction / Anathema): Eris Havenfire je videt jen s The Eye of Divinity z MC
+R.CONTENT.questNeeds = { [7622] = { 18646 } }
+-- frakce, ktere se na Foreveru nedaji vyfarmit (rep jen z zavrenych raidu)
+R.CONTENT.closedRep = { [910] = 'Brood of Nozdormu (AQ)', [270] = 'Zandalar Tribe (ZG)' }
+-- item -> questy, ktere item zacina (ForeverDB start: item -> quest)
+local startBy
+local function startItems(qid)
+  if not startBy then
+    startBy = {}
+    for iid, q in pairs(type(DB.start) == 'table' and DB.start or {}) do
+      q = tonumber(q)
+      if q then local l = startBy[q] if l then l[#l + 1] = iid else startBy[q] = { iid } end end
+    end
+  end
+  return startBy[qid]
+end
+-- jde item na WoW Forever ziskat? (drop z dostupneho moba / objektu, obchodnik, odmena dostupneho questu, raid z DJ)
+-- Vysledky se pamatuji (databaze se za behu nemeni); behem vypoctu = "zatim ano" (cykly v retezech questu).
+local itemMemo, questMemo = {}, {}
+local itemOk, questOk
+local function clsKey() local _, c = pc(UnitClass, 'player') return tostring(safe(c) or '') end
+itemOk = function(iid, depth)
+  if (depth or 0) > 6 then return true end
+  local ikey = iid .. ':' .. clsKey()
+  local m = itemMemo[ikey]
+  if m ~= nil then return m end
+  itemMemo[ikey] = true
+  local r
+  local fl = R.fdjLoot and R.fdjLoot()
+  if (type(DB.vend) == 'table' and DB.vend[iid]) or (fl and fl[iid]) then r = true end
+  local known = false
+  if not r and ((type(DB.odrop) == 'table' and DB.odrop[iid]) or (DB.drop and DB.drop[iid])) then
+    known = true
+    -- moby i objekty dohromady: zdroj bez spawnu (objekt, kam Abyssal Signet padne pri vyvolani vevody) se
+    -- pocita jen kdyz zadny jiny zdroj neni v zavrenem obsahu
+    local o1, u1, c1 = dropState(DB.drop and DB.drop[iid])
+    local o2, u2, c2 = dropState(type(DB.odrop) == 'table' and DB.odrop[iid], 'o')
+    if o1 or o2 or ((u1 or u2) and not (c1 or c2)) then r = true end
+  end
+  local rq = not r and DB.rew and DB.rew[iid]
   if type(rq) == 'table' then
     known = true
-    for _, q in ipairs(rq) do if questOk(q, (depth or 0) + 1) then return true end end
+    for _, q in ipairs(rq) do if questOk(q, (depth or 0) + 1) then r = true break end end
   end
-  return not known      -- o zdroji nic nevime -> neblokovat
+  if r == nil then r = not known end      -- o zdroji nic nevime -> neblokovat
+  itemMemo[ikey] = r
+  return r
 end
--- quest pro tebe dostupny: tvoje trida a potrebne itemy jdou ziskat (ne Vek'nilash's Circlet z AQ, Desecrated Circlet z Naxxu)
+-- quest pro tebe dostupny: neni smazany, tvoje trida, rep jde ziskat, da se zacit (questgiver / item, ktery ho
+-- zacina, jde ziskat), predchozi questy jdou splnit a potrebne itemy / cile jsou v otevrenem obsahu
+-- (ne Vek'nilash's Circlet a The Fall of Ossirian z AQ, Glacial Wrists z Naxxu, The Lord of Blackrock z BWL)
 questOk = function(qid, depth)
+  local key = qid .. ':' .. clsKey()
+  local m = questMemo[key]
+  if m ~= nil then return m end
+  questMemo[key] = true
+  local function res(v) questMemo[key] = v return v end
+  depth = (depth or 0) + 1
+  if depth > 6 then return res(true) end
+  if R.questGone(qid) or not (DB.quest and DB.quest[qid]) then return res(false) end
   local cls, mine = R.questClass(qid)
-  if cls and not mine then return false end
+  if cls and not mine then return res(false) end
   local x = DB.qx and DB.qx[qid]
-  for _, iid in ipairs(type(x) == 'table' and type(x[10]) == 'table' and x[10] or {}) do
-    if not itemOk(iid, depth) then return false end
+  x = type(x) == 'table' and x or {}
+  -- reputace jen z zavrenych raidu (Brood of Nozdormu)
+  if type(x[19]) == 'table' and R.CONTENT.closedRep[tonumber(x[19][1]) or 0] then return res(false) end
+  -- jak quest zacit: questgiver na otevrenem miste, nebo item, ktery quest zacina
+  local givers = DB.qg and DB.qg[qid]
+  if type(givers) == 'table' and #givers > 0 then
+    local any, closed = false, false
+    for _, g in ipairs(givers) do
+      local o = type(g) == 'string' and spawnOpen(g)
+      if o == false then closed = true else any = true end
+    end
+    if closed and not any then return res(false) end
+  else
+    local st = startItems(qid) or (tonumber(x[18]) and { tonumber(x[18]) }) or nil
+    if st then
+      local ok = false
+      for _, iid in ipairs(st) do if itemOk(iid, depth) then ok = true break end end
+      if not ok then return res(false) end
+    end
   end
-  return true
+  -- predchozi questy: x[3] staci jeden z nich, x[4] vsechny
+  if type(x[3]) == 'table' and #x[3] > 0 then
+    local ok = false
+    for _, q in ipairs(x[3]) do if questOk(q, depth) then ok = true break end end
+    if not ok then return res(false) end
+  end
+  for _, q in ipairs(type(x[4]) == 'table' and x[4] or {}) do
+    if not questOk(q, depth) then return res(false) end
+  end
+  for _, iid in ipairs(type(x[10]) == 'table' and x[10] or {}) do
+    if not itemOk(iid, depth) then return res(false) end
+  end
+  for _, iid in ipairs(R.CONTENT.questNeeds[qid] or {}) do
+    if not itemOk(iid, depth) then return res(false) end
+  end
+  -- zabit cil v zavrenem obsahu (Ossirian, C'Thun)
+  for _, nid in ipairs(type(x[8]) == 'table' and x[8] or {}) do
+    nid = tonumber(type(nid) == 'table' and nid[1] or nid)
+    if nid and spawnOpen('c' .. nid) == false then return res(false) end
+  end
+  return res(true)
 end
 function R.questObtainable(qid) return questOk(qid, 0) end
 function R.itemObtainable(iid) return itemOk(iid, 0) end

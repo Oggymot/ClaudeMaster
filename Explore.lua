@@ -134,10 +134,7 @@ local MAXLIST = 150
 local dropJob
 -- pada aspon z jednoho moba, ktery je ve hre dostupny (ne Naxx, AQ, MC...)
 local function openDrop(id)
-  local dl = DB().drop[id]
-  if not dl then return false end
-  for j = 1, #dl - 1, 2 do if (dl[j + 1] or 0) > 0 and R().lootOpen(dl[j]) then return true end end
-  return false
+  return R().dropOpen(DB().drop[id])
 end
 ------------------------------------------------------------------------------------------
 -- Hodnoceni kandidatu (Seznam prani, Dropy, Craft): az po nacteni itemu ze serveru.
@@ -476,7 +473,7 @@ local function srcOf(id)
   local D = DB()
   local rq = D.rew and D.rew[id]
   for _, q in ipairs(type(rq) == 'table' and rq or {}) do
-    if D.quest[q] and (not R().questObtainable or R().questObtainable(q)) then return ('quest %s'):format(D.quest[q][1]), 'q', q end
+    if D.quest[q] and (not R().questObtainable or R().questObtainable(q)) then return ('quest %s'):format(D.quest[q][1] or ('#' .. q)), 'q', q end
   end
   local vs = D.vend and D.vend[id]
   if vs then for _, n in ipairs(vs) do if R().factionOk('c' .. n) then return 'koupit u ' .. R().npcName('c' .. n), 'v', n end end end
