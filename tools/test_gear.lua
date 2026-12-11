@@ -125,4 +125,16 @@ check('DW 1H picks best gain slot', slot == 17, slot, new, oldv)
 -- 10) custom vahy bez rdps: rdps = dps
 ns.db.gearSpec, ns.db.gearWeights = 'custom', { dps = 7 }
 check('custom weights rdps falls back to dps', G.score((G.parse(td(bow))), ns.db.gearWeights) == 140)
+-- 11) Warlock: obecny "chance to hit by 1%" na caster itemu = spell hit (Spellweaver's Turban vs Crown)
+ns.db.gearSpec, ns.db.gearWeights = nil, nil
+local turban = item('Spellweaver Turban', 'INVTYPE_HEAD', { '73 Armor', '+13 Spirit', 'Equip: Improves your chance to hit by 1%.',
+  'Equip: Increases damage and healing done by magical spells and effects by up to 33.' })
+local crown = item('Crown Hollow Queen', 'INVTYPE_HEAD', { '81 Armor', '+23 Stamina', '+18 Intellect',
+  'Equip: Increases damage and healing done by magical spells and effects by up to 29.', 'Equip: Your spells pierce 3 Magical Resistance.' })
+setup('WARLOCK', 'destro', { [1] = turban })
+st = (G.parse(td(turban)))
+check('caster generic hit -> sphit', st.sphit == 1 and st.hit == nil)
+pct = G.compare(crown, (G.parse(td(crown))))
+check('destro: crown is not upgrade over turban', pct == nil or pct < 0, pct)
+check('melee hit item keeps hit', (G.parse({ lines = { { leftText = '+10 Agility' }, { leftText = 'Equip: Improves your chance to hit by 1%.' } } })).hit == 1)
 print(fails == 0 and 'ALL OK' or (fails .. ' FAILED'))
