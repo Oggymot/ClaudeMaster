@@ -268,6 +268,9 @@ R.CONTENT = {
     [509] = "Ruins of Ahn'Qiraj", [531] = "Temple of Ahn'Qiraj", [533] = 'Naxxramas' },
   -- otevre se k datu (UTC epoch); Onyxia, Barrow Deeps a Hyjal Summit 9. 12. 2026
   opens = { [249] = 1796774400 },
+  -- instance, kde ma ForeverDB loot z WoW Classic, ale WoW Forever tam dava jiny (Onyxia: T1 tokeny misto T2):
+  -- dropy z nich se v Pruzkumniku nenabizi (skutecny loot je v Dungeon Journalu)
+  classicLoot = { [249] = "Onyxia's Lair" },
   -- bossove bez spawnu v databazi (raidy) a world bossove, kteri ve hre nejsou: jmeno -> kde
   lockedNpc = {
     ['Molten Core'] = { 'Lucifron', 'Magmadar', 'Gehennas', 'Garr', 'Baron Geddon', 'Shazzrah', 'Sulfuron Harbinger',
@@ -314,6 +317,16 @@ function R.srcOpen(npc)
   local list = type(DB.spw) == 'table' and DB.spw[key]
   if type(list) ~= 'table' or #list == 0 then return true end
   for _, e in ipairs(list) do if R.instOpen(e[1]) then return true end end
+  return false
+end
+-- zdroj lootu: dostupny a jeho loot v ForeverDB plati i pro WoW Forever (ne Classic tabulky Onyxie apod.)
+function R.lootOpen(npc)
+  if not R.srcOpen(npc) then return false end
+  local key = type(npc) == 'number' and ('c' .. npc) or npc
+  local list = type(DB.spw) == 'table' and DB.spw[key]
+  if type(list) ~= 'table' or #list == 0 then return true end
+  local CL = R.CONTENT.classicLoot
+  for _, e in ipairs(list) do if R.instOpen(e[1]) and not CL[e[1]] then return true end end
   return false
 end
 -- proc nedostupny: nazev instance + kdy (nebo nil)

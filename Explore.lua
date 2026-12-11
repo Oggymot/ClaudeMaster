@@ -136,7 +136,7 @@ local dropJob
 local function openDrop(id)
   local dl = DB().drop[id]
   if not dl then return false end
-  for j = 1, #dl - 1, 2 do if (dl[j + 1] or 0) > 0 and R().srcOpen(dl[j]) then return true end end
+  for j = 1, #dl - 1, 2 do if (dl[j + 1] or 0) > 0 and R().lootOpen(dl[j]) then return true end end
   return false
 end
 ------------------------------------------------------------------------------------------
@@ -182,7 +182,17 @@ local function scanItems(job, cands, eval, fin)
   local G = ns.Gear
   -- stabilni poradi (pairs() je pokazde jine -> jine vitezstvi pri shode)
   local seen, list = {}, {}
-  for _, id in ipairs(cands) do if not seen[id] then seen[id] = true list[#list + 1] = id end end
+  -- itemy, pro ktere server 2x po sobe neposlal data (na Foreveru nejsou): tyden je nezkouset
+  local now = time and time() or 0
+  local nod = ns.db and ns.db.noItemData
+  local function skip(id)
+    local e = nod and nod[id]
+    return type(e) == 'table' and (e[2] or 0) >= 2 and now - (e[1] or 0) < 7 * 86400
+  end
+  for _, id in ipairs(cands) do
+    if not seen[id] and not skip(id) then list[#list + 1] = id end
+    seen[id] = true
+  end
   table.sort(list)
   for _, id in ipairs(list) do
     if C_Item and C_Item.RequestLoadItemDataByID then pc(C_Item.RequestLoadItemDataByID, id) end
@@ -209,6 +219,7 @@ local function scanItems(job, cands, eval, fin)
         if C_Item and C_Item.RequestLoadItemDataByID then pc(C_Item.RequestLoadItemDataByID, id) end
       else
         lastNew = GetTime()
+        if nod then nod[id] = nil end
         local st, blocked, _, fl = G.parse(data)
         -- "Classes: Warlock" u Maga: hra radek nemusi obarvit cervene -> kontrola tridy zvlast
         if st and not blocked and not (G.canWear and G.canWear(ns.class, lvl(), 'item:' .. id, fl) == false) then
@@ -221,6 +232,13 @@ local function scanItems(job, cands, eval, fin)
       queue, rest, i = rest, {}, 0
       C_Timer.After(0.5, tick)
       return
+    end
+    if ns.db and #rest > 0 then
+      ns.db.noItemData = ns.db.noItemData or {}
+      for _, id in ipairs(rest) do
+        local e = ns.db.noItemData[id]
+        ns.db.noItemData[id] = { now, (type(e) == 'table' and e[2] or 0) + 1 }
+      end
     end
     fin(rest)
   end
@@ -398,7 +416,7 @@ function X.drops(done, slot)
       else
         -- nejlepsi zdroj: nejvyssi sance
         local dl, bestNpc, bestCh = D.drop[id], nil, 0
-        for j = 1, #dl - 1, 2 do if dl[j + 1] > bestCh and R().srcOpen(dl[j]) then bestNpc, bestCh = dl[j], dl[j + 1] end end
+        for j = 1, #dl - 1, 2 do if dl[j + 1] > bestCh and R().lootOpen(dl[j]) then bestNpc, bestCh = dl[j], dl[j + 1] end end
         res[#res + 1] = { id = id, pct = pct, npc = bestNpc, ch = bestCh }
       end
     end
@@ -457,7 +475,7 @@ local function srcOf(id)
   local dl = D.drop[id]
   if dl then
     local bn, bc = nil, 0
-    for j = 1, #dl - 1, 2 do if dl[j + 1] > bc and R().srcOpen(dl[j]) then bn, bc = dl[j], dl[j + 1] end end
+    for j = 1, #dl - 1, 2 do if dl[j + 1] > bc and R().lootOpen(dl[j]) then bn, bc = dl[j], dl[j + 1] end end
     if bn then return ('pada z %s (%.1f %%)'):format(R().npcName('c' .. bn), bc / 100), 'd', bn end
   end
   local e = fdjSrc(id)
@@ -687,7 +705,7 @@ function X.farm(id, me, n)
   for j = 1, #dl - 1, 2 do
     local nd = D.npc[dl[j]]
     local ml = nd and (nd[3] or nd[4]) or 0
-    if nd and ml <= L + 2 and ml >= L - 12 and (nd[5] or 0) ~= 1 and R().srcOpen(dl[j]) then
+    if nd and ml <= L + 2 and ml >= L - 12 and (nd[5] or 0) ~= 1 and R().lootOpen(dl[j]) then
       local key = 'c' .. dl[j]
       local p, d = firstSpot(key, me)
       if p and d < 99999 then
