@@ -273,6 +273,12 @@ local function fdjCands(L, below, above, slot, skip)
   end
   return out
 end
+-- odkud item z DungeonJournal je: boss / trash, u T1 kusu pres token
+local function fdjWho(e)
+  local who = e.trash and 'trash (bezni mobove)' or ('boss ' .. (e.boss or '?'))
+  if e.token then who = who .. ' |cff9aa6b8- token ' .. (e.tokenName or ('#' .. e.token)) .. '|r' end
+  return who
+end
 local function fdjSrc(id)
   local map = R().fdjLoot and R().fdjLoot()
   local e = map and map[id]
@@ -440,7 +446,7 @@ function X.drops(done, slot)
       if r.fdj then
         local e, ep = fdjSrc(r.id)
         p, d = ep, ep and me and R().dist(me, ep.w)
-        sub = ('%s%s, |cffff9933dungeon %s|r'):format(slot and '' or ((slotOf(r.id) or '?') .. ' - '), e.trash and 'trash (bezni mobove)' or ('boss ' .. (e.boss or '?')), e.dungeon or '?')
+        sub = ('%s%s, |cffff9933dungeon %s|r'):format(slot and '' or ((slotOf(r.id) or '?') .. ' - '), fdjWho(e), e.dungeon or '?')
         title = ('|c%s%s|r'):format(QCOL[e.q or 1] or 'ffffffff', e.name or ('#' .. r.id))
       end
       local cb = craftBest[slotOf(r.id) or '?']
@@ -479,7 +485,7 @@ local function srcOf(id)
     if bn then return ('pada z %s (%.1f %%)'):format(R().npcName('c' .. bn), bc / 100), 'd', bn end
   end
   local e = fdjSrc(id)
-  if e then return ('%s (|cffff9933%s|r)'):format(e.trash and 'trash (bezni mobove)' or ('boss ' .. (e.boss or '?')), e.dungeon or '?'), 'f', id end
+  if e then return ('%s (|cffff9933%s|r)'):format(fdjWho(e), e.dungeon or '?'), 'f', id end
   local ct = craftText(id, true)
   if ct then return ct, 'c', id end
 end
@@ -1440,7 +1446,8 @@ function X.item(id)
   end
   if fe then
     out[#out + 1] = { head = 'Pada z bosse (DungeonJournal)' }
-    out[#out + 1] = { icon = ICON.rare, title = fe.trash and 'Trash (bezni mobove)' or fe.boss or '?', sub = '|cffff9933dungeon ' .. (fe.dungeon or '?') .. '|r' .. (fp and (' (vchod: ' .. where(fp) .. ')') or ''),
+    out[#out + 1] = { icon = ICON.rare, title = (fe.trash and 'Trash (bezni mobove)' or fe.boss or '?') .. (fe.token and (' - token ' .. (fe.tokenName or ('#' .. fe.token))) or ''),
+      sub = '|cffff9933' .. (fe.dungeon or '?') .. '|r' .. (fp and (' (vchod: ' .. where(fp) .. ')') or ''),
       right2 = yd(fp and me and R().dist(me, fp.w)), p = fp, open = function() return X.dungeon(fe.dungeon) end }
   end
   local dl = D.drop[id]

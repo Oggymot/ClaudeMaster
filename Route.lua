@@ -494,13 +494,15 @@ end
 R.fdjPt = fdjPt
 -- loot bossu z DungeonJournal: itemID -> { boss, dungeon, npc, slot, q, name }
 local fdjLootMap, fdjBossMap
+local T1_PART = { 'hlava', 'ramena', 'hrud', 'ruce', 'nohy', 'boty' }
 function R.fdjLoot()
   local F = FDJ()
   if not (F and type(F.DB) == 'table') then return nil end
   if fdjLootMap then return fdjLootMap end
   fdjLootMap, fdjBossMap = {}, {}
   for dn, d in pairs(F.DB) do
-    if type(d) == 'table' and type(d.bosses) == 'table' and not d.questChainPage then
+    -- lootFilterPage = docasna stranka s vysledky filtru lootu v DJ (kopie itemu z jinych dungeonu), ne dungeon
+    if type(d) == 'table' and type(d.bosses) == 'table' and not d.questChainPage and not d.lootFilterPage then
       for _, b in ipairs(d.bosses) do
         if type(b) == 'table' and type(b.name) == 'string' then
           -- DungeonJournal 3.x: "Trash Drops" (b.trash) = loot z bezne havete, neni to boss
@@ -510,6 +512,7 @@ function R.fdjLoot()
           end
           for _, it in ipairs(type(b.loot) == 'table' and b.loot or {}) do
             local id = type(it) == 'table' and tonumber(it[1])
+            if id and id <= 0 then id = nil end   -- DJ: item, jehoz id jeste nikdo nezjistil (napr. Eskhandar's Left Claw)
             local old = id and fdjLootMap[id]
             -- item u bosse i v trash lootu: zdroj = boss (pairs() ma nahodne poradi)
             if id and (not old or (old.trash and not b.trash)) then
@@ -525,12 +528,55 @@ function R.fdjLoot()
     for bn, list in pairs(type(byB) == 'table' and byB or {}) do
       for _, it in ipairs(type(list) == 'table' and list or {}) do
         local id = type(it) == 'table' and tonumber(it[1])
-        if id and not fdjLootMap[id] then fdjLootMap[id] = { boss = bn, dungeon = dn, name = it[2], slot = it[3], q = tonumber(it[4]) } end
+        if id and id > 0 and not fdjLootMap[id] then fdjLootMap[id] = { boss = bn, dungeon = dn, name = it[2], slot = it[3], q = tonumber(it[4]) } end
+      end
+    end
+  end
+  -- T1 na WoW Forever: raidovi bossove (Onyxia, Hyjal Summit, Barrow Deeps) davaji tokeny ("Corrupted Helm of the
+  -- Harbinger"), ktere se meni za kus Forever T1 setu tve tridy -> kus setu ma stejny zdroj jako jeho token
+  for class, sets in pairs(R.T1_SETS) do
+    local g = R.T1_GROUP[class]
+    for _, set in ipairs(sets) do
+      for i, piece in ipairs(set) do
+        local tok = R.T1_TOKENS[i] and R.T1_TOKENS[i][g]
+        local e = tok and fdjLootMap[tok]
+        if e and not fdjLootMap[piece] then
+          local di = type(DB) == 'table' and type(DB.item) == 'table' and DB.item[piece]
+          local nm = type(di) == 'table' and di[1] or (set.name .. ' - ' .. T1_PART[i])
+          fdjLootMap[piece] = { boss = e.boss, dungeon = e.dungeon, npc = e.npc, q = 4, name = nm, token = tok, tokenName = e.name, set = set.name, trash = e.trash }
+        end
       end
     end
   end
   return fdjLootMap
 end
+-- Forever T1 (z DungeonJournal 3.0.7, Systems/TierSets.lua - tam je lokalni, addon ho nevystavuje):
+-- tokeny po slotech (hlava, ramena, hrud, ruce, nohy, boty) x skupina trid, a kusy setu ve stejnem poradi
+R.T1_TOKENS = {
+  { 279031, 279032, 279033 }, { 279028, 279029, 279030 }, { 279024, 279025, 279026 },
+  { 279034, 279035, 279036 }, { 279037, 279038, 279039 }, { 279040, 279041, 279042 },
+}
+R.T1_GROUP = { HUNTER = 1, MAGE = 1, DRUID = 1, PALADIN = 2, ROGUE = 2, PRIEST = 2, WARRIOR = 3, SHAMAN = 3, WARLOCK = 3 }
+R.T1_SETS = {
+  WARRIOR = { { name = 'Battlegear of Glory', 280904, 280903, 280902, 280899, 280901, 280900 },
+              { name = 'Battleplate of Glory', 280910, 280909, 280908, 280905, 280907, 280906 } },
+  PALADIN = { { name = 'Justice Battlegear', 280930, 280929, 280928, 280925, 280927, 280926 },
+              { name = 'Justice Armor', 280936, 280935, 280934, 280931, 280933, 280932 },
+              { name = 'Justice Battleplate', 280937, 280942, 280941, 280938, 280940, 280939 } },
+  HUNTER  = { { name = 'Wildstalker Armor', 280898, 280897, 280896, 280893, 280895, 280894 } },
+  ROGUE   = { { name = 'Grimstitch Armor', 280877, 280876, 280879, 280875, 280872, 280878 } },
+  PRIEST  = { { name = 'Vestments of Conviction', 280918, 280917, 280912, 280913, 280915, 280914 },
+              { name = 'Raiments of Conviction', 280924, 280923, 280919, 280920, 280922, 280921 } },
+  SHAMAN  = { { name = 'The Spiritcaller', 280951, 280944, 280950, 280949, 280947, 280945 },
+              { name = "The Spiritcaller's Rage", 280957, 280956, 280955, 280952, 280954, 280953 },
+              { name = "The Spiritcaller's Storm", 280963, 280962, 280961, 280958, 280960, 280959 } },
+  MAGE    = { { name = 'Manaflare Regalia', 280455, 280454, 280450, 280451, 280453, 280452 } },
+  WARLOCK = { { name = 'Demonheart Raiment', 280887, 280882, 280883, 280888, 280886, 280889 } },
+  DRUID   = { { name = 'Grovekeeper Raiment', 280977, 280976, 280974, 280965, 280971, 280967 },
+              { name = 'Grovekeeper Rage', 280986, 280987, 280988, 280991, 280989, 280990 },
+              { name = 'Grovekeeper Eclipse', 280998, 280999, 281000, 281003, 281001, 281002 },
+              { name = 'Grovekeeper Ferocity', 280992, 280993, 280994, 280997, 280995, 280996 } },
+}
 -- boss (jmeno nebo npc id) -> klic dungeonu v DungeonJournal (napr. "Dire Maul: East")
 function R.fdjBossDungeon(nameOrId)
   if not R.fdjLoot() then return nil end
