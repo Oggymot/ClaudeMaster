@@ -34,18 +34,20 @@ G.SPECS = {
     spi = 0.05, crit = 10, hit = 9, dps = 7, armor = 0.015, mp5 = 0.8, def = 0.3 },
   prot = { label = 'Protection Paladin', sta = 1, armor = 0.06, def = 1.2, block = 0.5, str = 0.7, agi = 0.6, dodge = 12,
     parry = 10, sp = 0.6, holysp = 0.6, int = 0.2, dps = 2, hit = 6 },
-  holy = { label = 'Holy Paladin', heal = 1, sp = 1, int = 0.8, mp5 = 2, spcrit = 8, spi = 0.2, sta = 0.2, armor = 0.003 },
+  -- healeri: "+X Damage and Healing" dava sp i heal -> heal uz leceni zapocita, cisty spell damage healerovi skoro nic
+  -- (icy-veins WoW Forever Holy: Healing Power > Int > Crit > Spirit > MP5); drive sp ~1 = leceni 2x
+  holy = { label = 'Holy Paladin', heal = 1, sp = 0.1, int = 0.8, mp5 = 2, spcrit = 8, spi = 0.2, sta = 0.2, armor = 0.003 },
   balance = { label = 'Balance Druid', sppen = 0.3, sp = 1, natsp = 0.7, arcanesp = 0.3, int = 0.3, spi = 0.2, sta = 0.2,
     spcrit = { 4, 9 }, sphit = { 4.5, 11 }, mp5 = 1, armor = 0.003 },
   -- resto: heal = 1; spirit (regenerace pri castu, Bloom talent) a int drzi manu, mp5 hodne
-  resto = { label = 'Restoration Druid', heal = 1, sp = 0.9, int = 0.6, spi = 0.55, mp5 = 1.8, spcrit = 6, sta = 0.2,
+  resto = { label = 'Restoration Druid', heal = 1, sp = 0.1, int = 0.6, spi = 0.55, mp5 = 1.8, spcrit = 6, sta = 0.2,
     armor = 0.003 },
   feral = { label = 'Feral Druid', agi = 1.05, str = 1, ap = 0.5, sta = 0.5, crit = 14, hit = 14, armor = 0.02 },
   -- shaman: hybrid (leveling melee + leceni) / resto / elemental / enhancement
   -- Forever: Mental Dexterity (AP = Int) a Mental Quickness (leceni = 30 % Int) -> Intellect je hlavni stat
   shhybrid = { label = 'Shaman hybrid (melee + leceni)', int = 0.9, heal = 0.4, sp = 0.4, agi = 0.4, str = 0.5, ap = 0.25,
     sta = 0.5, spi = 0.2, mp5 = 1, crit = 5, spcrit = 3, armor = 0.01, dps = 3 },
-  shresto = { label = 'Restoration Shaman', heal = 1, sp = 0.6, int = 0.75, mp5 = 2, spcrit = 6, spi = 0.2, sta = 0.2,
+  shresto = { label = 'Restoration Shaman', heal = 1, sp = 0.1, int = 0.75, mp5 = 2, spcrit = 6, spi = 0.2, sta = 0.2,
     armor = 0.003 },
   shele = { label = 'Elemental Shaman', sppen = 0.3, sp = 1, natsp = 0.8, firesp = 0.2, int = { 0.25, 0.4 }, spi = 0.1, sta = 0.2,
     spcrit = { 4, 9 }, sphit = { 4.5, 11 }, mp5 = 1, armor = 0.003 },
@@ -1303,7 +1305,7 @@ local PEER_DEF = { MAGE = 'frost', WARLOCK = 'destro', PALADIN = 'ret', DRUID = 
 local PEER_W = {
   WARRIOR = { str = 1, agi = 0.6, ap = 0.5, crit = 14, hit = 14, sta = 0.4, armor = 0.01, dps = 5, rdps = 1 },
   ROGUE = { agi = 1, str = 0.5, ap = 0.5, crit = 14, hit = 14, sta = 0.3, dps = 5, rdps = 1 },
-  PRIEST = { heal = 1, sp = 0.8, int = 0.6, spi = 0.5, mp5 = 1.8, sta = 0.2 },
+  PRIEST = { heal = 1, sp = 0.1, int = 0.6, spi = 0.5, mp5 = 1.8, sta = 0.2 },
 }
 local insp = { at = -99, cur = nil, tried = {} }
 local function inspectRead()
