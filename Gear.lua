@@ -110,6 +110,8 @@ local function num(s) local x = (s or ''):gsub(',', '') return tonumber(x) end
 local function parseLine(t, st)
   local v, k = t:match('^%+(%d+) (%a+)$')
   if v and STAT[k] then st[STAT[k]] = (st[STAT[k]] or 0) + num(v) return end
+  v, k = t:match('^%-(%d+) (%a+)$')          -- zaporne staty ("-10 Spirit")
+  if v and STAT[k] then st[STAT[k]] = (st[STAT[k]] or 0) - num(v) return end
   v = t:match('^([%d,]+) Armor$') if v then st.armor = (st.armor or 0) + num(v) return end
   -- zelene radky suffixu ("of Shadow Wrath" apod.): "+7 Shadow Spell Damage", "+12 Spell Damage", "+20 Healing Spells"
   local sv, sch0 = t:match('^%+(%d+) (%a+) Spell Damage$')
@@ -401,10 +403,21 @@ end
 G.setDelta = setDelta
 G.setBonus = setBonus
 -- w = vahy (nil = aktualni spec), eqo = vybaveni k porovnani (nil = co mas na sobe)
+-- muze postava nosit jednorucni zbran v offhandu?
+local DUALC = { WARRIOR = true, ROGUE = true, HUNTER = true }
+function G.canDual()
+  if CanDualWield then
+    local r = safeBool(pc(CanDualWield))
+    if r ~= nil then return r end
+  end
+  if DUALC[ns.class] then return true end
+  return ns.class == 'SHAMAN' and ns.known and ns.known('Dual Wield') or false
+end
 function G.compare(link, st, w, eqo)
   local loc = equipLocOf(link)
   local slots = loc and SLOTS[loc]
   if not slots then return nil end
+  if loc == 'INVTYPE_WEAPON' and not G.canDual() then slots = { 16 } end
   local eq = eqo or equipped()
   local function esc(e) if not e then return 0 end if w or eqo then return G.score(e.st, w) end return e.score end
   local new = G.score(st, w)
