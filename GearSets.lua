@@ -68,7 +68,6 @@ local SLOTS = { INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = {
   INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 } }
 local MH = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true }
 local OH = { INVTYPE_WEAPONOFFHAND = true, INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
-local DUAL = { WARRIOR = true, ROGUE = true, HUNTER = true }
 local function inventory()
   local items = {}
   local lvl = safeNum(UnitLevel('player')) or 60
@@ -104,6 +103,8 @@ local function idOf(link) return link and tonumber(link:match('item:(%d+)')) end
 local function bestSet(items, w)
   local out, used = {}, {}
   local function sc(it) return G.score(it.st, w) end
+  local function scOH(it) return sc(it) + (G.ohAdj and G.ohAdj(it.st, w) or 0) end
+  local dual = G.canDual and G.canDual() or false
   -- obycejne sloty (prsteny / trinkety: dva nejlepsi ruzne kusy)
   local by = {}
   for _, it in ipairs(items) do
@@ -130,10 +131,13 @@ local function bestSet(items, w)
       if not bestMH or sc(it) > sc(bestMH) then bestMH2 = bestMH bestMH = it
       elseif not bestMH2 or sc(it) > sc(bestMH2) then bestMH2 = it end
     end
-    if OH[it.loc] then if not bestOH or sc(it) > sc(bestOH) then bestOH = it end end
+    -- offhand zbran jen s dual wieldem; DPS zbrane v offhandu se pocita napul
+    if OH[it.loc] and (it.loc ~= 'INVTYPE_WEAPONOFFHAND' or dual) then
+      if not bestOH or scOH(it) > scOH(bestOH) then bestOH = it end
+    end
   end
-  if DUAL[ns.class] and bestMH2 and bestMH2.loc == 'INVTYPE_WEAPON' and (not bestOH or sc(bestMH2) > sc(bestOH)) then bestOH = bestMH2 end
-  local pair = (bestMH and sc(bestMH) or 0) + (bestOH and sc(bestOH) or 0)
+  if dual and bestMH2 and bestMH2.loc == 'INVTYPE_WEAPON' and (not bestOH or scOH(bestMH2) > scOH(bestOH)) then bestOH = bestMH2 end
+  local pair = (bestMH and sc(bestMH) or 0) + (bestOH and scOH(bestOH) or 0)
   if best2h and sc(best2h) >= pair then out[16] = best2h
   else out[16], out[17] = bestMH, bestOH end
   return out

@@ -16,18 +16,18 @@ ns.Gear = G
 -- Hodnoty { na lvl 45, na lvl 60 } se prolinaji podle levelu (pod 45 klesaji). Odvozeno z
 -- MythicSim Forever enginu (spell power = 1, u melee sila = 1): crit/hit rostou s gearem a levelem.
 G.SPECS = {
-  frost = { label = 'Frost Mage', sppen = 0.3, sp = 1, frostsp = 1, int = { 0.15, 0.25 }, spi = { 0.05, 0.1 }, sta = 0.2,
+  frost = { label = 'Frost Mage', rdps = { 2, 0.5 }, sppen = 0.3, sp = 1, frostsp = 1, int = { 0.15, 0.25 }, spi = { 0.05, 0.1 }, sta = 0.2,
     spcrit = { 4.1, 10 }, sphit = { 4.8, 13 }, mp5 = 1, armor = 0.003 },
-  arcane = { label = 'Arcane Mage', sppen = 0.3, sp = 1, arcanesp = 1, int = { 0.4, 0.7 }, spi = 0.1, sta = 0.2,
+  arcane = { label = 'Arcane Mage', rdps = { 2, 0.5 }, sppen = 0.3, sp = 1, arcanesp = 1, int = { 0.4, 0.7 }, spi = 0.1, sta = 0.2,
     spcrit = { 4, 9 }, sphit = { 4.5, 12 }, mp5 = 1.2, armor = 0.003 },
-  fire = { label = 'Fire Mage', sppen = 0.3, sp = 1, firesp = 1, int = { 0.15, 0.25 }, spi = 0.05, sta = 0.2,
+  fire = { label = 'Fire Mage', rdps = { 2, 0.5 }, sppen = 0.3, sp = 1, firesp = 1, int = { 0.15, 0.25 }, spi = 0.05, sta = 0.2,
     spcrit = { 5, 11 }, sphit = { 4.8, 13 }, mp5 = 1, armor = 0.003 },
-  affli = { label = 'Affliction Warlock', sppen = 0.3, sp = 1, shadowsp = 1, int = { 0.25, 0.3 }, spi = { 0.2, 0.25 }, sta = 0.4,
+  affli = { label = 'Affliction Warlock', rdps = { 2, 0.5 }, sppen = 0.3, sp = 1, shadowsp = 1, int = { 0.25, 0.3 }, spi = { 0.2, 0.25 }, sta = 0.4,
     spcrit = { 1.5, 4 }, sphit = { 3.5, 11 }, mp5 = 0.6, armor = 0.003 },
-  demo = { label = 'Demonology Warlock', sppen = 0.3, sp = 1, shadowsp = 0.9, firesp = 0.2, int = { 0.25, 0.3 }, spi = 0.2, sta = 0.5,
+  demo = { label = 'Demonology Warlock', rdps = { 2, 0.5 }, sppen = 0.3, sp = 1, shadowsp = 0.9, firesp = 0.2, int = { 0.25, 0.3 }, spi = 0.2, sta = 0.5,
     spcrit = { 2.5, 6 }, sphit = { 3.3, 11 }, mp5 = 0.6, armor = 0.005 },
   -- Forever: Destruction = ohen (Incinerate, Immolate, Conflagrate); stin jen Shadowburn / Searing... -> shadow skoro nic
-  destro = { label = 'Destruction Warlock', sppen = 0.3, sp = 1, firesp = 0.9, shadowsp = 0.1, int = { 0.25, 0.3 },
+  destro = { label = 'Destruction Warlock', rdps = { 2, 0.5 }, sppen = 0.3, sp = 1, firesp = 0.9, shadowsp = 0.1, int = { 0.25, 0.3 },
     spi = { 0.2, 0.2 }, sta = 0.35, spcrit = { 2.9, 8 }, sphit = { 3.3, 11 }, mp5 = 0.6, armor = 0.002 },
   -- ret (sila = 1 = 2 AP): spell power ~ 2 AP (Righteousness, Holy Strike, Judgement, Consecration)
   ret = { label = 'Retribution Paladin', str = 1, agi = 0.5, ap = 0.5, sp = 1, holysp = 1, sta = 0.4, int = 0.15,
@@ -51,7 +51,8 @@ G.SPECS = {
     spcrit = { 4, 9 }, sphit = { 4.5, 11 }, mp5 = 1, armor = 0.003 },
   shenh = { label = 'Enhancement Shaman', str = 1, agi = 0.9, ap = 0.5, sta = 0.4, int = 0.2, crit = 12, hit = 11, dps = 5,
     armor = 0.01, sp = 0.2 },
-  hunter = { label = 'Hunter', agi = 1, ap = 0.45, str = 0.05, int = 0.2, sta = 0.35, crit = 12, hit = 12, dps = 6,
+  -- hunter: DPS strelne zbrane (rdps) je hlavni; DPS zbrane na blizko (dps) skoro nic (jen Raptor Strike / Mongoose)
+  hunter = { label = 'Hunter', agi = 1, ap = 0.45, str = 0.05, int = 0.2, sta = 0.35, crit = 12, hit = 12, rdps = 6, dps = 1,
     armor = 0.01, mp5 = 0.5 },
   generic = { label = 'obecne', sta = 0.5, armor = 0.01, str = 0.5, agi = 0.5, int = 0.5, sp = 0.5,
     shadowsp = 0.4, firesp = 0.4, frostsp = 0.4, arcanesp = 0.4, natsp = 0.4, holysp = 0.4 },
@@ -225,10 +226,13 @@ local function setLine(t, set)
   set.b[#set.b + 1] = { th = th, st = bst, active = active, text = txt }
   return true
 end
+-- unikatni itemy ("Unique"): nejde nosit dva stejne (prsteny, trinkety)
+local UNIQ = setmetatable({}, { __mode = 'k' })
+G.UNIQ = UNIQ
 function G.parse(data)
   if type(data) ~= 'table' or type(data.lines) ~= 'table' then return nil end
   local st, blocked, reqLvl, fl = {}, false, nil, {}
-  local set
+  local set, ranged
   for _, l in ipairs(data.lines) do
     local t = safe(l.leftText)
     if type(t) == 'string' then
@@ -246,6 +250,9 @@ function G.parse(data)
         if t:find('^Equip:') and total(st) == before then fl.unk = true end
       end
       if t == 'Soulbound' then fl.bound = true end
+      if t == 'Unique' or t:find('^Unique%-Equipped') then fl.unique = true end
+      -- strelna zbran / hulka ("Ranged" + "Bow" / "Wand"): jeji DPS se pocita zvlast (rdps)
+      if t == 'Ranged' or t == 'Thrown' then ranged = true end
       if t == 'Binds when equipped' then fl.boe = true end
       fl.classes = fl.classes or t:match('^Classes: (.+)')
       if isRed(l.leftColor) or isRed(l.rightColor) then
@@ -278,13 +285,19 @@ function G.parse(data)
     end
     SETOF[st] = set fl.set = set
   end
+  if ranged and st.dps then st.rdps, st.dps = st.dps, nil end
+  if fl.unique then UNIQ[st] = true end
   return st, blocked, reqLvl, fl
 end
 function G.score(st, w)
   if not st then return 0 end
   w = w or G.weights()
   local s = 0
-  for k, v in pairs(st) do s = s + v * (w[k] or 0) end
+  for k, v in pairs(st) do
+    local wk = w[k]
+    if k == 'rdps' and wk == nil then wk = w.dps end   -- vlastni vahy bez rdps: jako dps
+    s = s + v * (wk or 0)
+  end
   -- obecna spell power plati i pro skolu specu (sp = vsechny skoly)
   return s
 end
@@ -348,28 +361,59 @@ G.equipped = function() return equipped() end
 G.tipData, G.equipLocOf = function(...) return tipData(...) end, equipLocOf
 
 -- Porovnani: skore noveho vs. to, co by nahradil. -> pct (0.12 = +12 %), nahrazovany item, slot
--- nejlepsi jednorucni zbran a offhand/stit v batohu (k porovnani s obouruckou)
+-- muze postava nosit jednorucni zbran v offhandu? cls / lvl = jina postava (alt, partak)
+-- (Classic: warrior a hunter se Dual Wield uci na lvl 20, rogue ho ma hned)
+local DUALC = { WARRIOR = 20, ROGUE = 1, HUNTER = 20 }
+function G.classCanDual(cls, lvl)
+  local m = DUALC[cls]
+  return m ~= nil and (lvl or 60) >= m
+end
+function G.canDual(cls, lvl)
+  if cls then return G.classCanDual(cls, lvl) end
+  if CanDualWield then
+    local r = safeBool(pc(CanDualWield))
+    if r ~= nil then return r end
+  end
+  if DUALC[ns.class] then return true end
+  return ns.class == 'SHAMAN' and ns.known and ns.known('Dual Wield') or false
+end
+-- zbran v offhandu dava jen polovicni poskozeni -> jeji DPS se v offhandu pocita napul
+local function ohAdj(st, w)
+  local d = st and st.dps
+  return d and -0.5 * d * ((w or G.weights()).dps or 0) or 0
+end
+G.ohAdj = ohAdj
+local function idOf(l) return type(l) == 'string' and tonumber(l:match('item:(%d+)')) or nil end
+-- nejlepsi jednorucni zbrane a offhandy/stity v batohu (k porovnani s obouruckou): po dvou, aby slo vynechat
+-- prave porovnavany item; s dual wieldem se do offhandu hodi i jednorucni zbran (DPS napul)
 local MH1 = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true }
 local OHT = { INVTYPE_WEAPONOFFHAND = true, INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
 local bbCache, bbAt = nil, -99
+local function top2(list, e)
+  if not list[1] or e.score > list[1].score then list[2] = list[1] list[1] = e
+  elseif not list[2] or e.score > list[2].score then list[2] = e end
+end
 local function bagBest()
   if bbCache and GetTime() - bbAt < 3 then return bbCache end
-  local r = {}
+  local r = { mh = {}, oh = {} }
   local getNum = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
   local getInfo = C_Container and C_Container.GetContainerItemInfo
   local lvl = safeNum(UnitLevel('player')) or 60
+  local dual = G.canDual()
   if getNum and getInfo then
     for bag = 0, 4 do
       for slot = 1, safeNum(pc(getNum, bag)) or 0 do
         local info = pc(getInfo, bag, slot)
         local link = type(info) == 'table' and safe(info.hyperlink)
         local loc = type(link) == 'string' and equipLocOf(link)
-        local kind = loc and (MH1[loc] and 'mh' or (OHT[loc] and 'oh'))
-        if kind then
+        local asMH = loc and MH1[loc]
+        local asOH = loc and (OHT[loc] and (loc ~= 'INVTYPE_WEAPONOFFHAND' or dual) or (dual and loc == 'INVTYPE_WEAPON'))
+        if asMH or asOH then
           local st, blocked, req = G.parse(tipData('bag', bag, slot, link))
           if st and not blocked and not (req and req > lvl) then
             local sc = G.score(st)
-            if not r[kind] or sc > r[kind].score then r[kind] = { score = sc, link = link, st = st } end
+            if asMH then top2(r.mh, { score = sc, link = link, st = st }) end
+            if asOH then top2(r.oh, { score = sc + ohAdj(st), link = link, st = st }) end
           end
         end
       end
@@ -411,56 +455,71 @@ end
 G.setDelta = setDelta
 G.setBonus = setBonus
 -- w = vahy (nil = aktualni spec), eqo = vybaveni k porovnani (nil = co mas na sobe)
--- muze postava nosit jednorucni zbran v offhandu?
-local DUALC = { WARRIOR = true, ROGUE = true, HUNTER = true }
-function G.canDual()
-  if CanDualWield then
-    local r = safeBool(pc(CanDualWield))
-    if r ~= nil then return r end
-  end
-  if DUALC[ns.class] then return true end
-  return ns.class == 'SHAMAN' and ns.known and ns.known('Dual Wield') or false
-end
-function G.compare(link, st, w, eqo)
+-- cls / clvl = trida a level postavy, jejiz vybaveni je eqo (alt); nil = ty
+function G.compare(link, st, w, eqo, cls, clvl)
   local loc = equipLocOf(link)
   local slots = loc and SLOTS[loc]
   if not slots then return nil end
-  if loc == 'INVTYPE_WEAPON' and not G.canDual() then slots = { 16 } end
+  local dual = G.canDual(cls, clvl)
+  -- offhand zbran bez dual wieldu nosit nejde
+  if loc == 'INVTYPE_WEAPONOFFHAND' and not dual then return nil end
   local eq = eqo or equipped()
-  local function esc(e) if not e then return 0 end if w or eqo then return G.score(e.st, w) end return e.score end
-  local new = G.score(st, w)
-  local old, oldLink, slot
+  local mh = eq[16]
+  local mh2h = mh and mh.loc == 'INVTYPE_2HWEAPON'
+  -- jednorucni zbran: bez dual wieldu jen do main hand; misto obourucky taky do main hand
+  -- (jinak by se srovnavala s prazdnym offhandem a parak by byl ona sama)
+  if loc == 'INVTYPE_WEAPON' and (not dual or mh2h) then slots = { 16 } end
+  -- unikatni prsten / trinket: kdyz uz jeden stejny nosis, muze nahradit jen ten
+  if UNIQ[st] and #slots > 1 then
+    local id = idOf(link)
+    for _, s in ipairs(slots) do
+      if eq[s] and idOf(eq[s].link) == id then slots = { s } break end
+    end
+  end
+  local W = w or G.weights()
+  local function esc(e, s)
+    if not e then return 0 end
+    local v = (w or eqo) and G.score(e.st, w) or e.score
+    if s == 17 then v = v + ohAdj(e.st, W) end
+    return v
+  end
+  local base = G.score(st, w)
+  local function newAt(s) return s == 17 and base + ohAdj(st, W) or base end
+  local new, old, oldLink, slot
   if loc == 'INVTYPE_2HWEAPON' then
-    local mh, oh = eq[16], eq[17]
-    old = esc(mh) + esc(oh)
+    local oh = eq[17]
+    if mh and mh.link == link then return nil end       -- to uz mas na sobe
+    new = base
+    old = esc(mh, 16) + esc(oh, 17)
     oldLink, slot = mh and mh.link, 16
     local g, l = setDelta(st, eq, 16, w)
     new, old = new + g, old + l
   else
+    local best
     for _, s in ipairs(slots) do
       local e = eq[s]
-      local sc = esc(e)
       if e and e.link == link then return nil end      -- to uz mas na sobe
-      -- vcetne setovych bonusu, ktere by se ztratily / ziskaly
+      -- slot s nejvetsim ziskem, vcetne setovych bonusu, ktere by se ztratily / ziskaly
       local g, l = setDelta(st, eq, s, w)
-      sc = sc + l - g
-      if old == nil or sc < old then old, oldLink, slot = sc, e and e.link, s end
+      local n, o = newAt(s) + g, esc(e, s) + l
+      if best == nil or n - o > best then best, new, old, oldLink, slot = n - o, n, o, e and e.link, s end
     end
-    -- zpet na skutecne skore: zisk setu patri novemu itemu
-    do
-      local g, l = setDelta(st, eq, slot, w)
-      old = old - l + g
-      new, old = new + g, old + l
-    end
-    -- jednorucni zbran / stit misto obouruckly: porovnat dvojici (s nejlepsim parakem z batohu) s obouruckou
-    local mh = eq[16]
+    -- jednorucni zbran / stit misto obourucky: porovnat dvojici (s nejlepsim parakem z batohu) s obouruckou
     local partner
-    if (slot == 16 or slot == 17) and mh and mh.loc == 'INVTYPE_2HWEAPON' then
-      local bb = bagBest()
-      partner = (slot == 17) and bb.mh or bb.oh
-      if slot == 17 and not partner then return nil end   -- stit bez jednorucni zbrane nejde nosit
-      new = new + (partner and ((w or eqo) and G.score(partner.st, w) or partner.score) or 0)
-      old, oldLink = esc(mh), mh.link
+    if (slot == 16 or slot == 17) and mh2h then
+      -- u alta jeho batoh nevidime -> bez paraka
+      if not (eqo and cls) then
+        for _, p in ipairs((slot == 17) and bagBest().mh or bagBest().oh) do
+          if p.link ~= link then partner = p break end
+        end
+      end
+      if slot == 17 and not partner then return nil end   -- offhand bez jednorucni zbrane nejde nosit
+      if partner then
+        local ps = 17
+        if slot == 17 then ps = 16 end
+        new = new + G.score(partner.st, w) + (ps == 17 and ohAdj(partner.st, W) or 0)
+      end
+      old, oldLink = esc(mh, 16), mh.link
     end
     if new <= 0 and old <= 0 then return nil end
     local pct = old > 0 and (new - old) / old or 1
@@ -681,7 +740,7 @@ function G.altUps(link, st, req, fl)
     local c = e.c
     if c.class and type(c.eq) == 'table' and canWear(c.class, c.level, link, fl) then
       local w = G.weightsFor(c.spec or CLASS_DEFAULT[c.class] or 'generic', c.level or 60)
-      local ok, pct, oldLink = pcall(G.compare, link, st, w, eqOfAlt(e.key, c))
+      local ok, pct, oldLink = pcall(G.compare, link, st, w, eqOfAlt(e.key, c), c.class, c.level)
       if ok and pct and pct > 0.03 then
         out[#out + 1] = { label = ns.Account.label(c, 12), pct = pct, empty = not oldLink,
           req = (req and c.level and req > c.level) and req or nil }
@@ -1242,8 +1301,8 @@ end
 -- s vychozimi vahami classy. Data z addonu maji vzdy prednost.
 local PEER_DEF = { MAGE = 'frost', WARLOCK = 'destro', PALADIN = 'ret', DRUID = 'balance', SHAMAN = 'shhybrid', HUNTER = 'hunter' }
 local PEER_W = {
-  WARRIOR = { str = 1, agi = 0.6, ap = 0.5, crit = 14, hit = 14, sta = 0.4, armor = 0.01, dps = 5 },
-  ROGUE = { agi = 1, str = 0.5, ap = 0.5, crit = 14, hit = 14, sta = 0.3, dps = 5 },
+  WARRIOR = { str = 1, agi = 0.6, ap = 0.5, crit = 14, hit = 14, sta = 0.4, armor = 0.01, dps = 5, rdps = 1 },
+  ROGUE = { agi = 1, str = 0.5, ap = 0.5, crit = 14, hit = 14, sta = 0.3, dps = 5, rdps = 1 },
   PRIEST = { heal = 1, sp = 0.8, int = 0.6, spi = 0.5, mp5 = 1.8, sta = 0.2 },
 }
 local insp = { at = -99, cur = nil, tried = {} }
@@ -1309,7 +1368,9 @@ function G.peerUps(link, st, req, fl)
   local now = GetTime()
   for name, p in pairs(G.peers) do
     -- posledni znama data partaka (i z doby pred bojem / bossem - v boji zpravy mezi addony nechodi)
-    if now - p.at < 4 * 3600 and inParty(name) and canUse(p.cls, p.lvl, link, loc, fl or {}) then
+    -- offhand zbran jen pro tridy s dual wieldem
+    if now - p.at < 4 * 3600 and inParty(name) and canUse(p.cls, p.lvl, link, loc, fl or {})
+      and (loc ~= 'INVTYPE_WEAPONOFFHAND' or G.classCanDual(p.cls, p.lvl)) then
       local new = G.score(st, p.w or G.weightsFor(p.spec, p.lvl))
       local old
       if loc == 'INVTYPE_2HWEAPON' then old = (p.sc[16] or 0) + (p.sc[17] or 0)
@@ -1449,7 +1510,7 @@ function G.setWeights(arg)
   local w, n = {}, 0
   for k, v in (arg or ''):gmatch('(%a+)%s*=%s*([%d%.]+)') do w[k:lower()] = tonumber(v) n = n + 1 end
   if n == 0 then
-    ns.say('Pouziti: /cm vahy str=1 agi=0.6 sta=0.4 int=0.3 spi=0.1 sp=1 ap=0.5 crit=14 hit=14 spcrit=9 sphit=11 mp5=1 dps=7 armor=0.01')
+    ns.say('Pouziti: /cm vahy str=1 agi=0.6 sta=0.4 int=0.3 spi=0.1 sp=1 ap=0.5 crit=14 hit=14 spcrit=9 sphit=11 mp5=1 dps=7 rdps=6 armor=0.01')
     return
   end
   ns.db.gearWeights, ns.db.gearSpec = w, 'custom'
