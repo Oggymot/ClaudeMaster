@@ -139,6 +139,95 @@ local function openDrop(id)
   for j = 1, #dl - 1, 2 do if (dl[j + 1] or 0) > 0 and R().srcOpen(dl[j]) then return true end end
   return false
 end
+------------------------------------------------------------------------------------------
+-- Hodnoceni kandidatu (Seznam prani, Dropy, Craft): az po nacteni itemu ze serveru.
+-- Nenacteny item ma tooltip bez statu a bez radku "Classes:" -> driv se nahodne vynechal
+-- nebo prosel (Plagueheart u Maga) a kazde kliknuti dalo jiny vysledek.
+------------------------------------------------------------------------------------------
+local SCAN_WAIT = 10     -- max sekund cekani na nacteni itemu
+local function itemReady(id)
+  if C_Item and C_Item.IsItemDataCachedByID then
+    local r = safeBool(pc(C_Item.IsItemDataCachedByID, id))
+    if r ~= nil then return r end
+  end
+  return GetItemInfo ~= nil and safe(pc(GetItemInfo, id)) ~= nil
+end
+local function tipReady(data)
+  if type(data) ~= 'table' or type(data.lines) ~= 'table' or #data.lines < 2 then return false end
+  for _, l in ipairs(data.lines) do
+    local t = safe(l.leftText)
+    if type(t) == 'string' and t:find('Retrieving item information', 1, true) then return false end
+  end
+  return true
+end
+-- vybaveni jednou za beh (vsichni kandidati proti stejnemu stavu); nulove skore u nasazeneho
+-- itemu = tooltip se jeste nenacetl -> precist znovu (jinak "+100 %" vsude)
+local function eqSnapshot(G)
+  if G.invalidate then G.invalidate() end
+  local eq = G.equipped()
+  local ok = true
+  for s, e in pairs(eq) do
+    if s ~= 4 and e.link and (e.score or 0) <= 0 then
+      local d = C_TooltipInfo and C_TooltipInfo.GetHyperlink and pc(C_TooltipInfo.GetHyperlink, e.link)
+      if tipReady(d) then
+        local st = G.parse(d)
+        if st then e.st, e.score, e.set = st, G.score(st), G.SETOF and G.SETOF[st] end
+      else ok = false end
+    end
+  end
+  return eq, ok
+end
+-- job = { cancel }, cands = itemy, eval(id, st, eq, fl) pro nactene a nositelne itemy, fin(nenactenych)
+local function scanItems(job, cands, eval, fin)
+  local G = ns.Gear
+  -- stabilni poradi (pairs() je pokazde jine -> jine vitezstvi pri shode)
+  local seen, list = {}, {}
+  for _, id in ipairs(cands) do if not seen[id] then seen[id] = true list[#list + 1] = id end end
+  table.sort(list)
+  for _, id in ipairs(list) do
+    if C_Item and C_Item.RequestLoadItemDataByID then pc(C_Item.RequestLoadItemDataByID, id) end
+  end
+  local t0 = GetTime()
+  local lastNew = t0     -- kdy se naposledy nejaky item nacetl (neexistujici itemy necekat do konce)
+  local eq, eqOk
+  local queue, rest, i = list, {}, 0
+  local function tick()
+    if job.cancel then return end
+    if not eqOk then
+      eq, eqOk = eqSnapshot(G)
+      if not eqOk and GetTime() - t0 < 3 then C_Timer.After(0.3, tick) return end
+    end
+    local n = 0
+    while i < #queue and n < 40 do
+      i, n = i + 1, n + 1
+      local id = queue[i]
+      local data = itemReady(id) and pc(C_TooltipInfo.GetItemByID, id)
+      if not tipReady(data) then
+        rest[#rest + 1] = id
+        if C_Item and C_Item.RequestLoadItemDataByID then pc(C_Item.RequestLoadItemDataByID, id) end
+      else
+        lastNew = GetTime()
+        local st, blocked, _, fl = G.parse(data)
+        -- "Classes: Warlock" u Maga: hra radek nemusi obarvit cervene -> kontrola tridy zvlast
+        if st and not blocked and not (G.canWear and G.canWear(ns.class, lvl(), 'item:' .. id, fl) == false) then
+          eval(id, st, eq, fl)
+        end
+      end
+    end
+    if i < #queue then C_Timer.After(0.05, tick) return end
+    if #rest > 0 and GetTime() - t0 < SCAN_WAIT and GetTime() - lastNew < 3 then
+      queue, rest, i = rest, {}, 0
+      C_Timer.After(0.5, tick)
+      return
+    end
+    fin(#rest)
+  end
+  C_Timer.After(0.3, tick)
+end
+local function missText(n)
+  if n <= 0 then return nil end
+  return { text = ('|cff9aa6b8%d itemu se ze serveru nenacetlo, chybi ve vysledku. Zkus to za chvili znovu.|r'):format(n) }
+end
 -- loot bossu z DungeonJournal (Forever dungeony, ktere ForeverDB nema): itemy z dungeonu tveho levelu
 local function fdjCands(L, below, above, slot, skip)
   local map = R().fdjLoot and R().fdjLoot()
@@ -287,35 +376,29 @@ function X.drops(done, slot)
   if dropJob then dropJob.cancel = true end
   local job = { cancel = false }
   dropJob = job
-  local i = 0
-  local function step()
-    if job.cancel then return end
-    local n = 0
-    while i < #cands and n < 40 do
-      i, n = i + 1, n + 1
-      local id = cands[i]
-      local data = pc(C_TooltipInfo.GetItemByID, id)
-      local link = 'item:' .. id
-      local st, blocked = G.parse(data)
-      if st and not blocked then
-        local pct = safeNum(pc(G.compare, link, st))
-        if pct and pct > (slot and 0.005 or 0.05) then
-          if isC[id] then
-            local sl = slotOf(id)
-            if sl and (not craftBest[sl] or pct > craftBest[sl].pct) then craftBest[sl] = { id = id, pct = pct } end
-          elseif isF[id] then
-            res[#res + 1] = { id = id, pct = pct, fdj = true, ch = 1500 }   -- boss dungeonu (sance nezname, ~15 %)
-          else
-          -- nejlepsi zdroj: nejvyssi sance
-          local dl, bestNpc, bestCh = D.drop[id], nil, 0
-          for j = 1, #dl - 1, 2 do if dl[j + 1] > bestCh and R().srcOpen(dl[j]) then bestNpc, bestCh = dl[j], dl[j + 1] end end
-          res[#res + 1] = { id = id, pct = pct, npc = bestNpc, ch = bestCh }
-          end
-        end
+  local function eval(id, st, eq)
+    local link = 'item:' .. id
+    local pct = safeNum(pc(G.compare, link, st, nil, eq))
+    if pct and pct > (slot and 0.005 or 0.05) then
+      if isC[id] then
+        local sl = slotOf(id)
+        if sl and (not craftBest[sl] or pct > craftBest[sl].pct) then craftBest[sl] = { id = id, pct = pct } end
+      elseif isF[id] then
+        res[#res + 1] = { id = id, pct = pct, fdj = true, ch = 1500 }   -- boss dungeonu (sance nezname, ~15 %)
+      else
+        -- nejlepsi zdroj: nejvyssi sance
+        local dl, bestNpc, bestCh = D.drop[id], nil, 0
+        for j = 1, #dl - 1, 2 do if dl[j + 1] > bestCh and R().srcOpen(dl[j]) then bestNpc, bestCh = dl[j], dl[j + 1] end end
+        res[#res + 1] = { id = id, pct = pct, npc = bestNpc, ch = bestCh }
       end
     end
-    if i < #cands then C_Timer.After(0.05, step) return end
-    table.sort(res, function(a, b) return a.pct * math.max(0.01, a.ch) > b.pct * math.max(0.01, b.ch) end)
+  end
+  local function fin(missing)
+    table.sort(res, function(a, b)
+      local x, y = a.pct * math.max(0.01, a.ch), b.pct * math.max(0.01, b.ch)
+      if math.abs(x - y) > 1e-6 then return x > y end
+      return a.id < b.id
+    end)
     local out = {}
     local me = R().playerPos()
     for k, r in ipairs(res) do
@@ -344,10 +427,10 @@ function X.drops(done, slot)
         p = p, link = 'item:' .. r.id, open = function() return X.item(r.id) end }
     end
     if #out == 0 then out[1] = { text = '|cff9aa6b8Zadny drop pro tvuj level by pro tebe nebyl vylepsenim' .. (slot and (' (' .. slot .. ')') or '') .. '.|r' } end
+    out[#out + 1] = missText(missing)
     done(out)
   end
-  -- itemy z DungeonJournal se nacitaji ze serveru: chvili pockat
-  if next(isF) then C_Timer.After(1.2, step) else step() end
+  scanItems(job, cands, eval, fin)
   return { { text = ('|cff9aa6b8Hodnotim %d itemu...|r'):format(#cands) } }
 end
 
@@ -401,32 +484,24 @@ function X.wishlist(done, slot)
   local job = { cancel = false }
   wishJob = job
   local best, all = {}, {}
-  local i = 0
-  local function step()
-    if job.cancel then return end
-    local n = 0
-    while i < #cands and n < 40 do
-      i, n = i + 1, n + 1
-      local id = cands[i]
-      local sl = slotOf(id)
-      if sl then
-        local st, blocked = G.parse(pc(C_TooltipInfo.GetItemByID, id))
-        if st and not blocked then
-          local pct = safeNum(pc(G.compare, 'item:' .. id, st))
-          if pct and pct > (slot and 0.005 or 0.03) then
-            if slot then all[#all + 1] = { id = id, pct = pct }
-            elseif not best[sl] or pct > best[sl].pct then best[sl] = { id = id, pct = pct } end
-          end
-        end
-      end
+  local function better(a, b) return a.pct > b.pct + 1e-6 or (math.abs(a.pct - b.pct) <= 1e-6 and a.id < b.id) end
+  local function eval(id, st, eq)
+    local sl = slotOf(id)
+    if not sl then return end
+    local pct = safeNum(pc(G.compare, 'item:' .. id, st, nil, eq))
+    if pct and pct > (slot and 0.005 or 0.03) then
+      local e = { id = id, pct = pct }
+      if slot then all[#all + 1] = e
+      elseif not best[sl] or better(e, best[sl]) then best[sl] = e end
     end
-    if i < #cands then C_Timer.After(0.05, step) return end
+  end
+  local function fin(missing)
     local out = {}
     local me = R().playerPos()
     -- vybrany slot: vsechny moznosti serazene; jinak nejlepsi na kazdy slot
     local order = {}
     if slot then
-      table.sort(all, function(a, b) return a.pct > b.pct end)
+      table.sort(all, better)
       for k, e in ipairs(all) do if k > MAXLIST then break end order[#order + 1] = { slot, e } end
     else
       for _, sn in ipairs(SLOTORDER) do if best[sn] then order[#order + 1] = { sn, best[sn] } end end
@@ -450,11 +525,11 @@ function X.wishlist(done, slot)
           link = 'item:' .. b.id, open = function() return X.item(b.id) end }
       end
     end
-    if #out == 0 then out[1] = { text = '|cff9aa6b8Nic lepsiho pro tvuj level (+6) v databazi neni - nebo se itemy jeste nenacetly, zkus to znovu.|r' } end
+    if #out == 0 then out[1] = { text = '|cff9aa6b8Nic lepsiho pro tvuj level (+6) v databazi neni.|r' } end
+    out[#out + 1] = missText(missing)
     done(out)
   end
-  -- data itemu se nacitaji ze serveru: chvili pockat
-  C_Timer.After(1.5, step)
+  scanItems(job, cands, eval, fin)
   return { { text = ('|cff9aa6b8Hodnotim %d itemu (questy, dropy, obchodnici, crafty)...|r'):format(#cands) } }
 end
 
@@ -476,21 +551,13 @@ function X.crafts(done, slot)
   if craftJob then craftJob.cancel = true end
   local job = { cancel = false }
   craftJob = job
-  local res, i = {}, 0
-  local function step()
-    if job.cancel then return end
-    local n = 0
-    while i < #cands and n < 40 do
-      i, n = i + 1, n + 1
-      local id = cands[i]
-      local st, blocked = G.parse(pc(C_TooltipInfo.GetItemByID, id))
-      if st and not blocked then
-        local pct = safeNum(pc(G.compare, 'item:' .. id, st))
-        if pct and pct > (slot and 0.005 or 0.03) then res[#res + 1] = { id = id, pct = pct } end
-      end
-    end
-    if i < #cands then C_Timer.After(0.05, step) return end
-    table.sort(res, function(a, b) return a.pct > b.pct end)
+  local res = {}
+  local function eval(id, st, eq)
+    local pct = safeNum(pc(G.compare, 'item:' .. id, st, nil, eq))
+    if pct and pct > (slot and 0.005 or 0.03) then res[#res + 1] = { id = id, pct = pct } end
+  end
+  local function fin(missing)
+    table.sort(res, function(a, b) if math.abs(a.pct - b.pct) > 1e-6 then return a.pct > b.pct end return a.id < b.id end)
     local out = {}
     for k, r in ipairs(res) do
       if k > MAXLIST then break end
@@ -502,9 +569,10 @@ function X.crafts(done, slot)
         link = 'item:' .. r.id, open = function() return X.item(r.id) end }
     end
     if #out == 0 then out[1] = { text = '|cff9aa6b8Zadny craft pro tvuj level (+6) by pro tebe nebyl vylepsenim' .. (slot and (' (' .. slot .. ')') or '') .. '.|r' } end
+    out[#out + 1] = missText(missing)
     done(out)
   end
-  C_Timer.After(1.2, step)
+  scanItems(job, cands, eval, fin)
   return { { text = ('|cff9aa6b8Hodnotim %d craftu...|r'):format(#cands) } }
 end
 
