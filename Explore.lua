@@ -1129,7 +1129,7 @@ function X.dungeonBoss(n, bi)
     if id and not have[id] then have[id] = true items[#items + 1] = { id = id, name = it[2], slot = it[3], q = tonumber(it[4]) or 1, pct = evalItem(id), shared = true } end
   end
   table.sort(items, function(a, c) return (a.pct or -9) > (c.pct or -9) end)
-  out[#out + 1] = { head = ('Loot (%d) - serazeno podle vylepseni pro tebe'):format(#items) }
+  out[#out + 1] = { head = ('Loot (%d) - serazeno podle vylepseni pro tebe'):format(#items), style = 'loot' }
   for _, e in ipairs(items) do
     out[#out + 1] = { icon = itemIcon(e.id), title = ('|c%s%s|r'):format(QPAL[e.q] or 'ffffffff', e.name or ('#' .. e.id)),
       sub = (e.slot or '') .. (e.shared and ' - |cff9aa6b8sdileny loot|r' or ''), right = pctText(e.pct),
@@ -1256,7 +1256,7 @@ function X.quest(qid)
     right = v and R().valueText(v) or '', link = 'quest:' .. qid, tip = v and R().valueTip(v) or nil }
 
   -- 1) POSTUP: vzit -> splnit -> odevzdat
-  out[#out + 1] = { head = 'Postup' }
+  out[#out + 1] = { head = 'Postup', style = 'steps' }
   local ftxt = R().fdjText and R().fdjText(qid)
   if ftxt then
     local t1 = ftxt:gsub('\n', ' ')
@@ -1337,7 +1337,7 @@ function X.quest(qid)
       sum = sum + xp
       if not R().done(q) then left = left + xp end
     end
-    out[#out + 1] = { head = ('Retez: %d kroku  |cff9aa6b8(zbyva \226\137\136%d XP z %d)|r'):format(#chain, left, sum) }
+    out[#out + 1] = { head = ('Retez: %d kroku  |cff9aa6b8(zbyva \226\137\136%d XP z %d)|r'):format(#chain, left, sum), style = 'chain' }
     for i2, q in ipairs(chain) do
       local qi = D.quest[q]
       local gk, ek = giverOf(q), enderOf(q)
@@ -1349,7 +1349,7 @@ function X.quest(qid)
       local gp, gd = gk and firstSpot(gk, me)
       out[#out + 1] = { icon = ICON.quest, title = ('%d. %s%s'):format(i2, q == qid and ('|cffffd200' .. (qi and qi[1] or '?') .. '|r') or (qi and qi[1] or '?'), tg),
         sub = route .. '  ' .. s2, right = qv and R().valueText(qv) or '', right2 = yd(gd), p = gp, link = 'quest:' .. q,
-        open = q ~= qid and function() return X.quest(q) end or nil }
+        cur = q == qid, open = q ~= qid and function() return X.quest(q) end or nil }
     end
     -- odmena na konci retezu
     local last = chain[#chain]
@@ -1357,6 +1357,7 @@ function X.quest(qid)
       local lr = D.qrw[last]
       local fin = {}
       if type(lr) == 'table' then for _, k in ipairs({ 3, 4 }) do if type(lr[k]) == 'table' then for _, iid in ipairs(lr[k]) do fin[#fin + 1] = iid end end end end
+      if fin[1] then out[#out + 1] = { head = 'Odmena na konci retezu', style = 'loot' } end
       for i3, iid in ipairs(fin) do if i3 > 4 then break end out[#out + 1] = itemRow(iid, 'odmena na konci retezu', me) end
     end
   end
@@ -1367,7 +1368,7 @@ function X.quest(qid)
   if type(qr) == 'table' then for _, k in ipairs({ 3, 4 }) do if type(qr[k]) == 'table' then for _, iid in ipairs(qr[k]) do rw[#rw + 1] = iid end end end end
   if not rw[1] then rw = rewards(qid) end
   local fac = type(x[15]) == 'table' and x[15]
-  if #rw > 0 or fac then out[#out + 1] = { head = 'Odmeny' } end
+  if #rw > 0 or fac then out[#out + 1] = { head = 'Odmeny', style = 'loot' } end
   for _, id in ipairs(rw) do out[#out + 1] = itemRow(id, (type(qr) == 'table' and type(qr[3]) == 'table') and 'na vyber' or 'odmena', me) end
   if fac and fac[1] then
     local get = GetFactionInfoByID or (C_Reputation and C_Reputation.GetFactionDataByID)
@@ -1501,7 +1502,7 @@ function X.item(id)
   end
   local qs = D.rew and D.rew[id]
   if qs then
-    out[#out + 1] = { head = 'Odmena z questu' }
+    out[#out + 1] = { head = 'Odmena z questu', style = 'loot' }
     for _, q in ipairs(qs) do local qr = qrow(q, me) if qr then out[#out + 1] = qr end end
   end
   -- questy, ktere tenhle item potrebuji (cil questu)

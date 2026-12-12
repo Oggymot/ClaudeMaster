@@ -941,7 +941,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   end
   local left, right = makePane('left'), makePane('right')
   -- detail na tmavem pergamenu (svetly text zustava citelny)
-  if tex(right.paper, 'Interface\\QuestFrame\\QuestBG') then right.paper:SetVertexColor(0.36, 0.3, 0.22, 1) right.paper:Show() end
+  if tex(right.paper, 'Interface\\QuestFrame\\QuestBG') then right.paper:SetTexCoord(0, 0.58, 0, 0.7) right.paper:SetVertexColor(0.36, 0.3, 0.22, 1) right.paper:Show() end
   local function setMode(m)
     mode = (m == 'split' and SPLIT) and 'split' or 'grid'
     left.f:ClearAllPoints() right.f:ClearAllPoints()
@@ -978,6 +978,9 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     r.arrow:SetSize(14, 14) r.arrow:SetPoint('RIGHT', -6, 0) r.arrow:SetVertexColor(1, 0.82, 0.3) r.arrow:Hide()
     r.hline = r:CreateTexture(nil, 'ARTWORK') r.hline:SetTexture(WHITE) r.hline:SetHeight(1)
     r.hline:SetPoint('BOTTOMLEFT', 0, 2) r.hline:SetPoint('BOTTOMRIGHT', 0, 2) r.hline:SetVertexColor(accent(0.3)) r.hline:Hide()
+    -- spojnice kroku postupu (svisla cara za ikonami)
+    r.conn = r:CreateTexture(nil, 'BACKGROUND', nil, 2) r.conn:SetTexture(WHITE) r.conn:SetWidth(2)
+    r.conn:SetVertexColor(accent(0.45)) r.conn:Hide()
     r:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     r:SetScript('OnClick', function(self, btn)
       -- Shift + klik = ukazat na mape (hvezda), bez sipky
@@ -1010,33 +1013,57 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     r:SetScript('OnLeave', function(self) if not self.keep then self.stripe:Hide() end GameTooltip:Hide() end)
     return r
   end
-  local function fill(r, l, w, h, big, sel)
+  -- sty: nil = karta, 'steps' = casova osa postupu, 'chain' = kompaktni seznam retezu, 'loot' = karta itemu (ramecek v barve kvality)
+  -- edge: 'first' / 'last' / 'only' = kde konci spojnice kroku
+  local function fill(r, l, w, h, big, sel, sty, edge)
     r.kind = 'item' r.l = l r:SetSize(w, h)
     r.p, r.link, r.tipText, r.open, r.run = l.p, l.link, l.tip, l.open, l.run
     local hero = l.hero
+    local cur = sty == 'chain' and l.cur
     r.bg:Show()
     if hero then r.bg:SetColorTexture(unpack(J.hero)) r:SetBackdropBorderColor(unpack(J.edge))
-    elseif sel then r.bg:SetColorTexture(0.34, 0.22, 0.1, 0.95) r:SetBackdropBorderColor(unpack(J.gold))
+    elseif sel or cur then r.bg:SetColorTexture(0.34, 0.22, 0.1, 0.95) r:SetBackdropBorderColor(unpack(cur and J.edge or J.gold))
+    elseif sty == 'steps' then r.bg:Hide() r:SetBackdropBorderColor(0, 0, 0, 0)
+    elseif sty == 'chain' then r.bg:SetColorTexture(0.07, 0.05, 0.03, 0.75) r:SetBackdropBorderColor(0, 0, 0, 0)
     else r.bg:SetColorTexture(unpack(J.card)) r:SetBackdropBorderColor(unpack(J.edgeDim)) end
-    r.keep = hero or sel
+    r.keep = hero or sel or cur
     r.stripe:SetShown(r.keep and true or false)
-    local isz = hero and 42 or (big and 34 or 26)
+    local isz = hero and 42 or (big and 34 or (sty == 'steps' and 30 or (sty == 'chain' and 18 or (sty == 'loot' and 32 or 26))))
     r.icon:SetSize(isz, isz) r.icon:ClearAllPoints() r.icon:SetPoint(big and not hero and 'TOPLEFT' or 'LEFT', 8, big and not hero and -9 or 0)
     r.icon:SetTexture(l.icon or 'Interface\\Icons\\INV_Misc_QuestionMark') r.icon:Show() r.iconBg:Show()
-    r.iconBg:SetColorTexture(hero and J.edge[1] or 0, hero and J.edge[2] or 0, hero and J.edge[3] or 0, 0.9)
+    if sty == 'loot' then
+      -- ramecek ikony v barve kvality itemu (z barvy nazvu)
+      local hx = (l.title or ''):match('|c%x%x(%x%x%x%x%x%x)')
+      local cr, cg, cb = 0.4, 0.4, 0.4
+      if hx then cr, cg, cb = tonumber(hx:sub(1, 2), 16) / 255, tonumber(hx:sub(3, 4), 16) / 255, tonumber(hx:sub(5, 6), 16) / 255 end
+      r.iconBg:SetColorTexture(cr, cg, cb, 0.95)
+    else
+      r.iconBg:SetColorTexture(hero and J.edge[1] or 0, hero and J.edge[2] or 0, hero and J.edge[3] or 0, 0.9)
+    end
+    r.iconBg:ClearAllPoints()
+    local bw = sty == 'loot' and 2 or 1
+    r.iconBg:SetPoint('TOPLEFT', r.icon, 'TOPLEFT', -bw, bw) r.iconBg:SetPoint('BOTTOMRIGHT', r.icon, 'BOTTOMRIGHT', bw, -bw)
+    r.conn:ClearAllPoints()
+    if sty == 'steps' and edge ~= 'only' then
+      local x = 8 + isz / 2 - 1
+      r.conn:SetPoint('TOPLEFT', r, 'TOPLEFT', x, edge == 'first' and -(h / 2) or 2)
+      r.conn:SetPoint('BOTTOMLEFT', r, 'BOTTOMLEFT', x, edge == 'last' and (h / 2) or -4)
+      r.conn:Show()
+    else r.conn:Hide() end
     local tx = isz + 16
+    local compact = sty == 'chain'
     r.title:SetFont(FONT, hero and 16 or (big and 13 or 12), '') r.title:SetWordWrap(false)
-    r.title:ClearAllPoints() r.title:SetPoint('TOPLEFT', tx, hero and -10 or -6)
+    r.title:ClearAllPoints() r.title:SetPoint('TOPLEFT', tx, hero and -10 or (compact and -4 or -6))
     r.title:SetText(l.title)
     if hero then r.title:SetTextColor(unpack(J.gold)) else r.title:SetTextColor(unpack(J.text)) end
-    r.sub:ClearAllPoints() r.sub:SetPoint('TOPLEFT', r.title, 'BOTTOMLEFT', 0, -3)
+    r.sub:ClearAllPoints() r.sub:SetPoint('TOPLEFT', r.title, 'BOTTOMLEFT', 0, compact and -2 or -3)
     r.sub:SetText(l.sub or '')
-    local lines = (big and not hero) and 2 or 1
+    local lines = ((big or sty == 'steps') and not hero) and 2 or 1
     r.sub:SetWordWrap(lines > 1) if r.sub.SetMaxLines then r.sub:SetMaxLines(lines) end
     r.right:SetText(l.right or '') r.right2:SetText(l.right2 or '')
     local ro = (l.open or l.run) and -24 or -8
     r.right:ClearAllPoints() r.right2:ClearAllPoints()
-    r.right:SetPoint('TOPRIGHT', ro, hero and -10 or -6) r.right2:SetPoint('BOTTOMRIGHT', ro, hero and 9 or 6)
+    r.right:SetPoint('TOPRIGHT', ro, hero and -10 or (compact and -4 or -6)) r.right2:SetPoint('BOTTOMRIGHT', ro, hero and 9 or (compact and 4 or 6))
     local rw = math.max(r.right:GetStringWidth(), r.right2:GetStringWidth())
     local tw = math.max(40, w - tx - rw - 12 - ((l.open or l.run) and 16 or 0))
     r.title:SetWidth(tw) r.sub:SetWidth(tw)
@@ -1046,7 +1073,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     r.hline:Hide()
   end
   local function plainRow(r, w, h)
-    r:SetSize(w, h) r.l = nil
+    r:SetSize(w, h) r.l = nil r.conn:Hide()
     r.p, r.link, r.tipText, r.open, r.run, r.keep = nil, nil, nil, nil, nil, nil
     r.icon:Hide() r.iconBg:Hide() r.sub:SetText('') r.right:SetText('') r.right2:SetText('') r.bar:Hide() r.bg:Hide()
     r.stripe:Hide() r.arrow:Hide() r.hline:Hide()
@@ -1057,12 +1084,12 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       P.list, P.what = list, what
       local cw = P.w - 24
       local grid = P == left and mode == 'grid'
-      local cols = grid and math.max(1, math.floor((cw + 6) / 250)) or ((P == right and cw >= 420) and 2 or 1)
+      local cols = grid and math.max(1, math.floor((cw + 6) / 330)) or 1
       local big = grid and cols > 1
       local th = big and 58 or 40
-      local tw = math.floor((cw - (cols - 1) * 6) / cols)
       local y, col, n, selY = 0, 0, 0, nil
-      local function newline() if col > 0 then y = y - th - 6 col = 0 end end
+      local sty, curCols, gap = nil, cols, 6
+      local function newline() if col > 0 then y = y - th - gap col = 0 end end
       local shown = 0
       for i, l in ipairs(list or {}) do
         if i > 200 then break end
@@ -1072,6 +1099,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
         r:ClearAllPoints()
         if l.head then
           newline() if y < 0 then y = y - 4 end
+          sty = (not grid) and l.style or nil
           plainRow(r, cw, 26) r.kind = 'head'
           r.title:SetFont(FONT, 13, '') r.title:SetWordWrap(false) r.title:SetWidth(cw - 4)
           r.title:ClearAllPoints() r.title:SetPoint('BOTTOMLEFT', 2, 7)
@@ -1092,12 +1120,25 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
           r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', 0, y) y = y - 68
         else
           n = n + 1
+          -- sloupce a vyska podle sekce: loot ve dvou sloupcich, postup a retez pres celou sirku
+          local c2 = grid and cols or ((sty == 'loot' and cw >= 420) and 2 or 1)
+          if c2 ~= curCols then newline() curCols = c2 end
+          if not grid then th = (sty == 'steps' and 46) or (sty == 'chain' and 32) or (sty == 'loot' and 44) or 40 end
+          gap = (sty == 'steps' and 0) or (sty == 'chain' and 2) or 6
+          local tw = math.floor((cw - (c2 - 1) * 6) / c2)
+          local edge
+          if sty == 'steps' then
+            local pv, nx = list[i - 1], list[i + 1]
+            local f1 = not pv or pv.head or pv.hero or not pv.title
+            local l1 = not nx or nx.head or nx.hero or not nx.title
+            edge = (f1 and l1) and 'only' or (f1 and 'first') or (l1 and 'last') or nil
+          end
           local sel = P == left and mode == 'split' and l == P.sel
-          fill(r, l, tw, th, big, sel)
+          fill(r, l, tw, th, big, sel, sty, edge)
           if sel then selY = y end
           r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', col * (tw + 6), y)
           col = col + 1
-          if col >= cols then newline() end
+          if col >= c2 then newline() end
         end
         r:Show()
       end
@@ -1143,6 +1184,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     left.stack, left.sel = {}, nil
     setMode('grid')
     left.show(list, what or '')
+    p.layout()
   end
   setMode('grid')
   local function ready()
@@ -1312,7 +1354,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     if not paneIt then for _, it in ipairs(p.flow) do if it.w == panes then paneIt = it end end end
     local vh = p.sf:GetHeight() or 0
     if paneIt and paneIt.y and vh > 100 then
-      local h = math.max(240, math.floor(vh + paneIt.y - 34))
+      local h = math.max(240, math.floor(vh + paneIt.y - 50))
       if math.abs((panes:GetHeight() or 0) - h) > 1 then panes:SetHeight(h) baseLayout() left.upd() right.upd() end
     end
   end
