@@ -11,10 +11,40 @@ local FONT = STANDARD_TEXT_FONT or 'Fonts\\FRIZQT__.TTF'
 local WHITE = 'Interface\\Buttons\\WHITE8X8'
 local W, H = 600, 480          -- okno
 local NAV = 148                -- sirka leve listy
-local CW = W - NAV - 44        -- sirka obsahu
+local CW = W - NAV - 56        -- sirka obsahu
 
 local function th() return ns.THEME end
-local function accent(a) local c = th().ui return c[1], c[2], c[3], a or 1 end
+-- vzhled "kroniky" (inspirace Dungeon Journal): tmavy kamen, hnede vlozky, zlate pismo, cervena tlacitka.
+-- Jen vestavene textury klienta (overeno ve FrameXML Classic Era); kdyz nejaka chybi, pouzije se barva.
+local J = {
+  gold = { 1, 0.82, 0 }, text = { 0.95, 0.91, 0.82 }, sub = { 0.7, 0.64, 0.53 }, dim = { 0.55, 0.5, 0.42 },
+  panel = { 0.16, 0.11, 0.07, 0.92 }, card = { 0.2, 0.14, 0.085, 0.92 }, cardAlt = { 0.17, 0.12, 0.075, 0.92 },
+  hero = { 0.3, 0.2, 0.1, 0.95 }, edge = { 0.55, 0.42, 0.24, 1 }, edgeDim = { 0.36, 0.27, 0.15, 1 },
+}
+ns.JOURNAL = J
+local TEX = {
+  rock = 'Interface\\FrameGeneral\\UI-Background-Rock',
+  dialogEdge = 'Interface\\DialogFrame\\UI-DialogBox-Border',
+  tipEdge = 'Interface\\Tooltips\\UI-Tooltip-Border',
+  btnUp = 'Interface\\Buttons\\UI-Panel-Button-Up',
+  btnDown = 'Interface\\Buttons\\UI-Panel-Button-Down',
+  btnHl = 'Interface\\Buttons\\UI-Panel-Button-Highlight',
+  titleHl = 'Interface\\QuestFrame\\UI-QuestTitleHighlight',
+}
+-- barva zvyrazneni: zlata kroniky (drive barva classy)
+local function accent(a) local c = J.gold return c[1], c[2], c[3], a or 1 end
+-- textura s nahradni barvou, kdyby soubor v klientu nebyl
+local function tex(t, file, r, g, b, a)
+  local ok = file and t:SetTexture(file)
+  if ok == false then t:SetColorTexture(r or 0, g or 0, b or 0, a or 0.5) return false end
+  return true
+end
+-- hneda vlozka s tenkym zlatohnedym okrajem (jako panely v Dungeon Journalu)
+local function inset(f, bg, edge)
+  f:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8', edgeFile = TEX.tipEdge, edgeSize = 12,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+  f:SetBackdropColor(unpack(bg or J.panel)) f:SetBackdropBorderColor(unpack(edge or J.edge))
+end
 
 local function label(parent, text, size, r, g, b, flags)
   local fs = parent:CreateFontString(nil, 'OVERLAY')
@@ -48,7 +78,7 @@ local function checkbox(parent, text, desc, get, set)
   b:SetSize(CW, 22)
   b.box = CreateFrame('Frame', nil, b, 'BackdropTemplate')
   b.box:SetSize(16, 16) b.box:SetPoint('LEFT', 0, 0)
-  backdrop(b.box, { 0, 0, 0, 0.55 }, { 0.35, 0.4, 0.5, 1 })
+  backdrop(b.box, { 0, 0, 0, 0.55 }, { 0.5, 0.4, 0.24, 1 })
   b.mark = b.box:CreateTexture(nil, 'OVERLAY')
   b.mark:SetTexture('Interface\\Buttons\\UI-CheckBox-Check')
   b.mark:SetPoint('TOPLEFT', -3, 3) b.mark:SetPoint('BOTTOMRIGHT', 3, -3)
@@ -56,7 +86,7 @@ local function checkbox(parent, text, desc, get, set)
   b.text:SetWordWrap(false)
   b.hl = b:CreateTexture(nil, 'BACKGROUND') b.hl:SetAllPoints() b.hl:SetColorTexture(1, 1, 1, 0.04) b.hl:Hide()
   b:SetScript('OnEnter', function() b.hl:Show() b.box:SetBackdropBorderColor(accent()) end)
-  b:SetScript('OnLeave', function() b.hl:Hide() b.box:SetBackdropBorderColor(0.35, 0.4, 0.5, 1) end)
+  b:SetScript('OnLeave', function() b.hl:Hide() b.box:SetBackdropBorderColor(0.5, 0.4, 0.24, 1) end)
   function b.refresh()
     local on = get() and true or false
     b.mark:SetShown(on)
@@ -81,7 +111,7 @@ local function slider(parent, text, desc, minV, maxV, step, get, set, fmt)
   local s = CreateFrame('Slider', nil, h, 'BackdropTemplate')
   s:SetOrientation('HORIZONTAL')
   s:SetPoint('TOPLEFT', 0, -20) s:SetPoint('TOPRIGHT', 0, -20) s:SetHeight(10)
-  backdrop(s, { 0, 0, 0, 0.55 }, { 0.3, 0.34, 0.42, 1 })
+  backdrop(s, { 0, 0, 0, 0.55 }, { 0.45, 0.35, 0.2, 1 })
   s.fill = s:CreateTexture(nil, 'ARTWORK') s.fill:SetTexture(WHITE)
   s.fill:SetPoint('TOPLEFT', 1, -1) s.fill:SetPoint('BOTTOMLEFT', 1, 1) s.fill:SetVertexColor(accent(0.35))
   s:SetThumbTexture(WHITE)
@@ -119,7 +149,7 @@ local function choice(parent, text, desc, opts, get, set)
   h.text = label(h, text, 12) h.text:SetPoint('LEFT', 0, 0)
   local box = CreateFrame('Button', nil, h, 'BackdropTemplate')
   box:SetSize(170, 22) box:SetPoint('RIGHT', 0, 0)
-  backdrop(box, { 0, 0, 0, 0.55 }, { 0.3, 0.34, 0.42, 1 })
+  backdrop(box, { 0, 0, 0, 0.55 }, { 0.45, 0.35, 0.2, 1 })
   box.val = label(box, '', 12, 1, 1, 1) box.val:SetPoint('CENTER') box.val:SetJustifyH('CENTER')
   box:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
   local function arrow(side, tex)
@@ -143,19 +173,50 @@ local function choice(parent, text, desc, opts, get, set)
     set(l[i][1]) h.refresh()
   end)
   box:SetScript('OnEnter', function() box:SetBackdropBorderColor(accent()) end)
-  box:SetScript('OnLeave', function() box:SetBackdropBorderColor(0.3, 0.34, 0.42, 1) end)
+  box:SetScript('OnLeave', function() box:SetBackdropBorderColor(0.45, 0.35, 0.2, 1) end)
   tip(h, text, desc) tip(box, text, (desc and (desc .. '\n\n') or '') .. '|cff888888Klik = dalsi, pravy klik (nebo leva cast) = predchozi.|r')
   h.refresh()
   return h
 end
 
-local function button(parent, text, w, onClick, desc)
+-- cervene tlacitko (textura UI-Panel-Button jako u Blizzard tlacitek), 3 dily: okraje + roztazeny stred.
+-- b.setOn(true) = vybrane (sede s leskem, bily text), jako aktivni zalozka v Dungeon Journalu.
+local function button(parent, text, w, onClick, desc, icon)
   local b = CreateFrame('Button', nil, parent, 'BackdropTemplate')
   b:SetSize(w or 150, 24)
-  backdrop(b, { accent(0.12) }, { accent(0.5) })
-  b.text = label(b, text, 11, 1, 1, 1) b.text:SetPoint('CENTER') b.text:SetJustifyH('CENTER')
-  b:SetScript('OnEnter', function() b:SetBackdropColor(accent(0.28)) b:SetBackdropBorderColor(accent(0.9)) end)
-  b:SetScript('OnLeave', function() b:SetBackdropColor(accent(0.12)) b:SetBackdropBorderColor(accent(0.5)) end)
+  local function part(l, r, file)
+    local t = b:CreateTexture(nil, 'BACKGROUND')
+    if not tex(t, file, 0.45, 0.06, 0.04, 0.9) then return t end
+    t:SetTexCoord(l, r, 0, 0.6875)
+    return t
+  end
+  b.L = part(0, 0.09375, TEX.btnUp) b.M = part(0.09375, 0.53125, TEX.btnUp) b.R = part(0.53125, 0.625, TEX.btnUp)
+  b.L:SetPoint('TOPLEFT') b.L:SetPoint('BOTTOMLEFT') b.L:SetWidth(10)
+  b.R:SetPoint('TOPRIGHT') b.R:SetPoint('BOTTOMRIGHT') b.R:SetWidth(10)
+  b.M:SetPoint('TOPLEFT', b.L, 'TOPRIGHT') b.M:SetPoint('BOTTOMRIGHT', b.R, 'BOTTOMLEFT')
+  b.hl = b:CreateTexture(nil, 'HIGHLIGHT')
+  if tex(b.hl, TEX.btnHl, 1, 0.8, 0.3, 0.15) then b.hl:SetTexCoord(0, 0.625, 0, 0.6875) b.hl:SetBlendMode('ADD') end
+  b.hl:SetAllPoints()
+  b.glow = b:CreateTexture(nil, 'ARTWORK')
+  if tex(b.glow, TEX.btnHl, 1, 0.8, 0.3, 0.2) then b.glow:SetTexCoord(0, 0.625, 0, 0.6875) b.glow:SetBlendMode('ADD') end
+  b.glow:SetAllPoints() b.glow:SetAlpha(0.7) b.glow:Hide()
+  b.text = label(b, text, 11, unpack(J.gold)) b.text:SetPoint('CENTER') b.text:SetJustifyH('CENTER')
+  if icon then
+    b.icon = b:CreateTexture(nil, 'ARTWORK') b.icon:SetSize(18, 18) b.icon:SetPoint('LEFT', 7, 0)
+    b.icon:SetTexture(icon) b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.text:ClearAllPoints() b.text:SetPoint('CENTER', 10, 0)
+  end
+  function b.setOn(on)
+    b.on = on and true or false
+    for _, t in ipairs({ b.L, b.M, b.R }) do
+      if t.SetDesaturated then t:SetDesaturated(b.on) end
+      t:SetVertexColor(b.on and 0.75 or 1, b.on and 0.72 or 1, b.on and 0.68 or 1)
+    end
+    b.glow:SetShown(b.on)
+    b.text:SetTextColor(b.on and 1 or J.gold[1], b.on and 1 or J.gold[2], b.on and 1 or J.gold[3])
+  end
+  b:SetScript('OnMouseDown', function() b.text:SetPoint('CENTER', (b.icon and 10 or 0) + 1, -1) end)
+  b:SetScript('OnMouseUp', function() b.text:SetPoint('CENTER', b.icon and 10 or 0, 0) end)
   b:SetScript('OnClick', function() onClick(b) end)
   tip(b, text, desc)
   return b
@@ -178,7 +239,7 @@ local function newPage(host)
     if full <= view + 1 then bar:Hide() return end
     local hh = math.max(20, view * view / full)
     local off = sf:GetVerticalScroll() / (full - view) * (view - hh)
-    bar:ClearAllPoints() bar:SetPoint('TOPRIGHT', sf, 'TOPRIGHT', 14, -off) bar:SetHeight(hh) bar:Show()
+    bar:ClearAllPoints() bar:SetPoint('TOPRIGHT', sf, 'TOPRIGHT', 12, -off) bar:SetHeight(hh) bar:Show()
   end
   sf:EnableMouseWheel(true)
   sf:SetScript('OnMouseWheel', function(_, d)
@@ -214,11 +275,11 @@ local function newPage(host)
   function p.section(text, sub)
     local f = CreateFrame('Frame', nil, c)
     f:SetSize(CW, 22)
-    local t = label(f, text, 13, unpack(th().title)) t:SetPoint('TOPLEFT', 0, 0)
+    local t = label(f, text, 14, unpack(J.gold)) t:SetPoint('TOPLEFT', 0, 0)
     local line = f:CreateTexture(nil, 'ARTWORK') line:SetTexture(WHITE) line:SetHeight(1)
     line:SetPoint('TOPLEFT', 0, -18) line:SetPoint('TOPRIGHT', 0, -18) line:SetVertexColor(accent(0.3))
     if sub then
-      local s = label(f, sub, 10, 0.6, 0.62, 0.68) s:SetPoint('TOPLEFT', 0, -24) s:SetWidth(CW) s:SetWordWrap(true)
+      local s = label(f, sub, 10, unpack(J.sub)) s:SetPoint('TOPLEFT', 0, -24) s:SetWidth(CW) s:SetWordWrap(true)
       s:SetSpacing(2)
       f:SetHeight(24 + math.ceil(s:GetStringHeight()) + 2)
     end
@@ -226,7 +287,7 @@ local function newPage(host)
   end
   function p.note(text, size)
     local f = CreateFrame('Frame', nil, c)
-    local t = label(f, text, size or 11, 0.65, 0.67, 0.72) t:SetPoint('TOPLEFT') t:SetWidth(CW) t:SetWordWrap(true)
+    local t = label(f, text, size or 11, 0.74, 0.69, 0.6) t:SetPoint('TOPLEFT') t:SetWidth(CW) t:SetWordWrap(true)
     f.fs = t
     function f.fit()   -- vyska podle textu (prazdny = 0, v rozvrzeni se preskoci)
       local txt = t:GetText()
@@ -412,24 +473,24 @@ end }
 local function buildCard(parent)
   local b = CreateFrame('Button', nil, parent, 'BackdropTemplate')
   b:SetSize(CW, 56)
-  backdrop(b, { 0, 0, 0, 0.35 }, { 0.25, 0.28, 0.34, 1 })
+  backdrop(b, { 0, 0, 0, 0.35 }, { 0.36, 0.28, 0.17, 1 })
   b.radio = b:CreateTexture(nil, 'ARTWORK') b.radio:SetSize(14, 14) b.radio:SetPoint('TOPLEFT', 10, -10)
   b.radio:SetTexture(WHITE)
   b.dot = b:CreateTexture(nil, 'OVERLAY') b.dot:SetSize(8, 8) b.dot:SetPoint('CENTER', b.radio) b.dot:SetTexture(WHITE)
   b.title = label(b, '', 13, 1, 1, 1) b.title:SetPoint('TOPLEFT', 32, -9)
   b.tag = label(b, '', 10, 0.5, 0.9, 0.5) b.tag:SetPoint('LEFT', b.title, 'RIGHT', 8, 0)
-  b.prog = label(b, '', 11, 0.75, 0.78, 0.85) b.prog:SetPoint('TOPRIGHT', -10, -10) b.prog:SetJustifyH('RIGHT')
-  b.desc = label(b, '', 10, 0.62, 0.64, 0.7) b.desc:SetPoint('TOPLEFT', 32, -27) b.desc:SetPoint('RIGHT', -10, 0)
+  b.prog = label(b, '', 11, 0.85, 0.8, 0.7) b.prog:SetPoint('TOPRIGHT', -10, -10) b.prog:SetJustifyH('RIGHT')
+  b.desc = label(b, '', 10, unpack(J.sub)) b.desc:SetPoint('TOPLEFT', 32, -27) b.desc:SetPoint('RIGHT', -10, 0)
   b.desc:SetWordWrap(true)
   b:SetScript('OnEnter', function() if not b.sel then b:SetBackdropBorderColor(accent(0.6)) end end)
-  b:SetScript('OnLeave', function() if not b.sel then b:SetBackdropBorderColor(0.25, 0.28, 0.34, 1) end end)
+  b:SetScript('OnLeave', function() if not b.sel then b:SetBackdropBorderColor(0.36, 0.28, 0.17, 1) end end)
   function b.set(sel)
     b.sel = sel
     b.dot:SetShown(sel)
     b.radio:SetVertexColor(sel and 0.15 or 0.08, sel and 0.15 or 0.08, sel and 0.18 or 0.1, 1)
     b.dot:SetVertexColor(accent())
-    b:SetBackdropColor(sel and th().ui[1] * 0.18 or 0, sel and th().ui[2] * 0.18 or 0, sel and th().ui[3] * 0.18 or 0, sel and 0.6 or 0.35)
-    b:SetBackdropBorderColor(sel and th().ui[1] or 0.25, sel and th().ui[2] or 0.28, sel and th().ui[3] or 0.34, 1)
+    b:SetBackdropColor(sel and 0.3 or 0.16, sel and 0.2 or 0.11, sel and 0.1 or 0.07, sel and 0.95 or 0.85)
+    b:SetBackdropBorderColor(sel and J.gold[1] or 0.36, sel and J.gold[2] or 0.28, sel and J.gold[3] or 0.17, 1)
   end
   return b
 end
@@ -643,9 +704,9 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
   local eb = CreateFrame('EditBox', nil, p.c, 'BackdropTemplate')
   eb:SetSize(math.max(100, CW - 360), 24) eb:SetAutoFocus(false)
   eb:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-  eb:SetBackdropColor(0, 0, 0, 0.55) eb:SetBackdropBorderColor(0.3, 0.34, 0.42, 1)
+  eb:SetBackdropColor(0, 0, 0, 0.55) eb:SetBackdropBorderColor(0.45, 0.35, 0.2, 1)
   eb:SetFont(FONT, 12, '') eb:SetTextInsets(8, 8, 0, 0) eb:SetTextColor(1, 1, 1)
-  eb.hint = label(eb, 'Hledat...', 11, 0.5, 0.52, 0.58) eb.hint:SetPoint('LEFT', 8, 0)
+  eb.hint = label(eb, 'Hledat...', 11, unpack(J.dim)) eb.hint:SetPoint('LEFT', 8, 0)
   eb:SetScript('OnEscapePressed', function() eb:ClearFocus() end)
   eb:SetScript('OnEnterPressed', function() eb:ClearFocus() end)
   p.row(who, modeB, sortB, eb)
@@ -764,7 +825,7 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
         b:SetBackdropColor(0, 0, 0, 0.5)
       end
       local col = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.q]
-      if col and e.q >= 2 then b:SetBackdropBorderColor(col.r, col.g, col.b, 1) else b:SetBackdropBorderColor(0.25, 0.27, 0.32, 1) end
+      if col and e.q >= 2 then b:SetBackdropBorderColor(col.r, col.g, col.b, 1) else b:SetBackdropBorderColor(0.36, 0.28, 0.17, 1) end
       b:ClearAllPoints()
       b:SetPoint('TOPLEFT', ((i - 1) % cols) * (SZ + GAP), -math.floor((i - 1) / cols) * (SZ + GAP))
       b:Show()
@@ -804,7 +865,7 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
   modeB:SetScript('OnClick', function() mi = mi % #MODES + 1 db.bankView = MODES[mi][1] draw() end)
   eb:SetScript('OnTextChanged', function() draw() end)
   eb:SetScript('OnEditFocusGained', function() eb.hint:Hide() eb:SetBackdropBorderColor(accent()) end)
-  eb:SetScript('OnEditFocusLost', function() eb:SetBackdropBorderColor(0.3, 0.34, 0.42, 1) eb.hint:SetShown((eb:GetText() or '') == '') end)
+  eb:SetScript('OnEditFocusLost', function() eb:SetBackdropBorderColor(0.45, 0.35, 0.2, 1) eb.hint:SetShown((eb:GetText() or '') == '') end)
   grid.refresh = draw
   p.items[#p.items + 1] = grid
 end }
@@ -815,23 +876,21 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   local function setStatus(t) status.fs:SetText(t or '') status.fit() p.layout() end
   -- hledani s lupou
   local eb = CreateFrame('EditBox', nil, p.c, 'BackdropTemplate')
-  eb:SetSize(CW, 28) eb:SetAutoFocus(false)
-  eb:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-  eb:SetBackdropColor(0, 0, 0, 0.55) eb:SetBackdropBorderColor(0.3, 0.34, 0.42, 1)
+  eb:SetSize(CW, 30) eb:SetAutoFocus(false)
+  inset(eb, { 0.03, 0.02, 0.01, 0.85 }, { 0.45, 0.35, 0.2, 1 })
   eb:SetFont(FONT, 12, '') eb:SetTextInsets(28, 8, 0, 0) eb:SetTextColor(1, 1, 1)
   local mag = eb:CreateTexture(nil, 'ARTWORK')
-  mag:SetTexture('Interface\\Common\\UI-Searchbox-Icon') mag:SetSize(14, 14) mag:SetPoint('LEFT', 9, -1) mag:SetVertexColor(0.7, 0.75, 0.85)
-  eb.hint = label(eb, 'Hledat quest, NPC nebo item...   |cff667080z:tanaris = questy v oblasti|r', 11, 0.5, 0.52, 0.58)
+  mag:SetTexture('Interface\\Common\\UI-Searchbox-Icon') mag:SetSize(14, 14) mag:SetPoint('LEFT', 9, -1) mag:SetVertexColor(0.85, 0.75, 0.55)
+  eb.hint = label(eb, 'Hledat quest, NPC nebo item...   |cff7a6a50z:tanaris = questy v oblasti|r', 11, unpack(J.dim))
   eb.hint:SetPoint('LEFT', 28, 0)
   eb:SetScript('OnEditFocusGained', function() eb:SetBackdropBorderColor(accent()) end)
-  eb:SetScript('OnEditFocusLost', function() eb:SetBackdropBorderColor(0.3, 0.34, 0.42, 1) end)
+  eb:SetScript('OnEditFocusLost', function() eb:SetBackdropBorderColor(0.45, 0.35, 0.2, 1) end)
   p.add(eb, 8)
   -- filtry (aktivni zvyrazneny)
   local filters, active = {}, nil
   local slotSel, slotRow, slotBtns = nil, nil, {}
   local function paint(b)
-    if b == active then b:SetBackdropColor(accent(0.45)) b:SetBackdropBorderColor(accent(1))
-    else b:SetBackdropColor(accent(0.12)) b:SetBackdropBorderColor(accent(0.5)) end
+    if b.setOn then b.setOn(b == active) end
   end
   local function activate(b)
     active = b for _, f in ipairs(filters) do paint(f) end
@@ -839,13 +898,13 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   end
   -- hlavicka vysledku
   local head = CreateFrame('Frame', nil, p.c) head:SetSize(CW, 22)
-  head.t = label(head, '', 11, 0.75, 0.78, 0.85) head.t:SetPoint('BOTTOMLEFT', 2, 5)
+  head.t = label(head, '', 11, 0.85, 0.8, 0.7) head.t:SetPoint('BOTTOMLEFT', 2, 5)
   local back = button(head, '< Zpet', 64, function() end, 'Zpet na predchozi seznam.')
   back:SetHeight(18) back:SetPoint('BOTTOMRIGHT', 0, 3) back:Hide()
   local line = head:CreateTexture(nil, 'ARTWORK') line:SetTexture(WHITE) line:SetHeight(1)
   line:SetPoint('BOTTOMLEFT') line:SetPoint('BOTTOMRIGHT') line:SetVertexColor(accent(0.35))
   -- radky vysledku (karty)
-  local rows, RH = {}, 34
+  local rows, RH = {}, 36
   local stack, cur = {}, nil
   local show
   local function view(list, what, push)
@@ -863,10 +922,10 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     for _, l in ipairs(list or {}) do if l.title and not l.hero then n = n + 1 end end
     -- drobeckova navigace: Blizko > Quest > Item
     local path = {}
-    for _, st in ipairs(stack) do if st.what and st.what ~= '' then path[#path + 1] = '|cff8a93a6' .. st.what .. '|r' end end
+    for _, st in ipairs(stack) do if st.what and st.what ~= '' then path[#path + 1] = '|cffa8977a' .. st.what .. '|r' end end
     path[#path + 1] = '|cffffffff' .. (what or '') .. '|r'
     local detail = list and list[1] and list[1].hero
-    head.t:SetText(table.concat(path, ' |cff5a6070>|r ') .. ((not detail and what) and ('   |cff8a93a6%d vysledku|r'):format(n) or ''))
+    head.t:SetText(table.concat(path, ' |cff7a6440>|r ') .. ((not detail and what) and ('   |cffa8977a%d vysledku|r'):format(n) or ''))
     local odd = false
     for i, r in ipairs(rows) do
       local l = list and list[i]
@@ -875,34 +934,39 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       if not l then r:Hide()
       elseif l.head then
         r:SetHeight(28) r.kind = 'head'
-        r.icon:Hide() r.sub:SetText('') r.right:SetText('') r.right2:SetText('') r.bar:Hide() r.bg:Hide() r.stripe:Hide()
-        r.title:SetFont(FONT, 12, '')
-        r.title:ClearAllPoints() r.title:SetPoint('BOTTOMLEFT', 2, 5)
+        r.icon:Hide() r.iconBg:Hide() r.sub:SetText('') r.right:SetText('') r.right2:SetText('') r.bar:Hide() r.bg:Hide() r.stripe:Hide()
+        r:SetBackdropBorderColor(0, 0, 0, 0)
+        r.title:SetFont(FONT, 13, '')
+        r.title:ClearAllPoints() r.title:SetPoint('BOTTOMLEFT', 2, 6)
         r.title:SetText(l.head) r.title:SetTextColor(accent())
         r.hline:Show()
         odd = false r:Show()
       elseif not l.title then
         r:SetHeight(26) r.kind = 'msg'
-        r.icon:Hide() r.sub:SetText('') r.right:SetText('') r.right2:SetText('') r.bar:Hide() r.bg:Hide() r.stripe:Hide()
-        r.title:ClearAllPoints() r.title:SetPoint('LEFT', 8, 0) r.title:SetText(l.text or '') r.title:SetTextColor(1, 1, 1)
+        r.icon:Hide() r.iconBg:Hide() r.sub:SetText('') r.right:SetText('') r.right2:SetText('') r.bar:Hide() r.bg:Hide() r.stripe:Hide()
+        r:SetBackdropBorderColor(0, 0, 0, 0)
+        r.title:ClearAllPoints() r.title:SetPoint('LEFT', 8, 0) r.title:SetText(l.text or '') r.title:SetTextColor(unpack(J.text))
         r:Show()
       else
         local hero = l.hero
         r.heroRow = hero
-        r:SetHeight(hero and 50 or RH) r.kind = 'item'
+        r:SetHeight(hero and 56 or RH) r.kind = 'item'
         odd = not odd
         r.bg:Show()
-        if hero then r.bg:SetColorTexture(accent(0.13)) r.stripe:Show() r.stripe:SetWidth(3)
-        else r.bg:SetColorTexture(1, 1, 1, odd and 0.035 or 0.012) r.stripe:Hide() r.stripe:SetWidth(2) end
-        r.icon:SetSize(hero and 40 or 26, hero and 40 or 26)
-        r.icon:SetTexture(l.icon or 'Interface\\Icons\\INV_Misc_QuestionMark') r.icon:Show()
-        r.title:SetFont(FONT, hero and 15 or 12, '')
-        r.sub:ClearAllPoints() r.sub:SetPoint('BOTTOMLEFT', hero and 52 or 36, hero and 7 or 4)
-        r.title:ClearAllPoints() r.title:SetPoint('TOPLEFT', hero and 52 or 36, hero and -7 or -4) r.title:SetText(l.title) r.title:SetTextColor(1, 1, 1)
+        -- karta: hneda s tenkym okrajem; hlavni karta (detail) svetlejsi se zlatym okrajem a zlatym nadpisem
+        if hero then r.bg:SetColorTexture(unpack(J.hero)) r:SetBackdropBorderColor(unpack(J.edge)) r.stripe:Show() r.stripe:SetWidth(3)
+        else r.bg:SetColorTexture(unpack(odd and J.card or J.cardAlt)) r:SetBackdropBorderColor(unpack(J.edgeDim)) r.stripe:Hide() r.stripe:SetWidth(2) end
+        r.icon:SetSize(hero and 42 or 26, hero and 42 or 26)
+        r.icon:SetTexture(l.icon or 'Interface\\Icons\\INV_Misc_QuestionMark') r.icon:Show() r.iconBg:Show()
+        r.iconBg:SetColorTexture(hero and J.edge[1] or 0, hero and J.edge[2] or 0, hero and J.edge[3] or 0, 0.9)
+        r.title:SetFont(FONT, hero and 16 or 12, '')
+        r.sub:ClearAllPoints() r.sub:SetPoint('BOTTOMLEFT', hero and 58 or 38, hero and 8 or 4)
+        r.title:ClearAllPoints() r.title:SetPoint('TOPLEFT', hero and 58 or 38, hero and -9 or -4) r.title:SetText(l.title)
+        if hero then r.title:SetTextColor(unpack(J.gold)) else r.title:SetTextColor(unpack(J.text)) end
         r.sub:SetText(l.sub or '')
         r.right:SetText(l.right or '') r.right2:SetText(l.right2 or '')
         local rw = math.max(r.right:GetStringWidth(), r.right2:GetStringWidth())
-        local tw = CW - (hero and 64 or 48) - rw - 10 - ((l.open or l.run) and 14 or 0)
+        local tw = CW - (hero and 70 or 50) - rw - 10 - ((l.open or l.run) and 14 or 0)
         r.title:SetWidth(tw) r.sub:SetWidth(tw)
         if l.bar then r.bar:SetWidth(math.max(2, CW * math.min(1, l.bar))) r.bar:Show() else r.bar:Hide() end
         r.p, r.link, r.tipText, r.open, r.run = l.p, l.link, l.tip, l.open, l.run
@@ -959,7 +1023,6 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       view(fn(function(list) if active == b and cur and cur.what == wh then cur.list = list show(list, wh) end end, bySlot and slotSel or nil), wh)
     end, desc)
     b.bySlot = bySlot
-    b:HookScript('OnLeave', function() paint(b) end)
     filters[#filters + 1] = b
     return b
   end
@@ -1007,7 +1070,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     for _, c in ipairs(CATS) do
       c.row:SetShown(c == cat)
       local on = c == cat
-      c.btn:SetBackdropColor(accent(on and 0.5 or 0.1)) c.btn:SetBackdropBorderColor(accent(on and 1 or 0.4))
+      c.btn.setOn(on)
     end
     if slotRow and not (active and active.bySlot and cat.row:IsShown()) then slotRow:Hide() end
     if menu then
@@ -1024,12 +1087,8 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   end
   for _, cat in ipairs(CATS) do
     local cb
-    cb = button(p.c, cat.name, 110, function() selectCat(cat, true) end, nil)
-    cb:SetHeight(26) cb.text:SetFont(FONT, 13, '')
-    cb:HookScript('OnLeave', function()
-      local on = db.exploreCat == cat.key
-      cb:SetBackdropColor(accent(on and 0.5 or 0.1)) cb:SetBackdropBorderColor(accent(on and 1 or 0.4))
-    end)
+    cb = button(p.c, cat.name, 124, function() selectCat(cat, true) end, nil, cat.icon)
+    cb:SetHeight(30) cb.text:SetFont(FONT, 13, '')
     cat.btn = cb
     catBtns[#catBtns + 1] = cb
   end
@@ -1042,7 +1101,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     local function paintSlots()
       for _, sb in ipairs(slotBtns) do
         local on = (sb.slot == slotSel) or (sb.slot == 'Vse' and slotSel == nil)
-        sb:SetBackdropColor(accent(on and 0.45 or 0.08)) sb:SetBackdropBorderColor(accent(on and 1 or 0.35))
+        sb.setOn(on)
       end
     end
     for _, sn in ipairs(list) do
@@ -1054,7 +1113,6 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       end, sn == 'Vse' and 'Vsechny sloty.' or ('Jen ' .. sn .. ': vsechny moznosti pro tenhle slot (sirsi rozpeti levelu), serazene podle vylepseni. Znovu klik = vse.'))
       sb:SetHeight(20) sb.text:SetFont(FONT, 10, '')
       sb.slot = sn
-      sb:HookScript('OnLeave', paintSlots)
       slotBtns[#slotBtns + 1] = sb
     end
     slotRow = p.row(unpack(slotBtns))
@@ -1064,21 +1122,25 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   do local c0 = CATS[1] for _, c in ipairs(CATS) do if c.key == db.exploreCat then c0 = c end end selectCat(c0, false) end
   p.add(head, 6)
   for i = 1, 160 do
-    local r = CreateFrame('Button', nil, p.c)
+    local r = CreateFrame('Button', nil, p.c, 'BackdropTemplate')
     r:SetSize(CW, RH)
-    r.bg = r:CreateTexture(nil, 'BACKGROUND') r.bg:SetAllPoints()
+    r:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 }) r:SetBackdropBorderColor(0, 0, 0, 0)
+    r.bg = r:CreateTexture(nil, 'BACKGROUND') r.bg:SetPoint('TOPLEFT', 1, -1) r.bg:SetPoint('BOTTOMRIGHT', -1, 1)
+    r.iconBg = r:CreateTexture(nil, 'BORDER') r.iconBg:SetColorTexture(0, 0, 0, 0.9)
     r.stripe = r:CreateTexture(nil, 'ARTWORK') r.stripe:SetTexture(WHITE) r.stripe:SetWidth(2)
     r.stripe:SetPoint('TOPLEFT') r.stripe:SetPoint('BOTTOMLEFT') r.stripe:SetVertexColor(accent(1))
-    r.icon = r:CreateTexture(nil, 'ARTWORK') r.icon:SetSize(26, 26) r.icon:SetPoint('LEFT', 5, 0) r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    r.icon = r:CreateTexture(nil, 'ARTWORK') r.icon:SetSize(26, 26) r.icon:SetPoint('LEFT', 6, 0) r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    r.iconBg:SetPoint('TOPLEFT', r.icon, 'TOPLEFT', -1, 1) r.iconBg:SetPoint('BOTTOMRIGHT', r.icon, 'BOTTOMRIGHT', 1, -1)
     r.title = label(r, '', 12) r.title:SetWordWrap(false)
-    r.sub = label(r, '', 10, 0.55, 0.59, 0.67) r.sub:SetPoint('BOTTOMLEFT', 36, 4) r.sub:SetWordWrap(false)
+    r.sub = label(r, '', 10, unpack(J.sub)) r.sub:SetPoint('BOTTOMLEFT', 36, 4) r.sub:SetWordWrap(false)
     r.right = label(r, '', 11) r.right:SetPoint('TOPRIGHT', -8, -4) r.right:SetJustifyH('RIGHT')
-    r.right2 = label(r, '', 10, 0.55, 0.59, 0.67) r.right2:SetPoint('BOTTOMRIGHT', -8, 4) r.right2:SetJustifyH('RIGHT')
+    r.right2 = label(r, '', 10, unpack(J.sub)) r.right2:SetPoint('BOTTOMRIGHT', -8, 4) r.right2:SetJustifyH('RIGHT')
     r.bar = r:CreateTexture(nil, 'BACKGROUND', nil, 1) r.bar:SetTexture(WHITE)
     r.bar:SetPoint('TOPLEFT', 0, 0) r.bar:SetPoint('BOTTOMLEFT', 0, 0) r.bar:SetVertexColor(1, 0.82, 0, 0.07)
-    r.hl = r:CreateTexture(nil, 'HIGHLIGHT') r.hl:SetAllPoints() r.hl:SetColorTexture(1, 1, 1, 0.07)
+    r.hl = r:CreateTexture(nil, 'HIGHLIGHT') r.hl:SetPoint('TOPLEFT', 1, -1) r.hl:SetPoint('BOTTOMRIGHT', -1, 1)
+    if tex(r.hl, TEX.titleHl, 1, 0.8, 0.4, 0.08) then r.hl:SetBlendMode('ADD') r.hl:SetAlpha(0.55) end
     r.arrow = r:CreateTexture(nil, 'ARTWORK') r.arrow:SetTexture('Interface\\ChatFrame\\ChatFrameExpandArrow')
-    r.arrow:SetSize(14, 14) r.arrow:SetPoint('RIGHT', -6, 0) r.arrow:SetVertexColor(0.7, 0.75, 0.85) r.arrow:Hide()
+    r.arrow:SetSize(14, 14) r.arrow:SetPoint('RIGHT', -6, 0) r.arrow:SetVertexColor(1, 0.82, 0.3) r.arrow:Hide()
     r.hline = r:CreateTexture(nil, 'ARTWORK') r.hline:SetTexture(WHITE) r.hline:SetHeight(1)
     r.hline:SetPoint('BOTTOMLEFT', 0, 2) r.hline:SetPoint('BOTTOMRIGHT', 0, 2) r.hline:SetVertexColor(accent(0.25)) r.hline:Hide()
     r:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
@@ -1119,14 +1181,14 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     r:SetScript('OnLeave', function(self) if not self.heroRow then self.stripe:Hide() end GameTooltip:Hide() end)
     r:Hide()
     rows[i] = r
-    p.add(r, 0)
+    p.add(r, 3)
   end
   p.add(checkbox(p.c, 'Data ForeverDB v tooltipech', 'Dropy mobu, penize, questove itemy a itemy zacinajici quest z ForeverDB. Addon si z databaze jednou udela malou cache (po prihlaseni, jen pri nove verzi ForeverDB) - cela databaze se pak drzi v pameti jen pri pouziti Pruzkumnika / trasy.',
     function() return db.fdbAuto ~= false end, function(v) db.fdbAuto = v end), 14)
   if not (ns.Route and ns.Route.available()) then
     setStatus('|cffff8855Pruzkumnik potrebuje addon ForeverDB (data o questech, NPC a dropech). Zbytek addonu funguje i bez nej.|r')
   else
-    head.t:SetText('|cff8a93a6Zvol filtr nebo zacni psat.|r')
+    head.t:SetText('|cffa8977aZvol filtr nebo zacni psat.|r')
   end
 end }
 
@@ -1163,50 +1225,68 @@ local function build()
   -- ulozena velikost (roztahuje se za roh vpravo dole)
   W = math.max(520, math.min(1100, db.optW or W))
   H = math.max(360, math.min(900, db.optH or H))
-  CW = W - NAV - 44
+  CW = W - NAV - 56
   f:SetSize(W, H)
   f:SetPoint('CENTER')
   f:SetFrameStrata('DIALOG')
   f:SetToplevel(true)
   f:SetMovable(true) f:EnableMouse(true) f:SetClampedToScreen(true)
-  backdrop(f, { T.bg[1], T.bg[2], T.bg[3], 0.97 }, T.border)
+  -- ram: kamenny okraj dialogu, uvnitr tmavy kamen (UI-Background-Rock) prekryty teplou hnedou
+  f:SetBackdrop({ edgeFile = TEX.dialogEdge, edgeSize = 24, tile = true, tileSize = 32,
+    insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+  f:SetBackdropBorderColor(0.85, 0.78, 0.65, 1)
+  local bgT = f:CreateTexture(nil, 'BACKGROUND', nil, -8)
+  bgT:SetPoint('TOPLEFT', 6, -6) bgT:SetPoint('BOTTOMRIGHT', -6, 6)
+  if bgT:SetTexture(TEX.rock, 'REPEAT', 'REPEAT') ~= false then
+    bgT:SetHorizTile(true) bgT:SetVertTile(true) bgT:SetVertexColor(0.55, 0.48, 0.4)
+  else bgT:SetColorTexture(0.08, 0.06, 0.04, 1) end
+  local shade = f:CreateTexture(nil, 'BACKGROUND', nil, -7)
+  shade:SetAllPoints(bgT) shade:SetColorTexture(0.05, 0.035, 0.02, 0.72)
   tinsert(UISpecialFrames, 'ClaudeMasterOptions')   -- zavira se klavesou Esc
 
-  -- hlavicka (tahani okna)
+  -- hlavicka (tahani okna): ikona classy v kulatem ramecku, zlaty nadpis
   local head = CreateFrame('Frame', nil, f, 'BackdropTemplate')
-  head:SetPoint('TOPLEFT', 1, -1) head:SetPoint('TOPRIGHT', -1, -1) head:SetHeight(40)
-  backdrop(head, { T.ui[1] * 0.15, T.ui[2] * 0.15, T.ui[3] * 0.15, 0.9 }, { 0, 0, 0, 0 })
+  head:SetPoint('TOPLEFT', 8, -8) head:SetPoint('TOPRIGHT', -8, -8) head:SetHeight(40)
+  inset(head, { 0.13, 0.09, 0.055, 0.9 }, J.edgeDim)
   head:EnableMouse(true) head:RegisterForDrag('LeftButton')
   head:SetScript('OnDragStart', function() f:StartMoving() end)
   head:SetScript('OnDragStop', function() f:StopMovingOrSizing() end)
-  local ic = head:CreateTexture(nil, 'ARTWORK') ic:SetSize(26, 26) ic:SetPoint('LEFT', 10, 0)
+  local ic = head:CreateTexture(nil, 'ARTWORK') ic:SetSize(28, 28) ic:SetPoint('LEFT', 10, 0)
   ic:SetTexture(T.icon) ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  local title = label(head, 'ClaudeMaster', 15, unpack(T.title)) title:SetPoint('LEFT', ic, 'RIGHT', 10, 6)
+  local icB = head:CreateTexture(nil, 'BORDER') icB:SetPoint('TOPLEFT', ic, -2, 2) icB:SetPoint('BOTTOMRIGHT', ic, 2, -2)
+  icB:SetColorTexture(J.edge[1], J.edge[2], J.edge[3], 1)
+  local title = label(head, 'ClaudeMaster', 16, unpack(J.gold)) title:SetPoint('LEFT', ic, 'RIGHT', 10, 6)
   local ver = (C_AddOns and C_AddOns.GetAddOnMetadata and ns.pc(C_AddOns.GetAddOnMetadata, ADDON, 'Version'))
     or (GetAddOnMetadata and ns.pc(GetAddOnMetadata, ADDON, 'Version')) or ''
   local CLASS_CZ = { MAGE = 'Mag', WARLOCK = 'Warlock', PALADIN = 'Paladin', DRUID = 'Druid', SHAMAN = 'Shaman', HUNTER = 'Hunter' }
-  local sub = label(head, ('Nastaveni  -  %s  -  v%s'):format(CLASS_CZ[ns.class] or ns.class, ns.safe(ver) or '?'), 10, 0.6, 0.62, 0.68)
+  local sub = label(head, ('Nastaveni  -  %s  -  v%s'):format(CLASS_CZ[ns.class] or ns.class, ns.safe(ver) or '?'), 10, unpack(J.sub))
   sub:SetPoint('LEFT', ic, 'RIGHT', 10, -8)
-  local line = f:CreateTexture(nil, 'ARTWORK') line:SetTexture(WHITE) line:SetHeight(1)
-  line:SetPoint('TOPLEFT', head, 'BOTTOMLEFT') line:SetPoint('TOPRIGHT', head, 'BOTTOMRIGHT') line:SetVertexColor(accent(0.5))
-  local close = CreateFrame('Button', nil, head)
-  close:SetSize(24, 24) close:SetPoint('RIGHT', -8, 0)
-  close.t = label(close, 'x', 20, 0.7, 0.7, 0.75) close.t:SetPoint('CENTER', 0, 1)
-  close:SetScript('OnEnter', function() close.t:SetTextColor(1, 0.4, 0.4) end)
-  close:SetScript('OnLeave', function() close.t:SetTextColor(0.7, 0.7, 0.75) end)
-  close:SetScript('OnClick', function() f:Hide() end)
+  -- zaviraci tlacitko: Blizzard cerveny krizek (kdyz sablona chybi, obycejne x)
+  local okC, close = pcall(CreateFrame, 'Button', nil, f, 'UIPanelCloseButton')
+  if okC and close then
+    close:SetSize(30, 30) close:SetPoint('TOPRIGHT', -3, -3) close:SetFrameLevel(head:GetFrameLevel() + 5)
+    close:SetScript('OnClick', function() f:Hide() end)
+  else
+    close = CreateFrame('Button', nil, head)
+    close:SetSize(24, 24) close:SetPoint('RIGHT', -8, 0)
+    close.t = label(close, 'x', 20, 0.8, 0.7, 0.55) close.t:SetPoint('CENTER', 0, 1)
+    close:SetScript('OnEnter', function() close.t:SetTextColor(1, 0.4, 0.4) end)
+    close:SetScript('OnLeave', function() close.t:SetTextColor(0.8, 0.7, 0.55) end)
+    close:SetScript('OnClick', function() f:Hide() end)
+  end
 
-  -- leva lista
+  -- leva lista (hneda vlozka)
   local nav = CreateFrame('Frame', nil, f, 'BackdropTemplate')
-  nav:SetPoint('TOPLEFT', 1, -42) nav:SetPoint('BOTTOMLEFT', 1, 1) nav:SetWidth(NAV)
-  backdrop(nav, { 0, 0, 0, 0.25 }, { 0, 0, 0, 0 })
-  local sep = f:CreateTexture(nil, 'ARTWORK') sep:SetTexture(WHITE) sep:SetWidth(1)
-  sep:SetPoint('TOPLEFT', nav, 'TOPRIGHT') sep:SetPoint('BOTTOMLEFT', nav, 'BOTTOMRIGHT') sep:SetVertexColor(accent(0.25))
-  local foot = label(nav, '/cm help - prikazy', 9, 0.45, 0.47, 0.52) foot:SetPoint('BOTTOMLEFT', 10, 8)
+  nav:SetPoint('TOPLEFT', head, 'BOTTOMLEFT', 0, -4) nav:SetPoint('BOTTOMLEFT', 8, 8) nav:SetWidth(NAV)
+  inset(nav, { 0.12, 0.085, 0.05, 0.9 }, J.edgeDim)
+  local foot = label(nav, '/cm help - prikazy', 9, unpack(J.dim)) foot:SetPoint('BOTTOMLEFT', 10, 9)
 
-  -- obsah
-  local host = CreateFrame('Frame', nil, f)
-  host:SetPoint('TOPLEFT', nav, 'TOPRIGHT', 18, -14) host:SetPoint('BOTTOMRIGHT', -24, 12)
+  -- obsah: velka hneda vlozka jako v Dungeon Journalu
+  local body = CreateFrame('Frame', nil, f, 'BackdropTemplate')
+  body:SetPoint('TOPLEFT', nav, 'TOPRIGHT', 4, 0) body:SetPoint('BOTTOMRIGHT', -8, 8)
+  inset(body, J.panel, J.edge)
+  local host = CreateFrame('Frame', nil, body)
+  host:SetPoint('TOPLEFT', 16, -12) host:SetPoint('BOTTOMRIGHT', -22, 12)
 
   local tabs, pages = {}, {}
   local function select(key)
@@ -1214,8 +1294,9 @@ local function build()
     for _, pg in ipairs(PAGES) do
       local on = pg.key == key
       local tb = tabs[pg.key]
-      tb.sel:SetShown(on) tb.bar:SetShown(on)
-      tb.text:SetTextColor(on and 1 or 0.72, on and 1 or 0.74, on and 1 or 0.8)
+      tb.sel:SetShown(on) tb.selHl:SetShown(on) tb.bar:SetShown(on)
+      tb.iconB:SetColorTexture(on and J.edge[1] or 0, on and J.edge[2] or 0, on and J.edge[3] or 0, 0.9)
+      if on then tb.text:SetTextColor(unpack(J.gold)) else tb.text:SetTextColor(0.82, 0.77, 0.67) end
       if on then
         if not pages[key] then
           pages[key] = newPage(host)
@@ -1228,13 +1309,18 @@ local function build()
   end
   for i, pg in ipairs(PAGES) do
     local tb = CreateFrame('Button', nil, nav)
-    tb:SetSize(NAV, 34) tb:SetPoint('TOPLEFT', 0, -8 - (i - 1) * 36)
-    tb.sel = tb:CreateTexture(nil, 'BACKGROUND') tb.sel:SetAllPoints() tb.sel:SetColorTexture(accent(0.16))
-    tb.hl = tb:CreateTexture(nil, 'HIGHLIGHT') tb.hl:SetAllPoints() tb.hl:SetColorTexture(1, 1, 1, 0.05)
+    tb:SetSize(NAV - 8, 34) tb:SetPoint('TOPLEFT', 4, -6 - (i - 1) * 37)
+    tb.sel = tb:CreateTexture(nil, 'BACKGROUND') tb.sel:SetAllPoints() tb.sel:SetColorTexture(0.34, 0.22, 0.1, 0.85)
+    tb.selHl = tb:CreateTexture(nil, 'BORDER') tb.selHl:SetAllPoints()
+    if tex(tb.selHl, TEX.titleHl, 1, 0.8, 0.3, 0.1) then tb.selHl:SetBlendMode('ADD') tb.selHl:SetAlpha(0.45) end
+    tb.hl = tb:CreateTexture(nil, 'HIGHLIGHT') tb.hl:SetAllPoints()
+    if tex(tb.hl, TEX.titleHl, 1, 0.8, 0.4, 0.06) then tb.hl:SetBlendMode('ADD') tb.hl:SetAlpha(0.35) end
     tb.bar = tb:CreateTexture(nil, 'ARTWORK') tb.bar:SetPoint('TOPLEFT') tb.bar:SetPoint('BOTTOMLEFT') tb.bar:SetWidth(3)
     tb.bar:SetColorTexture(accent())
-    tb.icon = tb:CreateTexture(nil, 'ARTWORK') tb.icon:SetSize(20, 20) tb.icon:SetPoint('LEFT', 12, 0)
+    tb.icon = tb:CreateTexture(nil, 'ARTWORK') tb.icon:SetSize(22, 22) tb.icon:SetPoint('LEFT', 10, 0)
     tb.icon:SetTexture(pg.icon) tb.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    tb.iconB = tb:CreateTexture(nil, 'BORDER', nil, 1) tb.iconB:SetPoint('TOPLEFT', tb.icon, -1, 1) tb.iconB:SetPoint('BOTTOMRIGHT', tb.icon, 1, -1)
+    tb.iconB:SetColorTexture(0, 0, 0, 0.9)
     tb.text = label(tb, pg.name, 12) tb.text:SetPoint('LEFT', tb.icon, 'RIGHT', 9, 0)
     tb:SetScript('OnClick', function() select(pg.key) end)
     tabs[pg.key] = tb
@@ -1248,7 +1334,7 @@ local function build()
   local function rebuild()
     W, H = math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5)
     db.optW, db.optH = W, H
-    CW = W - NAV - 44
+    CW = W - NAV - 56
     for k, pg in pairs(pages) do pg.sf:Hide() pages[k] = nil end
     select(db.optTab or PAGES[1].key)
   end
