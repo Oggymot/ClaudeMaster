@@ -9,7 +9,7 @@ ns.Options = O
 
 local FONT = STANDARD_TEXT_FONT or 'Fonts\\FRIZQT__.TTF'
 local WHITE = 'Interface\\Buttons\\WHITE8X8'
-local W, H = 600, 480          -- okno
+local W, H = 880, 620          -- okno
 local NAV = 148                -- sirka leve listy
 local CW = W - NAV - 56        -- sirka obsahu
 
@@ -259,6 +259,7 @@ local function newPage(host)
         first = false
         w:ClearAllPoints()
         w:SetPoint('TOPLEFT', c, 'TOPLEFT', it.indent or 0, y)
+        it.y = y
         y = y - w:GetHeight()
       end
     end
@@ -876,7 +877,9 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   local function setStatus(t) status.fs:SetText(t or '') status.fit() p.layout() end
   -- hledani s lupou
   local eb = CreateFrame('EditBox', nil, p.c, 'BackdropTemplate')
-  eb:SetSize(CW, 30) eb:SetAutoFocus(false)
+  local topBar = CreateFrame('Frame', nil, p.c) topBar:SetSize(CW, 40)
+  eb:SetParent(topBar) eb:SetPoint('LEFT', 0, 0)
+  eb:SetSize(CW - 3 * 46 - 12, 30) eb:SetAutoFocus(false)
   inset(eb, { 0.03, 0.02, 0.01, 0.85 }, { 0.45, 0.35, 0.2, 1 })
   eb:SetFont(FONT, 12, '') eb:SetTextInsets(28, 8, 0, 0) eb:SetTextColor(1, 1, 1)
   local mag = eb:CreateTexture(nil, 'ARTWORK')
@@ -885,7 +888,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   eb.hint:SetPoint('LEFT', 28, 0)
   eb:SetScript('OnEditFocusGained', function() eb:SetBackdropBorderColor(accent()) end)
   eb:SetScript('OnEditFocusLost', function() eb:SetBackdropBorderColor(0.45, 0.35, 0.2, 1) end)
-  p.add(eb, 8)
+  p.add(topBar, 6)
   -- filtry (aktivni zvyrazneny)
   local filters, active = {}, nil
   local slotSel, slotRow, slotBtns = nil, nil, {}
@@ -896,91 +899,252 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     active = b for _, f in ipairs(filters) do paint(f) end
     if slotRow and not (b and b.bySlot) then slotRow:Hide() end
   end
-  -- hlavicka vysledku
-  local head = CreateFrame('Frame', nil, p.c) head:SetSize(CW, 22)
-  head.t = label(head, '', 11, 0.85, 0.8, 0.7) head.t:SetPoint('BOTTOMLEFT', 2, 5)
-  local back = button(head, '< Zpet', 64, function() end, 'Zpet na predchozi seznam.')
-  back:SetHeight(18) back:SetPoint('BOTTOMRIGHT', 0, 3) back:Hide()
-  local line = head:CreateTexture(nil, 'ARTWORK') line:SetTexture(WHITE) line:SetHeight(1)
-  line:SetPoint('BOTTOMLEFT') line:SetPoint('BOTTOMRIGHT') line:SetVertexColor(accent(0.35))
-  -- radky vysledku (karty)
-  local rows, RH = {}, 36
-  local stack, cur = {}, nil
-  local show
-  local function view(list, what, push)
-    if push and cur then stack[#stack + 1] = cur else if not push then stack = {} end end
-    cur = { list = list, what = what }
-    show(list, what)
+  -- vysledky jako v Dungeon Journalu: prehled = dlazdice pres celou sirku; klik na dlazdici s detailem
+  -- = vlevo seznam (uzke karty, vybrana zlata), vpravo detail (hlavicka + sekce, polozky ve dvou sloupcich).
+  -- Uzke okno (CW < 560): detail nahradi seznam a vrati se tlacitkem Zpet.
+  local panes = CreateFrame('Frame', nil, p.c) panes:SetSize(CW, 300)
+  local SPLIT = CW >= 560
+  local mode = 'grid'
+  local view, openDetail
+  local function plain(t) return (t or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '') end
+  local function makePane(name)
+    local P = { stack = {}, rows = {}, name = name, w = CW }
+    P.f = CreateFrame('Frame', nil, panes, 'BackdropTemplate')
+    inset(P.f, { 0.1, 0.07, 0.045, 0.92 }, J.edgeDim)
+    P.paper = P.f:CreateTexture(nil, 'BACKGROUND', nil, 1)
+    P.paper:SetPoint('TOPLEFT', 4, -4) P.paper:SetPoint('BOTTOMRIGHT', -4, 4) P.paper:Hide()
+    P.back = button(P.f, '< Zpet', 64, function() P.goBack() end, 'Zpet na predchozi seznam.')
+    P.back:SetHeight(20) P.back:SetPoint('TOPRIGHT', -8, -6) P.back:Hide()
+    P.head = label(P.f, '', 12, unpack(J.gold)) P.head:SetPoint('TOPLEFT', 10, -10) P.head:SetPoint('RIGHT', -78, 0)
+    P.head:SetWordWrap(false)
+    local ln = P.f:CreateTexture(nil, 'ARTWORK') ln:SetTexture(WHITE) ln:SetHeight(1)
+    ln:SetPoint('TOPLEFT', 6, -31) ln:SetPoint('TOPRIGHT', -6, -31) ln:SetVertexColor(accent(0.3))
+    P.sf = CreateFrame('ScrollFrame', nil, P.f)
+    P.sf:SetPoint('TOPLEFT', 8, -37) P.sf:SetPoint('BOTTOMRIGHT', -14, 8)
+    P.c = CreateFrame('Frame', nil, P.sf) P.c:SetSize(100, 10)
+    P.sf:SetScrollChild(P.c)
+    P.bar = P.f:CreateTexture(nil, 'OVERLAY') P.bar:SetTexture(WHITE) P.bar:SetWidth(3) P.bar:SetVertexColor(accent(0.5))
+    function P.upd()
+      local vh, full = P.sf:GetHeight(), P.c:GetHeight()
+      if not vh or full <= vh + 1 then P.bar:Hide() return end
+      local hh = math.max(20, vh * vh / full)
+      local off = P.sf:GetVerticalScroll() / (full - vh) * (vh - hh)
+      P.bar:ClearAllPoints() P.bar:SetPoint('TOPRIGHT', P.sf, 'TOPRIGHT', 9, -off) P.bar:SetHeight(hh) P.bar:Show()
+    end
+    P.sf:EnableMouseWheel(true)
+    P.sf:SetScript('OnMouseWheel', function(_, d)
+      local max = math.max(0, P.c:GetHeight() - P.sf:GetHeight())
+      P.sf:SetVerticalScroll(math.max(0, math.min(max, P.sf:GetVerticalScroll() - d * 40)))
+      P.upd()
+    end)
+    return P
   end
-  back:SetScript('OnClick', function()
-    local prev = table.remove(stack)
-    if prev then cur = prev show(prev.list, prev.what) end
-  end)
-  function show(list, what)
-    back:SetShown(#stack > 0)
-    local n = 0
-    for _, l in ipairs(list or {}) do if l.title and not l.hero then n = n + 1 end end
-    -- drobeckova navigace: Blizko > Quest > Item
-    local path = {}
-    for _, st in ipairs(stack) do if st.what and st.what ~= '' then path[#path + 1] = '|cffa8977a' .. st.what .. '|r' end end
-    path[#path + 1] = '|cffffffff' .. (what or '') .. '|r'
-    local detail = list and list[1] and list[1].hero
-    head.t:SetText(table.concat(path, ' |cff7a6440>|r ') .. ((not detail and what) and ('   |cffa8977a%d vysledku|r'):format(n) or ''))
-    local odd = false
-    for i, r in ipairs(rows) do
-      local l = list and list[i]
-      r.p, r.link, r.tipText, r.open, r.run = nil, nil, nil, nil, nil
-      r.arrow:Hide() r.hline:Hide() r.heroRow = nil r.icon:SetSize(26, 26) r.title:SetFont(FONT, 12, '')
-      if not l then r:Hide()
-      elseif l.head then
-        r:SetHeight(28) r.kind = 'head'
-        r.icon:Hide() r.iconBg:Hide() r.sub:SetText('') r.right:SetText('') r.right2:SetText('') r.bar:Hide() r.bg:Hide() r.stripe:Hide()
-        r:SetBackdropBorderColor(0, 0, 0, 0)
-        r.title:SetFont(FONT, 13, '')
-        r.title:ClearAllPoints() r.title:SetPoint('BOTTOMLEFT', 2, 6)
-        r.title:SetText(l.head) r.title:SetTextColor(accent())
-        r.hline:Show()
-        odd = false r:Show()
-      elseif not l.title then
-        r:SetHeight(26) r.kind = 'msg'
-        r.icon:Hide() r.iconBg:Hide() r.sub:SetText('') r.right:SetText('') r.right2:SetText('') r.bar:Hide() r.bg:Hide() r.stripe:Hide()
-        r:SetBackdropBorderColor(0, 0, 0, 0)
-        r.title:ClearAllPoints() r.title:SetPoint('LEFT', 8, 0) r.title:SetText(l.text or '') r.title:SetTextColor(unpack(J.text))
-        r:Show()
-      else
-        local hero = l.hero
-        r.heroRow = hero
-        r:SetHeight(hero and 56 or RH) r.kind = 'item'
-        odd = not odd
-        r.bg:Show()
-        -- karta: hneda s tenkym okrajem; hlavni karta (detail) svetlejsi se zlatym okrajem a zlatym nadpisem
-        if hero then r.bg:SetColorTexture(unpack(J.hero)) r:SetBackdropBorderColor(unpack(J.edge)) r.stripe:Show() r.stripe:SetWidth(3)
-        else r.bg:SetColorTexture(unpack(odd and J.card or J.cardAlt)) r:SetBackdropBorderColor(unpack(J.edgeDim)) r.stripe:Hide() r.stripe:SetWidth(2) end
-        r.icon:SetSize(hero and 42 or 26, hero and 42 or 26)
-        r.icon:SetTexture(l.icon or 'Interface\\Icons\\INV_Misc_QuestionMark') r.icon:Show() r.iconBg:Show()
-        r.iconBg:SetColorTexture(hero and J.edge[1] or 0, hero and J.edge[2] or 0, hero and J.edge[3] or 0, 0.9)
-        r.title:SetFont(FONT, hero and 16 or 12, '')
-        r.sub:ClearAllPoints() r.sub:SetPoint('BOTTOMLEFT', hero and 58 or 38, hero and 8 or 4)
-        r.title:ClearAllPoints() r.title:SetPoint('TOPLEFT', hero and 58 or 38, hero and -9 or -4) r.title:SetText(l.title)
-        if hero then r.title:SetTextColor(unpack(J.gold)) else r.title:SetTextColor(unpack(J.text)) end
-        r.sub:SetText(l.sub or '')
-        r.right:SetText(l.right or '') r.right2:SetText(l.right2 or '')
-        local rw = math.max(r.right:GetStringWidth(), r.right2:GetStringWidth())
-        local tw = CW - (hero and 70 or 50) - rw - 10 - ((l.open or l.run) and 14 or 0)
-        r.title:SetWidth(tw) r.sub:SetWidth(tw)
-        if l.bar then r.bar:SetWidth(math.max(2, CW * math.min(1, l.bar))) r.bar:Show() else r.bar:Hide() end
-        r.p, r.link, r.tipText, r.open, r.run = l.p, l.link, l.tip, l.open, l.run
-        r.arrow:SetShown(l.open ~= nil or l.run ~= nil)
-        r.right:ClearAllPoints() r.right2:ClearAllPoints()
-        local ro = (l.open or l.run) and -24 or -8
-        r.right:SetPoint('TOPRIGHT', ro, hero and -8 or -4) r.right2:SetPoint('BOTTOMRIGHT', ro, hero and 8 or 4)
+  local left, right = makePane('left'), makePane('right')
+  -- detail na tmavem pergamenu (svetly text zustava citelny)
+  if tex(right.paper, 'Interface\\QuestFrame\\QuestBG') then right.paper:SetVertexColor(0.36, 0.3, 0.22, 1) right.paper:Show() end
+  local function setMode(m)
+    mode = (m == 'split' and SPLIT) and 'split' or 'grid'
+    left.f:ClearAllPoints() right.f:ClearAllPoints()
+    left.f:SetPoint('TOPLEFT', panes, 'TOPLEFT') left.f:SetPoint('BOTTOMLEFT', panes, 'BOTTOMLEFT')
+    if mode == 'split' then
+      left.w = math.floor(CW * 0.4) right.w = CW - left.w - 6
+      left.f:SetWidth(left.w)
+      right.f:SetPoint('TOPLEFT', left.f, 'TOPRIGHT', 6, 0) right.f:SetPoint('BOTTOMRIGHT', panes, 'BOTTOMRIGHT')
+      right.f:Show()
+    else
+      left.w = CW left.f:SetWidth(CW) right.f:Hide()
+    end
+  end
+  -- jedna dlazdice / karta / nadpis sekce
+  local function makeRow(P)
+    local r = CreateFrame('Button', nil, P.c, 'BackdropTemplate')
+    r.pane = P
+    r:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 }) r:SetBackdropBorderColor(0, 0, 0, 0)
+    r.bg = r:CreateTexture(nil, 'BACKGROUND') r.bg:SetPoint('TOPLEFT', 1, -1) r.bg:SetPoint('BOTTOMRIGHT', -1, 1)
+    r.iconBg = r:CreateTexture(nil, 'BORDER') r.iconBg:SetColorTexture(0, 0, 0, 0.9)
+    r.stripe = r:CreateTexture(nil, 'ARTWORK') r.stripe:SetTexture(WHITE) r.stripe:SetWidth(3)
+    r.stripe:SetPoint('TOPLEFT', 1, -1) r.stripe:SetPoint('BOTTOMLEFT', 1, 1) r.stripe:SetVertexColor(accent(1))
+    r.icon = r:CreateTexture(nil, 'ARTWORK') r.icon:SetSize(26, 26) r.icon:SetPoint('LEFT', 7, 0) r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    r.iconBg:SetPoint('TOPLEFT', r.icon, 'TOPLEFT', -1, 1) r.iconBg:SetPoint('BOTTOMRIGHT', r.icon, 'BOTTOMRIGHT', 1, -1)
+    r.title = label(r, '', 12) r.title:SetWordWrap(false)
+    r.sub = label(r, '', 10, unpack(J.sub)) r.sub:SetWordWrap(false) r.sub:SetJustifyV('TOP')
+    r.right = label(r, '', 11) r.right:SetJustifyH('RIGHT')
+    r.right2 = label(r, '', 10, unpack(J.sub)) r.right2:SetJustifyH('RIGHT')
+    r.bar = r:CreateTexture(nil, 'BACKGROUND', nil, 1) r.bar:SetTexture(WHITE)
+    r.bar:SetPoint('TOPLEFT', 1, -1) r.bar:SetPoint('BOTTOMLEFT', 1, 1) r.bar:SetVertexColor(1, 0.82, 0, 0.08)
+    r.hl = r:CreateTexture(nil, 'HIGHLIGHT') r.hl:SetPoint('TOPLEFT', 1, -1) r.hl:SetPoint('BOTTOMRIGHT', -1, 1)
+    if tex(r.hl, TEX.titleHl, 1, 0.8, 0.4, 0.08) then r.hl:SetBlendMode('ADD') r.hl:SetAlpha(0.55) end
+    r.arrow = r:CreateTexture(nil, 'ARTWORK') r.arrow:SetTexture('Interface\\ChatFrame\\ChatFrameExpandArrow')
+    r.arrow:SetSize(14, 14) r.arrow:SetPoint('RIGHT', -6, 0) r.arrow:SetVertexColor(1, 0.82, 0.3) r.arrow:Hide()
+    r.hline = r:CreateTexture(nil, 'ARTWORK') r.hline:SetTexture(WHITE) r.hline:SetHeight(1)
+    r.hline:SetPoint('BOTTOMLEFT', 0, 2) r.hline:SetPoint('BOTTOMRIGHT', 0, 2) r.hline:SetVertexColor(accent(0.3)) r.hline:Hide()
+    r:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
+    r:SetScript('OnClick', function(self, btn)
+      -- Shift + klik = ukazat na mape (hvezda), bez sipky
+      if IsShiftKeyDown() and self.p and ns.Route and ns.Route.showOnMap and not InCombatLockdown() then
+        ns.Route.showOnMap(self.p, plain(self.title:GetText()), plain(self.sub:GetText()))
+        return
+      end
+      if btn ~= 'RightButton' and self.run then self.run() return end
+      if btn ~= 'RightButton' and self.open then openDetail(self.pane, self.l) return end
+      if (self.p or self.link) and ns.Route then
+        local t = plain(self.title:GetText())
+        local qid = type(self.link) == 'string' and tonumber(self.link:match('^quest:(%d+)'))
+        if qid and ns.Route.focus then ns.Route.focus(qid, self.p, t) elseif self.p then ns.Route.waypoint(self.p, t) end
+      end
+    end)
+    r:SetScript('OnEnter', function(self)
+      if self.kind ~= 'item' then return end
+      self.stripe:Show()
+      GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+      if self.link then pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
+      else GameTooltip:AddLine(self.title:GetText() or '', 1, 1, 1, true) GameTooltip:AddLine(self.sub:GetText() or '', 0.7, 0.7, 0.7, true) end
+      if self.tipText then GameTooltip:AddLine(self.tipText, 0.8, 0.8, 0.8, true) end
+      local isQ = type(self.link) == 'string' and self.link:find('^quest:')
+      if self.run then GameTooltip:AddLine('Klik = otevrit', 0.55, 0.85, 1)
+      elseif self.open then GameTooltip:AddLine('Klik = detail' .. (isQ and ', pravy klik = aktivovat quest / sipka' or (self.p and ', pravy klik = sipka na mape' or '')), 0.55, 0.85, 1)
+      elseif self.p then GameTooltip:AddLine('Klik = sipka na mape', 0.55, 0.85, 1) end
+      if self.p then GameTooltip:AddLine('Shift + klik = ukazat na mape', 0.55, 0.85, 1) end
+      GameTooltip:Show()
+    end)
+    r:SetScript('OnLeave', function(self) if not self.keep then self.stripe:Hide() end GameTooltip:Hide() end)
+    return r
+  end
+  local function fill(r, l, w, h, big, sel)
+    r.kind = 'item' r.l = l r:SetSize(w, h)
+    r.p, r.link, r.tipText, r.open, r.run = l.p, l.link, l.tip, l.open, l.run
+    local hero = l.hero
+    r.bg:Show()
+    if hero then r.bg:SetColorTexture(unpack(J.hero)) r:SetBackdropBorderColor(unpack(J.edge))
+    elseif sel then r.bg:SetColorTexture(0.34, 0.22, 0.1, 0.95) r:SetBackdropBorderColor(unpack(J.gold))
+    else r.bg:SetColorTexture(unpack(J.card)) r:SetBackdropBorderColor(unpack(J.edgeDim)) end
+    r.keep = hero or sel
+    r.stripe:SetShown(r.keep and true or false)
+    local isz = hero and 42 or (big and 34 or 26)
+    r.icon:SetSize(isz, isz) r.icon:ClearAllPoints() r.icon:SetPoint(big and not hero and 'TOPLEFT' or 'LEFT', 8, big and not hero and -9 or 0)
+    r.icon:SetTexture(l.icon or 'Interface\\Icons\\INV_Misc_QuestionMark') r.icon:Show() r.iconBg:Show()
+    r.iconBg:SetColorTexture(hero and J.edge[1] or 0, hero and J.edge[2] or 0, hero and J.edge[3] or 0, 0.9)
+    local tx = isz + 16
+    r.title:SetFont(FONT, hero and 16 or (big and 13 or 12), '') r.title:SetWordWrap(false)
+    r.title:ClearAllPoints() r.title:SetPoint('TOPLEFT', tx, hero and -10 or -6)
+    r.title:SetText(l.title)
+    if hero then r.title:SetTextColor(unpack(J.gold)) else r.title:SetTextColor(unpack(J.text)) end
+    r.sub:ClearAllPoints() r.sub:SetPoint('TOPLEFT', r.title, 'BOTTOMLEFT', 0, -3)
+    r.sub:SetText(l.sub or '')
+    local lines = (big and not hero) and 2 or 1
+    r.sub:SetWordWrap(lines > 1) if r.sub.SetMaxLines then r.sub:SetMaxLines(lines) end
+    r.right:SetText(l.right or '') r.right2:SetText(l.right2 or '')
+    local ro = (l.open or l.run) and -24 or -8
+    r.right:ClearAllPoints() r.right2:ClearAllPoints()
+    r.right:SetPoint('TOPRIGHT', ro, hero and -10 or -6) r.right2:SetPoint('BOTTOMRIGHT', ro, hero and 9 or 6)
+    local rw = math.max(r.right:GetStringWidth(), r.right2:GetStringWidth())
+    local tw = math.max(40, w - tx - rw - 12 - ((l.open or l.run) and 16 or 0))
+    r.title:SetWidth(tw) r.sub:SetWidth(tw)
+    if lines > 1 then r.sub:SetHeight(26) else r.sub:SetHeight(12) end
+    if l.bar then r.bar:SetWidth(math.max(2, (w - 2) * math.min(1, l.bar))) r.bar:Show() else r.bar:Hide() end
+    r.arrow:SetShown(l.open ~= nil or l.run ~= nil)
+    r.hline:Hide()
+  end
+  local function plainRow(r, w, h)
+    r:SetSize(w, h) r.l = nil
+    r.p, r.link, r.tipText, r.open, r.run, r.keep = nil, nil, nil, nil, nil, nil
+    r.icon:Hide() r.iconBg:Hide() r.sub:SetText('') r.right:SetText('') r.right2:SetText('') r.bar:Hide() r.bg:Hide()
+    r.stripe:Hide() r.arrow:Hide() r.hline:Hide()
+    r:SetBackdropBorderColor(0, 0, 0, 0)
+  end
+  local function makeShow(P)
+    function P.show(list, what, keep)
+      P.list, P.what = list, what
+      local cw = P.w - 24
+      local grid = P == left and mode == 'grid'
+      local cols = grid and math.max(1, math.floor((cw + 6) / 250)) or ((P == right and cw >= 420) and 2 or 1)
+      local big = grid and cols > 1
+      local th = big and 58 or 40
+      local tw = math.floor((cw - (cols - 1) * 6) / cols)
+      local y, col, n, selY = 0, 0, 0, nil
+      local function newline() if col > 0 then y = y - th - 6 col = 0 end end
+      local shown = 0
+      for i, l in ipairs(list or {}) do
+        if i > 200 then break end
+        local r = P.rows[i] or makeRow(P)
+        P.rows[i] = r
+        shown = i
+        r:ClearAllPoints()
+        if l.head then
+          newline() if y < 0 then y = y - 4 end
+          plainRow(r, cw, 26) r.kind = 'head'
+          r.title:SetFont(FONT, 13, '') r.title:SetWordWrap(false) r.title:SetWidth(cw - 4)
+          r.title:ClearAllPoints() r.title:SetPoint('BOTTOMLEFT', 2, 7)
+          r.title:SetText(l.head) r.title:SetTextColor(accent())
+          r.hline:Show()
+          r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', 0, y) y = y - 30
+        elseif not l.title then
+          newline()
+          plainRow(r, cw, 24) r.kind = 'msg'
+          r.title:SetFont(FONT, 12, '') r.title:SetWordWrap(true) r.title:SetWidth(cw - 16)
+          r.title:ClearAllPoints() r.title:SetPoint('TOPLEFT', 8, -6) r.title:SetText(l.text or '') r.title:SetTextColor(unpack(J.text))
+          local hh = math.max(24, math.ceil(r.title:GetStringHeight() or 12) + 12)
+          r:SetHeight(hh)
+          r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', 0, y) y = y - hh - 4
+        elseif l.hero then
+          newline()
+          fill(r, l, cw, 62, false, false)
+          r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', 0, y) y = y - 68
+        else
+          n = n + 1
+          local sel = P == left and mode == 'split' and l == P.sel
+          fill(r, l, tw, th, big, sel)
+          if sel then selY = y end
+          r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', col * (tw + 6), y)
+          col = col + 1
+          if col >= cols then newline() end
+        end
         r:Show()
       end
+      newline()
+      for i = shown + 1, #P.rows do P.rows[i]:Hide() end
+      P.c:SetSize(cw, -y + 6)
+      -- titulek: drobecky (vpravo) / nazev seznamu a pocet (vlevo)
+      local path = {}
+      for _, st in ipairs(P.stack) do if st.what and st.what ~= '' then path[#path + 1] = '|cffa8977a' .. plain(st.what) .. '|r' end end
+      path[#path + 1] = plain(what)
+      local detail = list and list[1] and list[1].hero
+      P.head:SetText(table.concat(path, ' |cff7a6440>|r ') .. ((not detail and n > 0) and ('   |cffa8977a%d|r'):format(n) or ''))
+      P.back:SetShown(#P.stack > 0 or (P == right and mode == 'split'))
+      local max = math.max(0, P.c:GetHeight() - (P.sf:GetHeight() or 0))
+      P.sf:SetVerticalScroll((keep and selY) and math.min(max, math.max(0, -selY - 40)) or 0)
+      P.upd()
     end
-    p.layout()
-    p.sf:SetVerticalScroll(0)
-    p.upd()
+    function P.goBack()
+      local prev = table.remove(P.stack)
+      if prev then P.show(prev.list, prev.what) return end
+      if P == right then left.sel = nil setMode('grid') left.show(left.list, left.what, true) end
+    end
   end
+  makeShow(left) makeShow(right)
+  O._explore = { left = left, right = right }   -- pro testy bez hry (tools)
+  openDetail = function(P, l)
+    if not (l and l.open) then return end
+    local list, what = l.open()
+    if not list then return end
+    if P == left and SPLIT then
+      left.sel = l right.stack = {}
+      setMode('split')
+      right.show(list, what or '')
+      left.show(left.list, left.what, true)
+    else
+      P.stack[#P.stack + 1] = { list = P.list, what = P.what }
+      P.show(list, what or '')
+    end
+  end
+  O._explore.open = function(P, l) return openDetail(P, l) end
+  -- seznam do leveho panelu (filtry, hledani, kategorie)
+  view = function(list, what)
+    left.stack, left.sel = {}, nil
+    setMode('grid')
+    left.show(list, what or '')
+  end
+  setMode('grid')
   local function ready()
     local R = ns.Route
     if R and R.DB() then return true end
@@ -997,7 +1161,11 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   O.exploreShow = function(list, what)
     if not list or not ready() then return end
     activate(nil)
-    view(list, what or '')
+    -- detail (napr. quest z okna trasy): vpravo vedle aktualniho seznamu
+    if SPLIT and list[1] and list[1].hero and left.list then
+      left.sel = nil right.stack = {} setMode('split')
+      right.show(list, what or '') left.show(left.list, left.what, true)
+    else view(list, what or '') end
   end
   local pend
   eb:SetScript('OnTextChanged', function(self)
@@ -1020,7 +1188,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       activate(b)
       if slotRow then slotRow:SetShown(bySlot == true) end
       local wh = (bySlot and slotSel) and (what .. ' - ' .. slotSel) or what
-      view(fn(function(list) if active == b and cur and cur.what == wh then cur.list = list show(list, wh) end end, bySlot and slotSel or nil), wh)
+      view(fn(function(list) if active == b and left.what == wh then left.show(list, wh, true) end end, bySlot and slotSel or nil), wh)
     end, desc)
     b.bySlot = bySlot
     filters[#filters + 1] = b
@@ -1060,9 +1228,9 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       'Byliny a rudy pobliz podle tveho skillu (Herbalism / Mining) a kde farmit materialy, ktere chybi do planu profese.'),
     'Byliny a rudy pobliz a kde farmit materialy do profese.')
   local CATS = {
-    { key = 'quest', name = 'Questy', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fLevel, fNear, fRoute } },
-    { key = 'gear', name = 'Vybava', icon = 'Interface\\Icons\\INV_Chest_Chain_05', list = { fWish, fCmp, fSets, fDrops, fCraft } },
-    { key = 'world', name = 'Svet', icon = 'Interface\\Icons\\INV_Misc_Map_01', list = { fDung, fGath } },
+    { key = 'quest', name = 'Questy', desc = 'Moje questy, kde levelit, questy pobliz a trasa.', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fLevel, fNear, fRoute } },
+    { key = 'gear', name = 'Vybava', desc = 'Seznam prani, porovnani, sety, dropy a craft.', icon = 'Interface\\Icons\\INV_Chest_Chain_05', list = { fWish, fCmp, fSets, fDrops, fCraft } },
+    { key = 'world', name = 'Svet', desc = 'Dungeony a suroviny.', icon = 'Interface\\Icons\\INV_Misc_Map_01', list = { fDung, fGath } },
   }
   local catBtns = {}
   local function selectCat(cat, menu)
@@ -1075,7 +1243,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     if slotRow and not (active and active.bySlot and cat.row:IsShown()) then slotRow:Hide() end
     if menu then
       activate(nil)
-      local list = { { hero = true, icon = cat.icon, title = cat.name, sub = 'Vyber, co chces videt (nebo pouzij tlacitka nahore).' } }
+      local list = {}
       for _, b in ipairs(cat.list) do
         list[#list + 1] = { icon = cat.icon, title = b.text and b.text:GetText() or '?', sub = b.desc or '',
           run = function() b:Click() end }
@@ -1087,12 +1255,28 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   end
   for _, cat in ipairs(CATS) do
     local cb
-    cb = button(p.c, cat.name, 124, function() selectCat(cat, true) end, nil, cat.icon)
-    cb:SetHeight(30) cb.text:SetFont(FONT, 13, '')
+    -- kulata ikona jako zalozky v Dungeon Journalu (ramecek z tlacitek u minimapy)
+    cb = CreateFrame('Button', nil, topBar)
+    cb:SetSize(40, 40) cb:SetPoint('RIGHT', -(#CATS - #catBtns - 1) * 46, 0)
+    cb.bg = cb:CreateTexture(nil, 'BACKGROUND') cb.bg:SetTexture('Interface\\Minimap\\UI-Minimap-Background')
+    cb.bg:SetSize(28, 28) cb.bg:SetPoint('CENTER')
+    cb.icon = cb:CreateTexture(nil, 'ARTWORK') cb.icon:SetSize(26, 26) cb.icon:SetPoint('CENTER')
+    cb.icon:SetTexture(cat.icon)
+    if not (cb.icon.SetMask and pcall(cb.icon.SetMask, cb.icon, 'Interface\\CharacterFrame\\TempPortraitAlphaMask')) then
+      cb.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+    cb.ring = cb:CreateTexture(nil, 'OVERLAY') cb.ring:SetTexture('Interface\\Minimap\\MiniMap-TrackingBorder')
+    cb.ring:SetSize(68, 68) cb.ring:SetPoint('TOPLEFT', -1, 1)
+    cb.glow = cb:CreateTexture(nil, 'OVERLAY', nil, 1)
+    if tex(cb.glow, 'Interface\\Buttons\\UI-ActionButton-Border', 1, 0.8, 0.2, 0.3) then cb.glow:SetBlendMode('ADD') end
+    cb.glow:SetSize(62, 62) cb.glow:SetPoint('CENTER') cb.glow:SetVertexColor(1, 0.85, 0.3) cb.glow:Hide()
+    cb:SetHighlightTexture('Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight')
+    function cb.setOn(on) cb.glow:SetShown(on) cb.icon:SetVertexColor(on and 1 or 0.75, on and 1 or 0.75, on and 1 or 0.75) end
+    cb:SetScript('OnClick', function() selectCat(cat, true) end)
+    tip(cb, cat.name, cat.desc)
     cat.btn = cb
     catBtns[#catBtns + 1] = cb
   end
-  p.row(unpack(catBtns))
   for _, cat in ipairs(CATS) do cat.row = p.row(unpack(cat.list)) cat.row:Hide() end
   -- radek slotu: klik = jen tenhle slot (vsechny moznosti), znovu klik / Vse = zpet
   do
@@ -1120,75 +1304,25 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     slotRow:Hide()
   end
   do local c0 = CATS[1] for _, c in ipairs(CATS) do if c.key == db.exploreCat then c0 = c end end selectCat(c0, false) end
-  p.add(head, 6)
-  for i = 1, 160 do
-    local r = CreateFrame('Button', nil, p.c, 'BackdropTemplate')
-    r:SetSize(CW, RH)
-    r:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 }) r:SetBackdropBorderColor(0, 0, 0, 0)
-    r.bg = r:CreateTexture(nil, 'BACKGROUND') r.bg:SetPoint('TOPLEFT', 1, -1) r.bg:SetPoint('BOTTOMRIGHT', -1, 1)
-    r.iconBg = r:CreateTexture(nil, 'BORDER') r.iconBg:SetColorTexture(0, 0, 0, 0.9)
-    r.stripe = r:CreateTexture(nil, 'ARTWORK') r.stripe:SetTexture(WHITE) r.stripe:SetWidth(2)
-    r.stripe:SetPoint('TOPLEFT') r.stripe:SetPoint('BOTTOMLEFT') r.stripe:SetVertexColor(accent(1))
-    r.icon = r:CreateTexture(nil, 'ARTWORK') r.icon:SetSize(26, 26) r.icon:SetPoint('LEFT', 6, 0) r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    r.iconBg:SetPoint('TOPLEFT', r.icon, 'TOPLEFT', -1, 1) r.iconBg:SetPoint('BOTTOMRIGHT', r.icon, 'BOTTOMRIGHT', 1, -1)
-    r.title = label(r, '', 12) r.title:SetWordWrap(false)
-    r.sub = label(r, '', 10, unpack(J.sub)) r.sub:SetPoint('BOTTOMLEFT', 36, 4) r.sub:SetWordWrap(false)
-    r.right = label(r, '', 11) r.right:SetPoint('TOPRIGHT', -8, -4) r.right:SetJustifyH('RIGHT')
-    r.right2 = label(r, '', 10, unpack(J.sub)) r.right2:SetPoint('BOTTOMRIGHT', -8, 4) r.right2:SetJustifyH('RIGHT')
-    r.bar = r:CreateTexture(nil, 'BACKGROUND', nil, 1) r.bar:SetTexture(WHITE)
-    r.bar:SetPoint('TOPLEFT', 0, 0) r.bar:SetPoint('BOTTOMLEFT', 0, 0) r.bar:SetVertexColor(1, 0.82, 0, 0.07)
-    r.hl = r:CreateTexture(nil, 'HIGHLIGHT') r.hl:SetPoint('TOPLEFT', 1, -1) r.hl:SetPoint('BOTTOMRIGHT', -1, 1)
-    if tex(r.hl, TEX.titleHl, 1, 0.8, 0.4, 0.08) then r.hl:SetBlendMode('ADD') r.hl:SetAlpha(0.55) end
-    r.arrow = r:CreateTexture(nil, 'ARTWORK') r.arrow:SetTexture('Interface\\ChatFrame\\ChatFrameExpandArrow')
-    r.arrow:SetSize(14, 14) r.arrow:SetPoint('RIGHT', -6, 0) r.arrow:SetVertexColor(1, 0.82, 0.3) r.arrow:Hide()
-    r.hline = r:CreateTexture(nil, 'ARTWORK') r.hline:SetTexture(WHITE) r.hline:SetHeight(1)
-    r.hline:SetPoint('BOTTOMLEFT', 0, 2) r.hline:SetPoint('BOTTOMRIGHT', 0, 2) r.hline:SetVertexColor(accent(0.25)) r.hline:Hide()
-    r:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
-    r:SetScript('OnClick', function(self, btn)
-      -- Shift + klik = ukazat na mape (hvezda), bez sipky
-      if IsShiftKeyDown() and self.p and ns.Route and ns.Route.showOnMap and not InCombatLockdown() then
-        local t = (self.title:GetText() or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')
-        local sb = (self.sub:GetText() or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')
-        ns.Route.showOnMap(self.p, t, sb)
-        return
-      end
-      if btn ~= 'RightButton' and self.run then self.run() return end
-      if btn ~= 'RightButton' and self.open then
-        local list, what = self.open()
-        view(list, what or '', true)
-        return
-      end
-      if (self.p or self.link) and ns.Route then
-        local t = (self.title:GetText() or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')
-        local qid = type(self.link) == 'string' and tonumber(self.link:match('^quest:(%d+)'))
-        if qid and ns.Route.focus then ns.Route.focus(qid, self.p, t) elseif self.p then ns.Route.waypoint(self.p, t) end
-      end
-    end)
-    r:SetScript('OnEnter', function(self)
-      if self.kind ~= 'item' then return end
-      self.stripe:Show()
-      GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
-      if self.link then pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
-      else GameTooltip:AddLine(self.title:GetText() or '', 1, 1, 1, true) GameTooltip:AddLine(self.sub:GetText() or '', 0.7, 0.7, 0.7, true) end
-      if self.tipText then GameTooltip:AddLine(self.tipText, 0.8, 0.8, 0.8, true) end
-      local isQ = type(self.link) == 'string' and self.link:find('^quest:')
-      if self.run then GameTooltip:AddLine('Klik = otevrit', 0.55, 0.85, 1)
-      elseif self.open then GameTooltip:AddLine('Klik = detail' .. (isQ and ', pravy klik = aktivovat quest / sipka' or (self.p and ', pravy klik = sipka na mape' or '')), 0.55, 0.85, 1)
-      elseif self.p then GameTooltip:AddLine('Klik = sipka na mape', 0.55, 0.85, 1) end
-      if self.p then GameTooltip:AddLine('Shift + klik = ukazat na mape', 0.55, 0.85, 1) end
-      GameTooltip:Show()
-    end)
-    r:SetScript('OnLeave', function(self) if not self.heroRow then self.stripe:Hide() end GameTooltip:Hide() end)
-    r:Hide()
-    rows[i] = r
-    p.add(r, 3)
+  p.add(panes, 8)
+  -- panely vyplni zbytek vysky stranky (pod nimi uz jen jeden checkbox)
+  local baseLayout, paneIt = p.layout, nil
+  p.layout = function()
+    baseLayout()
+    if not paneIt then for _, it in ipairs(p.flow) do if it.w == panes then paneIt = it end end end
+    local vh = p.sf:GetHeight() or 0
+    if paneIt and paneIt.y and vh > 100 then
+      local h = math.max(240, math.floor(vh + paneIt.y - 34))
+      if math.abs((panes:GetHeight() or 0) - h) > 1 then panes:SetHeight(h) baseLayout() left.upd() right.upd() end
+    end
   end
+  p.sf:HookScript('OnSizeChanged', function() p.layout() end)
   p.add(checkbox(p.c, 'Data ForeverDB v tooltipech', 'Dropy mobu, penize, questove itemy a itemy zacinajici quest z ForeverDB. Addon si z databaze jednou udela malou cache (po prihlaseni, jen pri nove verzi ForeverDB) - cela databaze se pak drzi v pameti jen pri pouziti Pruzkumnika / trasy.',
     function() return db.fdbAuto ~= false end, function(v) db.fdbAuto = v end), 14)
   if not (ns.Route and ns.Route.available()) then
     setStatus('|cffff8855Pruzkumnik potrebuje addon ForeverDB (data o questech, NPC a dropech). Zbytek addonu funguje i bez nej.|r')
   else
-    head.t:SetText('|cffa8977aZvol filtr nebo zacni psat.|r')
+    left.head:SetText('|cffa8977aZvol kategorii (kulate ikony), filtr nebo zacni psat.|r')
   end
 end }
 
@@ -1345,7 +1479,7 @@ local function build()
   grip:SetPushedTexture('Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down')
   grip:SetScript('OnMouseDown', function() f:StartSizing('BOTTOMRIGHT') end)
   grip:SetScript('OnMouseUp', function() f:StopMovingOrSizing() rebuild() end)
-  grip:SetScript('OnDoubleClick', function() f:SetSize(600, 480) rebuild() end)
+  grip:SetScript('OnDoubleClick', function() f:SetSize(880, 620) rebuild() end)
   tip(grip, 'Velikost okna', 'Tahni za roh. Dvojklik = puvodni velikost.')
   f:SetScript('OnShow', function()
     local k = db.optTab
