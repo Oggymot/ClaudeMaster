@@ -40,7 +40,7 @@ local function locate(key, me)
   local ins = R().instance and R().instance(key)
   if ins then
     local ed = ins.p and me and R().dist(me, ins.p.w)
-    return ins.p, ed, '|cffff9933dungeon ' .. (ins.full or ins.name) .. '|r'
+    return ins.p, ed, '|cffff9933' .. R().instLabel(ins.full or ins.name) .. '|r'
   end
   return nil, nil, unknown(key)
 end
@@ -516,7 +516,7 @@ function X.drops(done, slot)
       if r.fdj then
         local e, ep = fdjSrc(r.id)
         p, d = ep, ep and me and R().dist(me, ep.w)
-        sub = ('%s%s, |cffff9933dungeon %s|r'):format(slot and '' or ((slotOf(r.id) or '?') .. ' - '), fdjWho(e), e.dungeon or '?')
+        sub = ('%s%s, |cffff9933%s|r'):format(slot and '' or ((slotOf(r.id) or '?') .. ' - '), fdjWho(e), R().instLabel(e.dungeon or '?'))
         title = ('|c%s%s|r'):format(QCOL[e.q or 1] or 'ffffffff', e.name or ('#' .. r.id))
       end
       local cb = craftBest[slotOf(r.id) or '?']
@@ -1271,7 +1271,7 @@ local function spotRow0(icon, key, me, label)
   local ins = R().instance and R().instance(key)
   if ins then
     local ed = ins.p and me and R().dist(me, ins.p.w)
-    return { icon = icon, title = R().npcName(key), sub = label .. ' - |cffff9933dungeon ' .. (ins.full or ins.name) .. '|r' .. (ins.p and (' (vchod: ' .. where(ins.p) .. ')') or ''),
+    return { icon = icon, title = R().npcName(key), sub = label .. ' - |cffff9933' .. R().instLabel(ins.full or ins.name) .. '|r' .. (ins.p and (' (vchod: ' .. where(ins.p) .. ')') or ''),
       right2 = ed and ed < 99999 and ('vchod ' .. yd(ed)) or '', p = ins.p, tip = ins.p and 'Klik = sipka ke vchodu do dungeonu.' or nil }
   end
   return { icon = icon, title = R().npcName(key), sub = label .. ' - ' .. unknown(key), p = nil }
@@ -1330,7 +1330,7 @@ function X.quest(qid)
   out[#out + 1] = { hero = true, icon = ICON.quest, title = ('|cffffd200%s|r'):format(info[1]),
     sub = ('level %d, od levelu %d%s%s%s'):format(info[2] or 0, info[3] or 1, st and (' - ' .. st) or '',
       R().isRepeatable and R().isRepeatable(qid) and ' - |cff4da6ffopakovatelny|r' or '',
-      dname and (' - |cffff9933dungeon ' .. dname .. '|r') or ''),
+      dname and (' - |cffff9933' .. R().instLabel(dname) .. '|r') or ''),
     right = v and R().valueText(v) or '', link = 'quest:' .. qid, tip = v and R().valueTip(v) or nil }
 
   -- 1) POSTUP: vzit -> splnit -> odevzdat
@@ -1422,7 +1422,7 @@ function X.quest(qid)
       local route = (gk and R().npcName(gk) or '?') .. ((ek and ek ~= gk) and (' -> ' .. R().npcName(ek)) or '')
       local s2 = q == qid and '|cffffd200<- tento|r' or state(q) or '|cff9aa6b8dalsi|r'
       local tag = R().questTag and R().questTag(q)
-      local tg = (tag == 'dungeon' or tag == 'raid') and ' |cffff9933dungeon|r' or (tag == 'elite' and ' |cffff9933elitni|r' or '')
+      local tg = (tag == 'dungeon' or tag == 'raid') and (' |cffff9933' .. tag .. '|r') or (tag == 'elite' and ' |cffff9933elitni|r' or '')
       local qv = R().value and R().value(q, false)
       local gp, gd = gk and firstSpot(gk, me)
       out[#out + 1] = { icon = ICON.quest, title = ('%d. %s%s'):format(i2, q == qid and ('|cffffd200' .. (qi and qi[1] or '?') .. '|r') or (qi and qi[1] or '?'), tg),

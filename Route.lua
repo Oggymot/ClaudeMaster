@@ -167,6 +167,23 @@ local INST = { [30] = 'Alterac Valley', [33] = 'Shadowfang Keep', [34] = 'The St
   [429] = 'Dire Maul', [449] = "Champions' Hall", [450] = 'Hall of Legends', [469] = 'Blackwing Lair', [489] = 'Warsong Gulch',
   [509] = "Ruins of Ahn'Qiraj", [529] = 'Arathi Basin', [531] = "Temple of Ahn'Qiraj", [533] = 'Naxxramas' }
 local SHOW = { ["The Temple of Atal'Hakkar"] = 'Sunken Temple' }
+-- raid nebo dungeon (popisky "raid X" / "dungeon X"): DungeonJournal raidPage + zname raidy Classic / Forever
+local RAIDNAMES = { ['Molten Core'] = true, ["Onyxia's Lair"] = true, ['Blackwing Lair'] = true, ["Zul'Gurub"] = true,
+  ["Ruins of Ahn'Qiraj"] = true, ["Ahn'Qiraj"] = true, ["Temple of Ahn'Qiraj"] = true, ['Naxxramas'] = true,
+  ['Hyjal Summit'] = true, ['Barrow Deeps'] = true }
+function R.isRaid(name)
+  if type(name) ~= 'string' then return false end
+  if RAIDNAMES[name] then return true end
+  local F = R.FDJ and R.FDJ()
+  local d = F and type(F.DB) == 'table' and F.DB[name]
+  return type(d) == 'table' and d.raidPage and true or false
+end
+-- "raid X" / "dungeon X"
+function R.instLabel(name, cap)
+  local k = R.isRaid(name) and 'raid' or 'dungeon'
+  if cap then k = k:sub(1, 1):upper() .. k:sub(2) end
+  return k .. ' ' .. tostring(name or '?')
+end
 local entr = {}
 local function entrance(name)
   if entr[name] == nil then
@@ -1845,7 +1862,7 @@ local function richTip(tt)
   end
   G:AddDoubleLine(tt.action, tt.dist or '', 1, 1, 1, 0.7, 0.7, 0.7)
   if tt.approx then G:AddLine('Misto plneni databaze nezna - ukazuji NPC questu (zona sedi)', 0.6, 0.6, 0.6, true) end
-  if tt.dungeon then G:AddLine('|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:13:13|t Dungeon: ' .. tt.dungeon, 1, 0.6, 0.3) end
+  if tt.dungeon then G:AddLine('|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:13:13|t ' .. (R.isRaid(tt.dungeon) and 'Raid: ' or 'Dungeon: ') .. tt.dungeon, 1, 0.6, 0.3) end
   if tt.tag then
     G:AddLine(TAGICON[tt.tag] .. (tt.tag == 'elite' and ' Elitni / skupinovy quest' or (tt.tag == 'dungeon' and ' Dungeon quest' or ' Raid quest'))
       .. ((IsInGroup and IsInGroup()) and '' or ' |cff9aa6b8- sam: zarazeno az na konec|r'), 1, 0.6, 0.3)
@@ -2087,7 +2104,7 @@ function R.questBrief(G, qid)
       if bn then
         local ins = R.instance and R.instance('c' .. bn)
         if ins and not spots('c' .. bn)[1] then
-          src = (' |cffff9933(%s, dungeon %s)|r'):format(npcName('c' .. bn), ins.full or ins.name or '?')
+          src = (' |cffff9933(%s, %s)|r'):format(npcName('c' .. bn), R.instLabel(ins.full or ins.name or '?'))
           dungeon = ins.name
         else src = (' |cff9aa6b8(%s)|r'):format(npcName('c' .. bn)) end
       end
@@ -2101,7 +2118,7 @@ function R.questBrief(G, qid)
   -- zona questu je dungeon (ForeverDB dng podle oblasti)
   local zd = DB.dng and tonumber(x[11]) and DB.dng[tonumber(x[11])]
   if not dungeon and type(zd) == 'table' and zd[1] then dungeon = zd[1] end
-  if dungeon then G:AddLine('|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:13:13|t Dungeon quest: ' .. dungeon, 1, 0.6, 0.3) end
+  if dungeon then G:AddLine('|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:13:13|t ' .. (R.isRaid(dungeon) and 'Raid quest: ' or 'Dungeon quest: ') .. dungeon, 1, 0.6, 0.3) end
   local qe = DB.qe[qid] and DB.qe[qid][1]
   local qg = DB.qg[qid] and DB.qg[qid][1]
   if not todo[1] and qe and qe ~= qg then todo[1] = 'Dojit za: ' .. npcName(qe) end
