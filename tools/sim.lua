@@ -1,0 +1,322 @@
+-- ClaudeMaster: lokalni simulator doporuceni gearu (bez WoW). Spousti SKUTECNY kod addonu (Gear.lua, Route.lua,
+-- Explore.lua) nad skutecnymi daty ForeverDB a DungeonJournalu a vypise, co by addon doporucil kazde tride / specu /
+-- levelu / slotu. Kazdy doporuceny item projde nezavislou kontrolou "jde na WoW Forever ziskat?" (tools/sim/oracle.lua).
+-- Navod: tools/SIM.md
+--
+--   lua5.1 tools/sim.lua [volby]
+--     --cm DIR        ClaudeMaster (vychozi .)
+--     --fdb DIR       ForeverDB addon (git clone https://github.com/foreverfraddons/forever-db -> forever-db/ForeverDB)
+--     --fdj DIR       ForeverDungeonJournal (vychozi /mnt/project-files/fixtures/ForeverDungeonJournal)
+--     --tips FILE     SavedVariables ClaudeMaster.lua s /cm tipy (skutecne tooltipy ze hry)
+--     --sims FILE     staty z wowsims (tools/sim/wowsims2lua.py; vychozi /mnt/project-files/fixtures/sim/wowsims_items.lua)
+--     --class X       jen trida (WARLOCK, MAGE, ...)      --spec X   jen spec (destro, frost, holy, ...)
+--     --levels a,b,c  levely (vychozi 10,20,30,40,50,55,58,60)
+--     --slot X        u kazdeho levelu vypsat poradi pro slot (Hlava, Krk, ... jako v addonu)
+--     --top N         kolik itemu u --slot (vychozi 8)
+--     --item ID       rozbor jednoho itemu: tooltip, staty, skore pro vsechny specy, dostupnost
+--     --faction F     Alliance (vychozi) / Horde
+--     --gear          vypsat i simulovane vybaveni postavy na kazdem levelu
+--     --quiet         jen FAIL / VAROVANI radky a souhrn
+-- Exit kod 1 = aspon jeden FAIL (nedostupny item doporucen).
+local OPT = { cm = '.', fdj = '/mnt/project-files/fixtures/ForeverDungeonJournal',
+  sims = '/mnt/project-files/fixtures/sim/wowsims_items.lua', top = '8', levels = '10,20,30,40,50,55,58,60' }
+do
+  local i = 1
+  while arg[i] do
+    local k = arg[i]:match('^%-%-(.+)$')
+    assert(k, 'neznamy argument ' .. arg[i])
+    if k == 'gear' or k == 'quiet' then OPT[k] = true i = i + 1
+    else OPT[k] = arg[i + 1] i = i + 2 end
+  end
+end
+local function exists(f) local h = f and io.open(f) if h then h:close() return true end return false end
+if not OPT.tips and exists('/mnt/project-files/fixtures/sim/ClaudeMaster.lua') then OPT.tips = '/mnt/project-files/fixtures/sim/ClaudeMaster.lua' end
+if not exists(OPT.sims) then OPT.sims = nil end
+assert(OPT.fdb, 'chybi --fdb <ForeverDB adresar> (git clone https://github.com/foreverfraddons/forever-db)')
+local HERE = (arg[0]:match('^(.*)/[^/]+$') or '.') .. '/sim/'
+local TIPS = dofile(HERE .. 'tips.lua')
+local ORACLE = dofile(HERE .. 'oracle.lua')
+
+------------------------------------------------------------------------------------------
+-- Stub WoW API (jako tools/test_sources.lua) + simulovana postava
+------------------------------------------------------------------------------------------
+local S = setmetatable({}, {})
+getmetatable(S).__index = function() return S end
+getmetatable(S).__call = function() return S end
+setmetatable(_G, { __index = function(_, k)
+  if type(k) == 'string' and (k:find('^ForeverDB') or k:find('^ForeverDungeonJournal') or k:find('^ClaudeMaster')) then return nil end
+  return S
+end })
+issecretvalue = function() return false end
+local T = 1000
+function GetTime() return T end
+function GetServerTime() return os.time() end
+time = os.time
+local LVL, CLASS, FACTION = 60, 'WARLOCK', OPT.faction or 'Alliance'
+function UnitLevel() return LVL end
+function UnitClass() return CLASS, CLASS end
+function UnitFactionGroup() return FACTION end
+function UnitRace() return 'Human', 'Human' end
+function InCombatLockdown() return false end
+function GetLocale() return 'enUS' end
+function CanDualWield() return nil end
+LOCALIZED_CLASS_NAMES_MALE = { WARRIOR = 'Warrior', PALADIN = 'Paladin', HUNTER = 'Hunter', ROGUE = 'Rogue', PRIEST = 'Priest',
+  SHAMAN = 'Shaman', MAGE = 'Mage', WARLOCK = 'Warlock', DRUID = 'Druid' }
+LOCALIZED_CLASS_NAMES_FEMALE = LOCALIZED_CLASS_NAMES_MALE
+local timers = {}
+C_Timer = { After = function(_, f) timers[#timers + 1] = f end, NewTicker = function() return S end }
+local function runTimers()
+  local n = 0
+  while #timers > 0 do
+    local f = table.remove(timers, 1)
+    T = T + 0.5
+    f()
+    n = n + 1
+    assert(n < 200000, 'nekonecna smycka timeru')
+  end
+end
+
+-- ForeverDB
+do
+  local toc = assert(io.open(OPT.fdb .. '/ForeverDB.toc'), 'nenalezen ' .. OPT.fdb .. '/ForeverDB.toc'):read('*a')
+  for f in toc:gmatch('[^\r\n]+') do
+    if f:match('%.lua$') then assert(loadfile(OPT.fdb .. '/' .. f))() end
+  end
+end
+local D = ForeverDB
+assert(D and D.item and D.drop, 'ForeverDB se nenacetla')
+TIPS.init(D, OPT.tips, OPT.sims)
+local INVT = TIPS.INVT
+
+-- predmety: instant info z ForeverDB (FDJ T1 kusy, ktere ForeverDB nezna: slot podle tokenu)
+local FDJSLOT = {}
+local function idid(id)
+  if type(id) == 'string' then id = tonumber(id:match('item:(%d+)')) end
+  return tonumber(id)
+end
+local function instant(id)
+  id = idid(id)
+  local it = id and D.item[id]
+  if it then return id, nil, nil, INVT[it[7] or 0] or '', nil, it[5], it[6] end
+  local fs = id and FDJSLOT[id]
+  if fs then return id, nil, nil, fs, nil, 4, nil end
+  return nil
+end
+local EQ = {}   -- slot -> 'item:ID' (simulovane vybaveni)
+C_Item = { GetItemInfoInstant = instant, IsItemDataCachedByID = function() return true end,
+  RequestLoadItemDataByID = function() end, GetItemIconByID = function() return 'icon' end }
+GetItemInfoInstant = instant
+GetItemInfo = function(id) return 'x' end
+C_TooltipInfo = {
+  GetItemByID = function(id) return TIPS.get(id, LVL) end,
+  GetHyperlink = function(l) return TIPS.get(idid(l), LVL) end,
+  GetInventoryItem = function(_, s) return EQ[s] and TIPS.get(idid(EQ[s]), LVL) end,
+  GetBagItem = function() return nil end,
+}
+GetInventoryItemLink = function(_, s) return EQ[s] end
+C_Container = { GetContainerNumSlots = function() return 0 end, GetContainerItemInfo = function() return nil end }
+GetContainerNumSlots = C_Container.GetContainerNumSlots
+
+-- Dungeon Journal
+do
+  local FDJ = {}
+  for _, f in ipairs({ 'Core/Bootstrap.lua', 'Localization/Content_NewDungeons.lua', 'Data/Dungeons.lua', 'Data/SharedLoot.lua',
+    'Data/DungeonEntrances.lua', 'Data/Bosses.lua', 'Data/QuestMaps.lua', 'Data/QuestChains.lua', 'Data/QuestRewards.lua',
+    'Data/QuestShareability.lua', 'Data/QuestUpdates.lua', 'Data/Breadcrumbs.lua', 'Data/DungeonAliases.lua', 'Systems/Raids.lua' }) do
+    local c = loadfile(OPT.fdj .. '/' .. f)
+    if c then local ok, e = pcall(c, 'ForeverDungeonJournal', FDJ) if not ok then print('FDJ chyba', f, e) end
+    else print('FDJ chybi soubor', f) end
+  end
+  assert(ForeverDungeonJournal_NS and ForeverDungeonJournal_NS.DB, 'DJ se nenacetl')
+end
+
+-- ClaudeMaster: skutecne moduly (Gear se NEstubuje - hodnoti se opravdu podle statu z tooltipu)
+local ns = { enabled = true, db = {} }
+ns.pc = function(f, ...) if type(f) ~= 'function' then return nil end
+  return (function(ok, ...) if ok then return ... end return nil end)(pcall(f, ...)) end
+ns.safe = function(v) return v end
+ns.safeNum = function(v) return type(v) == 'number' and v or nil end
+ns.safeBool = function(v) if type(v) == 'boolean' then return v end if type(v) == 'number' then return v ~= 0 end return nil end
+ns.known = function() return false end
+ns.coin = function(c) return tostring(c) end
+ns.say = function(...) end
+for _, f in ipairs({ 'MobDB.lua', 'Gear.lua', 'Route.lua', 'Explore.lua' }) do
+  local c = assert(loadfile(OPT.cm .. '/' .. f))
+  local ok, e = pcall(c, 'ClaudeMaster', ns)
+  if not ok then print('chyba pri nacteni', f, e) end
+end
+local R, X, G = ns.Route, ns.Explore, ns.Gear
+assert(R and X and G, 'ClaudeMaster moduly se nenacetly')
+assert(R.load())
+pcall(ns.MobDB.buildCache)
+for id, e in pairs(R.fdjLoot() or {}) do
+  if e.token and not D.item[id] then
+    FDJSLOT[id] = ({ 'INVTYPE_HEAD', 'INVTYPE_SHOULDER', 'INVTYPE_CHEST', 'INVTYPE_HAND', 'INVTYPE_LEGS', 'INVTYPE_FEET' })[
+      (function() for i, l in ipairs(R.T1_TOKENS) do for _, t in ipairs(l) do if t == e.token then return i end end end end)() or 1]
+  end
+end
+ORACLE.init(D, R, X)
+
+------------------------------------------------------------------------------------------
+-- Simulace
+------------------------------------------------------------------------------------------
+local SPECS = { MAGE = { 'frost', 'fire', 'arcane' }, WARLOCK = { 'destro', 'affli', 'demo' },
+  PALADIN = { 'ret', 'holy', 'prot' }, DRUID = { 'balance', 'feral', 'resto' },
+  SHAMAN = { 'shhybrid', 'shele', 'shenh', 'shresto' }, HUNTER = { 'hunter' } }
+local CORDER = { 'MAGE', 'WARLOCK', 'PALADIN', 'DRUID', 'SHAMAN', 'HUNTER' }   -- tridy, ktere addon podporuje (Core.lua)
+local OUT = {}
+local function say(s) if not OPT.quiet then print(s) end end
+local function name(id)
+  local it = D.item[id]
+  if it then return it[1] end
+  local e = R.fdjLoot()[id]
+  return e and e.name or ('#' .. id)
+end
+local function req(id) local it = D.item[id] return it and (X.effReq(it) or 0) or 0 end
+local function ids(out)
+  local r = {}
+  for _, row in ipairs(out or {}) do
+    local id = type(row.link) == 'string' and tonumber(row.link:match('item:(%d+)'))
+    if id then r[#r + 1] = { id = id, row = row } end
+  end
+  return r
+end
+local function strip(s) return (tostring(s or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')) end
+local function run(fn, slot)
+  local res
+  local first = X[fn](function(out) res = out end, slot)
+  runTimers()
+  return res or first
+end
+local function stStr(st)
+  local k = {}
+  for a, v in pairs(st or {}) do k[#k + 1] = ('%s=%s'):format(a, (math.floor(v * 10 + 0.5) / 10)) end
+  table.sort(k)
+  return table.concat(k, ' ')
+end
+local function setChar(cls, spec, lvl)
+  CLASS, LVL = cls, lvl
+  ns.class = cls
+  ns.db = { gearSpec = spec }
+  G.invalidate() G.clearTipCache()
+end
+
+local fails, warns, offered = 0, 0, 0
+local failSeen, warnSeen = {}, {}
+local function check(cls, spec, L, where, id)
+  offered = offered + 1
+  local why = ORACLE.whyNot(id, cls)
+  if why and not failSeen[cls .. id] then
+    failSeen[cls .. id] = true
+    fails = fails + 1
+    print(('FAIL %s/%s lvl %d %s: %s (%d) - %s  [%s]'):format(cls, spec, L, where, name(id), id, why, ORACLE.sources(id)))
+  end
+  local src = TIPS.source(id)
+  if not src and not warnSeen[id] then
+    warnSeen[id] = true
+    warns = warns + 1
+    print(('VAROVANI %s/%s lvl %d %s: %s (%d) nema staty (ani z hry, ani z wowsims) - hodnoceni jen odhad'):format(cls, spec, L, where, name(id), id))
+  end
+  local unk = TIPS.unknownLines(id, G)
+  if #unk > 0 and not warnSeen['u' .. id] then
+    warnSeen['u' .. id] = true
+    warns = warns + 1
+    print(('VAROVANI %s: Gear.parse nerozumi radku: %s'):format(name(id) .. ' (' .. id .. ')', table.concat(unk, ' || ')))
+  end
+end
+
+-- vybaveni: na kazdem levelu nasadit nejlepsi item z poradi slotu (req <= level), jak by hrac sel podle addonu
+local function equipBest(cls, spec, L)
+  for _, sl in ipairs(X.SLOTS) do
+    for pass = 1, 2 do   -- prsten / trinket: druhy kus
+      -- nejvetsi absolutni zisk (u prazdneho slotu je v addonu vsechno +100 %)
+      local best
+      for _, e in ipairs(ids(run('wishlist', sl))) do
+        if req(e.id) <= L then
+          local d = TIPS.get(e.id, L)
+          local st = d and G.parse(d)
+          local pct, _, slot, nw, od = G.compare('item:' .. e.id, st)
+          if pct and pct > 0.005 and slot and (not best or nw - od > best.gain) then best = { id = e.id, slot = slot, gain = nw - od } end
+        end
+      end
+      local done = best ~= nil
+      if best then
+        EQ[best.slot] = 'item:' .. best.id
+        if best.slot == 16 and select(4, instant(best.id)) == 'INVTYPE_2HWEAPON' then EQ[17] = nil end
+        if best.slot == 17 and EQ[16] and select(4, instant(EQ[16])) == 'INVTYPE_2HWEAPON' then EQ[16] = nil end
+        G.invalidate()
+      end
+      if not done or not (sl == 'Prsten' or sl == 'Trinket') then break end
+    end
+  end
+end
+local SLOTN = { 'Hlava', 'Krk', 'Ramena', 'Kosile', 'Hrud', 'Pas', 'Nohy', 'Boty', 'Zapesti', 'Ruce', 'Prsten1', 'Prsten2',
+  'Trinket1', 'Trinket2', 'Plast', 'MainHand', 'OffHand', 'Dalkova' }
+
+-- rozbor jednoho itemu
+if OPT.item then
+  local id = tonumber(OPT.item)
+  print(('== %s (%d), req %d, staty z: %s'):format(name(id), id, req(id), TIPS.source(id) or 'NIC'))
+  local d = TIPS.get(id, 60)
+  for _, l in ipairs(d and d.lines or {}) do print('   ' .. l.leftText .. (l.rightText and ('    [' .. l.rightText .. ']') or '')) end
+  local st, blocked, rq, fl = G.parse(d)
+  print('   parse: ' .. stStr(st) .. (fl and fl.unk and '  (unk: efekt nespocitan)' or '') .. (fl and fl.classes and ('  classes=' .. fl.classes) or ''))
+  print('   zdroje: ' .. ORACLE.sources(id))
+  for _, cls in ipairs(CORDER) do
+    for _, spec in ipairs(SPECS[cls]) do
+      setChar(cls, spec, 60)
+      local cw = G.canWear(cls, 60, 'item:' .. id, fl)
+      print(('   %-8s %-9s skore %6.1f  %s%s'):format(cls, spec, G.score(st), cw == false and 'NEMUZE NOSIT' or '',
+        cw ~= false and (ORACLE.whyNot(id, cls) and ('  NEDOSTUPNE: ' .. ORACLE.whyNot(id, cls)) or '') or ''))
+    end
+  end
+  os.exit(0)
+end
+
+local levels = {}
+for v in OPT.levels:gmatch('%d+') do levels[#levels + 1] = tonumber(v) end
+local t0 = os.clock()
+for _, cls in ipairs(CORDER) do
+  if not OPT.class or OPT.class:upper() == cls then
+    for _, spec in ipairs(SPECS[cls]) do
+      if not OPT.spec or OPT.spec == spec then
+        EQ = {}
+        say(('\n######## %s / %s (%s)'):format(cls, spec, G.SPECS[spec] and G.SPECS[spec].label or '?'))
+        for _, L in ipairs(levels) do
+          setChar(cls, spec, L)
+          equipBest(cls, spec, L - 1)   -- co by mel na sobe z predchozich doporuceni
+          setChar(cls, spec, L)
+          if OPT.gear then
+            local g = {}
+            for s = 1, 18 do if EQ[s] then g[#g + 1] = SLOTN[s] .. '=' .. name(idid(EQ[s])) end end
+            say(('-- lvl %d vybaveni: %s'):format(L, table.concat(g, ', ')))
+          end
+          say(('-- lvl %d Seznam prani:'):format(L))
+          for _, e in ipairs(ids(run('wishlist'))) do
+            say(('   %-36s %6s  req %2d  [%s]  %s'):format(strip(e.row.title), strip(e.row.right), req(e.id), TIPS.source(e.id) or 'BEZ STATU', strip(e.row.sub)))
+            check(cls, spec, L, 'Seznam prani', e.id)
+            if strip(e.row.sub):match('^%?') and not warnSeen['s' .. e.id] then
+              warnSeen['s' .. e.id] = true warns = warns + 1
+              print(('VAROVANI %s/%s lvl %d: %s (%d) nabidnut bez zdroje ("?")  [%s]'):format(cls, spec, L, name(e.id), e.id, ORACLE.sources(e.id)))
+            end
+          end
+          for _, e in ipairs(ids(run('drops'))) do check(cls, spec, L, 'Dropy', e.id) end
+          for _, e in ipairs(ids(run('crafts'))) do check(cls, spec, L, 'Craft', e.id) end
+          if OPT.slot then
+            say(('-- lvl %d %s (poradi):'):format(L, OPT.slot))
+            for k, e in ipairs(ids(run('wishlist', OPT.slot))) do
+              if k <= tonumber(OPT.top) then
+                say(('   %2d. %-34s %6s  req %2d  [%s]  %s'):format(k, strip(e.row.title):gsub('^[^:]+: ', ''), strip(e.row.right), req(e.id), TIPS.source(e.id) or 'BEZ STATU', strip(e.row.sub)))
+              end
+              check(cls, spec, L, 'Seznam prani/' .. OPT.slot, e.id)
+            end
+          end
+        end
+      end
+    end
+  end
+end
+print(('\nSOUHRN: %d doporuceni zkontrolovano, %d FAIL (nedostupne na Foreveru), %d VAROVANI; tooltipy: hra %d, wowsims %d, bez statu %d; %.0f s')
+  :format(offered, fails, warns, TIPS.counts.hra, TIPS.counts.sims, TIPS.counts.nic, os.clock() - t0))
+if not OPT.tips then print('Pozn.: bez tooltipu ze hry (--tips) jsou staty z wowsims (Classic) - Forever vlastni itemy a zmeny statu chybi.') end
+os.exit(fails > 0 and 1 or 0)

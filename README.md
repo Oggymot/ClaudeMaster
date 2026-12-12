@@ -133,6 +133,13 @@ skriptem `tools/build_mobdata.py` (imunity, kouzla, utek, odolnosti, dropy; clas
 Forever se od classicu muze lisit - addon databazi bere jen jako vychozi odhad,
 vlastni pozorovani ve hre ma prednost.
 
+## Testy a simulator (vyvoj)
+
+- `lua5.1 tools/test_gear.lua .` - porovnani gearu (stuby WoW API).
+- `tools/test_sources.lua` - zdroje itemu nad skutecnymi daty ForeverDB + Dungeon Journalu.
+- `tools/sim.lua` - simulator doporuceni gearu pro vsechny tridy / specy / levely mimo hru, s kontrolou dostupnosti
+  na WoW Forever; presne staty ze hry dodava `/cm tipy`. Navod: [tools/SIM.md](tools/SIM.md).
+
 ## Credits
 
 Upgrade/downgrade arrow textures (`Textures/`) are unmodified files from [Pawn](https://www.vgermods.com) by Vger-Azjol-Nerub, (c) Travis Spomer, CC BY-NC-ND 3.0.

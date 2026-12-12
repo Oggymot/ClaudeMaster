@@ -190,7 +190,9 @@ local CLOSEDQUEST = { ['The Fall of Ossirian'] = 1, ['The Savior of Kalimdor'] =
   ['The Nightmare Manifests'] = 1, ['The Wrath of Neptulon'] = 1, ['The Only Prescription'] = 1,
   ['Signet of the Dukes'] = 1, ['Scepter of the Council'] = 1, ['Abyssal Contacts'] = 1 }
 local AVNPC = { ['Ivus the Forest Lord'] = 1, ['Lokholar the Ice Lord'] = 1 }
-for _, n in ipairs({ 'Lumbering Horror', 'Spirit of the Damned', 'Bone Witch', 'Scorn' }) do CLOSEDNPC[n] = true end
+for _, n in ipairs({ 'Lumbering Horror', 'Spirit of the Damned', 'Bone Witch', 'Scorn', 'Qiraji Captain', "Qiraji Captain Ka'ark",
+    'Qiraji Lieutenant', 'Qiraji Lieutenant Jo-rel', 'Qiraji Lieutenant General', 'Qiraji Officer', 'Qiraji Officer Zod',
+    'Eroded Anubisath Warbringer' }) do CLOSEDNPC[n] = true end
 -- aspon jeden zdroj, o kterem nezavisle vime, ze na Foreveru je
 local function evidence(id)
   if D.vend and D.vend[id] then return 'vendor' end

@@ -294,6 +294,9 @@ R.CONTENT = {
     ['Silithus (world boss)'] = { 'Prince Skaldrenox', 'Lord Skwol', 'Baron Kazum', 'High Marshal Whirlaxis',
       'Colossus of Zora', 'Colossus of Regal', 'Colossus of Ashi', 'The Duke of Cynders', 'The Duke of Fathoms',
       'The Duke of Shards', 'The Duke of Zephyrs', 'Crimson Templar', 'Azure Templar', 'Hoary Templar', 'Earthen Templar' },
+    -- invaze Qiraji do Kalimdoru (valecne usili AQ): bez otevreni AQ se nespawnuji; jejich loot = world dropy (nalezeno tools/sim.lua)
+    ["Ahn'Qiraj invaze (event)"] = { 'Qiraji Captain', 'Qiraji Captain Ka\'ark', 'Qiraji Lieutenant', 'Qiraji Lieutenant Jo-rel',
+      'Qiraji Lieutenant General', 'Qiraji Officer', 'Qiraji Officer Zod', 'Eroded Anubisath Warbringer' },
   },
 }
 -- npc id -> kde (z lockedNpc podle jmena v DB)

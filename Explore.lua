@@ -131,6 +131,13 @@ X.SLOTS = SLOTORDER
 local INST = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
 local function slotOf(id) local loc = INST and select(4, pc(INST, id)) return type(loc) == 'string' and SLOTNAME[loc] or nil end
 local MAXLIST = 150
+-- ForeverDB: ~1300 vybaveni s item levelem 40+ ma pozadavek levelu 0 (Deathmist, Royal Seal of Eldre'Thalas - questy pro 58+,
+-- bez "Requires Level") -> drive se nabizely na lvl 1-12. Odhad: item level - 5 (nalezeno tools/sim.lua)
+function X.effReq(it)
+  local r, il = it[3], it[4]
+  if (r or 0) > 1 or not il or il < 20 then return r end
+  return math.min(60, il - 5)
+end
 local dropJob
 -- pada aspon z jednoho moba, ktery je ve hre dostupny (ne Naxx, AQ, MC...)
 local function openDrop(id)
@@ -387,7 +394,7 @@ function X.drops(done, slot)
   -- kandidati: zelene+ vybaveni s pozadavkem levelu blizko tveho, ktere nekde pada
   local cands = {}
   for id, it in pairs(D.item) do
-    local q, req, cls = it[2], it[3], it[5]
+    local q, req, cls = it[2], X.effReq(it), it[5]
     -- s vybranym slotem siroke rozpeti (vsechny moznosti), jinak jen blizko tveho levelu
     if (q or 0) >= 2 and (cls == 2 or cls == 4) and req and req >= L - (slot and 12 or 4) and req <= L + 2 and D.drop[id]
       and (not slot or slotOf(id) == slot) and openDrop(id) then
@@ -490,6 +497,13 @@ local function srcOf(id)
 end
 X.srcOf, X.itemName, X.itemIcon, X.slotOf, X.firstSpot = function(id) return srcOf(id) end, itemName, itemIcon, slotOf, firstSpot
 X.fdjSrc, X.QCOL, X.SLOTNAME = fdjSrc, QCOL, SLOTNAME
+-- obchodnik tve frakce (Outrider's / Legionnaire's = hordske PvP odmeny u Aliance: driv zdroj "?"; nalezeno tools/sim.lua)
+local function vendOk(D, id)
+  local vs = D.vend and D.vend[id]
+  if not vs then return false end
+  for _, n in ipairs(vs) do if R().factionOk('c' .. n) then return true end end
+  return false
+end
 function X.wishlist(done, slot)
   local D = DB()
   local L = lvl()
@@ -499,10 +513,10 @@ function X.wishlist(done, slot)
   end
   local cands = {}
   for id, it in pairs(D.item) do
-    local q, req, cls = it[2], it[3], it[5]
+    local q, req, cls = it[2], X.effReq(it), it[5]
     if (q or 0) >= 2 and (cls == 2 or cls == 4) and req and req >= L - (slot and 12 or 3) and req <= L + 6
       and (not slot or slotOf(id) == slot)
-      and ((D.rew and D.rew[id]) or (D.vend and D.vend[id]) or (D.drop[id] and openDrop(id)))
+      and ((D.rew and D.rew[id]) or vendOk(D, id) or (D.drop[id] and openDrop(id)))
       and (not R().itemObtainable or R().itemObtainable(id)) then
       cands[#cands + 1] = id
       if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
@@ -518,13 +532,18 @@ function X.wishlist(done, slot)
   local job = { cancel = false }
   wishJob = job
   local best, all = {}, {}
-  local function better(a, b) return a.pct > b.pct + 1e-6 or (math.abs(a.pct - b.pct) <= 1e-6 and a.id < b.id) end
+  -- prazdny slot = vsechno +100 % -> rozhoduje skore itemu (driv nejnizsi id, nahodny kus; nalezeno tools/sim.lua)
+  local function better(a, b)
+    if math.abs(a.pct - b.pct) > 1e-6 then return a.pct > b.pct end
+    if math.abs((a.sc or 0) - (b.sc or 0)) > 1e-6 then return (a.sc or 0) > (b.sc or 0) end
+    return a.id < b.id
+  end
   local function eval(id, st, eq)
     local sl = slotOf(id)
     if not sl then return end
     local pct = safeNum(pc(G.compare, 'item:' .. id, st, nil, eq))
     if pct and pct > (slot and 0.005 or 0.03) then
-      local e = { id = id, pct = pct }
+      local e = { id = id, pct = pct, sc = safeNum(pc(G.score, st)) or 0 }
       if slot then all[#all + 1] = e
       elseif not best[sl] or better(e, best[sl]) then best[sl] = e end
     end
@@ -588,10 +607,11 @@ function X.crafts(done, slot)
   local res = {}
   local function eval(id, st, eq)
     local pct = safeNum(pc(G.compare, 'item:' .. id, st, nil, eq))
-    if pct and pct > (slot and 0.005 or 0.03) then res[#res + 1] = { id = id, pct = pct } end
+    if pct and pct > (slot and 0.005 or 0.03) then res[#res + 1] = { id = id, pct = pct, sc = safeNum(pc(G.score, st)) or 0 } end
   end
   local function fin(missing)
-    table.sort(res, function(a, b) if math.abs(a.pct - b.pct) > 1e-6 then return a.pct > b.pct end return a.id < b.id end)
+    table.sort(res, function(a, b) if math.abs(a.pct - b.pct) > 1e-6 then return a.pct > b.pct end
+      if math.abs(a.sc - b.sc) > 1e-6 then return a.sc > b.sc end return a.id < b.id end)
     local out = {}
     for k, r in ipairs(res) do
       if k > MAXLIST then break end

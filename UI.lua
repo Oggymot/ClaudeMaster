@@ -995,6 +995,7 @@ local HELP = {
   '/cm compact - jen ikony bez textu (duvod v tooltipu)',
   '/cm talents - co addon vycetl z talentu',
   '/cm dump - ulozi talenty, spelly, itemy a staty do souboru (po /reload)',
+  '/cm tipy - ulozi tooltipy vsech itemu z ForeverDB pro simulator gearu (par minut, pak /reload; /cm tipy reset = znovu)',
   '/cm sdilej - sdilet partakum questy, ktere nemaji (vidi to jejich addon)',
   '/cm prodej on/off - sede veci se u vendora prodaji samy; /cm oprava on/off - automaticka oprava',
   '/cm threat on/off - threat metr nad panelem (druid v medvedovi)',
@@ -1135,6 +1136,8 @@ SlashCmdList.CLAUDEMASTER = function(msg)
       else RegisterStateDriver(b, 'cmcombat', '[combat] in; out') end
     end
     ns.say('test klikani v boji: ' .. (db.clickTest and 'ZAP - jdi do boje, addon napise vysledek' or 'vyp'))
+  elseif cmd == 'tipy' or cmd == 'tipdump' then
+    if ns.TipDump then ns.TipDump.run(arg) end
   elseif cmd == 'bug' then
     if ns.Bug then ns.Bug.save(arg) end
   elseif cmd == 'summary' then
