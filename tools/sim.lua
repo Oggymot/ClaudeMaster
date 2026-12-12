@@ -188,7 +188,8 @@ if OPT.views then
   end
   for _, lv in ipairs({ 15, 40, 60 }) do
     LVL = lv
-    local dl = chk('dungeons', X.dungeons) or {}
+    local dl = chk("dungeons", X.dungeons) or {}
+    for _, x in ipairs(chk("raids", X.dungeons, true) or {}) do dl[#dl + 1] = x end
     for _, row in ipairs(dl) do
       if row.open then
         local list = chk('dungeon', row.open) or {}

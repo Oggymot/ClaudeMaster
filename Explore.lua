@@ -1068,7 +1068,8 @@ local function fdjOrder()
   for n, d in pairs(F.DB) do if type(d) == 'table' and not d.questChainPage and not seen[n] then list[#list + 1] = n seen[n] = true end end
   return list, F
 end
-function X.dungeons()
+-- raids = true: jen raidy (vlastni zalozka), jinak jen dungeony
+function X.dungeons(raids)
   local list, F = fdjOrder()
   if not list then
     return { { text = '|cff9aa6b8Prehled dungeonu potrebuje addon DungeonJournal (ExehnTV) - nainstaluj ho a bude tady popis, vchod, bossove, loot a questy kazdeho dungeonu.|r' } }
@@ -1107,10 +1108,13 @@ function X.dungeons()
   local out = {}
   local head
   for _, r in ipairs(rows) do
+    if r.raid == (raids and true or false) then
     local h = r.raid and 'Raidy' or (r.fit and 'Dungeony pro tvuj level' or 'Ostatni dungeony')
     if h ~= head then out[#out + 1] = { head = h } head = h end
     out[#out + 1] = r.row
+    end
   end
+  if #out == 0 then out[1] = { text = raids and '|cff9aa6b8DungeonJournal nezna zadne raidy.|r' or '|cff9aa6b8Zadne dungeony.|r' } end
   return out
 end
 function X.dungeon(n)

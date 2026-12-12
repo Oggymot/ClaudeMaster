@@ -1328,13 +1328,16 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   local fDung = F(filter('Dungeony', 90, 'Dungeony', function() return ns.Explore.dungeons() end,
       'Prehled dungeonu z addonu DungeonJournal: pro tvuj level nahore, vchod, popis, questy (v logu / k vzeti / hotove) a bossove s lootem serazenym podle vylepseni pro tebe.'),
     'Dungeony pro tvuj level: vchod, questy a loot bossu podle prinosu pro tebe.')
+  local fRaid = F(filter('Raidy', 70, 'Raidy', function() return ns.Explore.dungeons(true) end,
+      'Raidy z addonu DungeonJournal (Onyxia, Hyjal, Barrow Deeps...): vchod, questy a bossove s lootem serazenym podle vylepseni pro tebe.'),
+    'Raidy: vchod, questy a loot bossu podle prinosu pro tebe.')
   local fGath = F(filter('Suroviny', 90, 'Suroviny', function() return ns.Explore.gather() end,
       'Byliny a rudy pobliz podle tveho skillu (Herbalism / Mining) a kde farmit materialy, ktere chybi do planu profese.'),
     'Byliny a rudy pobliz a kde farmit materialy do profese.')
   local CATS = {
     { key = 'quest', name = 'Questy', desc = 'Moje questy, kde levelit, questy pobliz a trasa.', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fLevel, fNear, fRoute } },
     { key = 'gear', name = 'Vybava', desc = 'Seznam prani, porovnani, sety, dropy a craft.', icon = 'Interface\\Icons\\INV_Chest_Chain_05', list = { fWish, fCmp, fSets, fDrops, fCraft } },
-    { key = 'world', name = 'Svet', desc = 'Dungeony a suroviny.', icon = 'Interface\\Icons\\INV_Misc_Map_01', list = { fDung, fGath } },
+    { key = 'world', name = 'Svet', desc = 'Dungeony, raidy a suroviny.', icon = 'Interface\\Icons\\INV_Misc_Map_01', list = { fDung, fRaid, fGath } },
   }
   local catBtns = {}
   local function selectCat(cat, menu)
