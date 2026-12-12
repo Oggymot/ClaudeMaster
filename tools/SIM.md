@@ -38,6 +38,7 @@ Report u kazdeho itemu pise, odkud ma staty: `[hra]`, `[sims]`, `[BEZ STATU]`.
 ```sh
 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB                       # vse, vypis doporuceni
 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --quiet               # jen FAIL / VAROVANI + souhrn
+lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --views --full ../forever-db/ForeverDB_Full   # smoke test Pruzkumniku (detaily bez chyb)
 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --class WARLOCK --spec destro --levels 40,60 --gear
 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --class MAGE --levels 60 --slot Hlava --top 15
 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --item 22267            # rozbor itemu: tooltip, staty, skore u vsech specu

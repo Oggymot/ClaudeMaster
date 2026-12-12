@@ -978,6 +978,21 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     r.arrow:SetSize(14, 14) r.arrow:SetPoint('RIGHT', -6, 0) r.arrow:SetVertexColor(1, 0.82, 0.3) r.arrow:Hide()
     r.hline = r:CreateTexture(nil, 'ARTWORK') r.hline:SetTexture(WHITE) r.hline:SetHeight(1)
     r.hline:SetPoint('BOTTOMLEFT', 0, 2) r.hline:SetPoint('BOTTOMRIGHT', 0, 2) r.hline:SetVertexColor(accent(0.3)) r.hline:Hide()
+    -- obrazek dungeonu (z DungeonJournalu) pod textem + ztmaveni, kulaty portret NPC / bosse
+    r.art = r:CreateTexture(nil, 'BACKGROUND', nil, 2) r.art:SetPoint('TOPLEFT', 1, -1) r.art:SetPoint('BOTTOMRIGHT', -1, 1) r.art:Hide()
+    r.artShade = r:CreateTexture(nil, 'BACKGROUND', nil, 3) r.artShade:SetAllPoints(r.art) r.artShade:Hide()
+    r.artShade:SetColorTexture(0, 0, 0, 0.45)
+    r.pRing = r:CreateTexture(nil, 'BORDER', nil, 2) r.pRing:Hide()
+    r.portrait = r:CreateTexture(nil, 'ARTWORK', nil, 2) r.portrait:Hide()
+    pcall(function()
+      local function mask(t)
+        local m = r:CreateMaskTexture()
+        m:SetTexture('Interface\\CharacterFrame\\TempPortraitAlphaMask', 'CLAMPTOBLACKADDITIVE', 'CLAMPTOBLACKADDITIVE')
+        m:SetAllPoints(t) t:AddMaskTexture(m)
+      end
+      mask(r.portrait) mask(r.pRing)
+      r.round = true
+    end)
     -- spojnice kroku postupu (svisla cara za ikonami)
     r.conn = r:CreateTexture(nil, 'BACKGROUND', nil, 2) r.conn:SetTexture(WHITE) r.conn:SetWidth(2)
     r.conn:SetVertexColor(accent(0.45)) r.conn:Hide()
@@ -1077,9 +1092,46 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     if l.bar then r.bar:SetWidth(math.max(2, (w - 2) * math.min(1, l.bar))) r.bar:Show() else r.bar:Hide() end
     r.arrow:SetShown(l.open ~= nil or l.run ~= nil)
     r.hline:Hide()
+    -- obrazek dungeonu jako pozadi karty (vyrez na sirku karty; obrazky DJ jsou cca 2:1)
+    local art = type(l.art) == 'table' and l.art
+    if art and r.art:SetTexture(art.file) ~= false then
+      local tc = art.tc or { 0, 1, 0, 1 }
+      local fw = (tc[2] - tc[1]) * 2
+      local fh = (tc[4] - tc[3])
+      local want = fw * h / math.max(1, w)
+      local cut = math.max(0, (fh - want) / 2)
+      r.art:SetTexCoord(tc[1], tc[2], tc[3] + cut * 0.7, tc[4] - cut * 1.3)
+      r.art:Show() r.artShade:Show() r.bg:Hide()
+      if not hero then
+        -- karta dungeonu jako v DJ: jen obrazek, zlaty nazev, popis dole
+        r.icon:Hide() r.iconBg:Hide()
+        r.title:SetFont(FONT, 15, '') r.title:SetTextColor(unpack(J.gold))
+        r.title:ClearAllPoints() r.title:SetPoint('TOPLEFT', 10, -8)
+        r.sub:ClearAllPoints() r.sub:SetPoint('BOTTOMLEFT', 10, 8)
+        local aw = math.max(40, w - 20 - rw - ((l.open or l.run) and 16 or 0))
+        r.title:SetWidth(aw) r.sub:SetWidth(w - 20 - r.right2:GetStringWidth() - 30)
+      end
+    else r.art:Hide() r.artShade:Hide() end
+    -- portret (displayID): nejdriv obrazek z DJ, jinak klient vykresli model; kulaty se zlatym ramem
+    r.portrait:Hide() r.pRing:Hide()
+    local did = tonumber(l.portrait)
+    if did then
+      local F = _G.ForeverDungeonJournal_NS
+      local ok = false
+      if F and F.SetBakedPortrait then local okp, res = pcall(F.SetBakedPortrait, r.portrait, did) ok = okp and res and true or false end
+      if not ok and SetPortraitTextureFromCreatureDisplayID then ok = pcall(SetPortraitTextureFromCreatureDisplayID, r.portrait, did) end
+      if ok then
+        r.portrait:SetTexCoord(0, 1, 0, 1)
+        r.portrait:ClearAllPoints() r.portrait:SetPoint('TOPLEFT', r.icon, -2, 2) r.portrait:SetPoint('BOTTOMRIGHT', r.icon, 2, -2)
+        r.pRing:ClearAllPoints() r.pRing:SetPoint('TOPLEFT', r.portrait, -2, 2) r.pRing:SetPoint('BOTTOMRIGHT', r.portrait, 2, -2)
+        r.pRing:SetColorTexture(J.edge[1], J.edge[2], J.edge[3], 1)
+        r.portrait:Show() r.icon:Hide()
+        if r.round then r.pRing:Show() r.iconBg:Hide() end
+      end
+    end
   end
   local function plainRow(r, w, h)
-    r:SetSize(w, h) r.l = nil r.conn:Hide()
+    r:SetSize(w, h) r.l = nil r.conn:Hide() r.art:Hide() r.artShade:Hide() r.portrait:Hide() r.pRing:Hide()
     r.p, r.link, r.tipText, r.open, r.run, r.keep = nil, nil, nil, nil, nil, nil
     r.icon:Hide() r.iconBg:Hide() r.sub:SetText('') r.right:SetText('') r.right2:SetText('') r.bar:Hide() r.bg:Hide()
     r.stripe:Hide() r.arrow:Hide() r.hline:Hide()
@@ -1092,7 +1144,9 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       local grid = P == left and mode == 'grid'
       local cols = grid and math.max(1, math.floor((cw + 6) / 330)) or 1
       local big = grid and cols > 1
-      local th = big and 58 or 40
+      local hasArt = false
+      for _, l in ipairs(list or {}) do if l.art and not l.hero then hasArt = true break end end
+      local th = big and (hasArt and 92 or 58) or 40
       local y, col, n, selY = 0, 0, 0, nil
       local sty, curCols, gap = nil, cols, 6
       local function newline() if col > 0 then y = y - th - gap col = 0 end end
@@ -1122,8 +1176,9 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
           r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', 0, y) y = y - hh - 4
         elseif l.hero then
           newline()
-          fill(r, l, cw, 62, false, false)
-          r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', 0, y) y = y - 68
+          local hh = l.art and 110 or 62
+          fill(r, l, cw, hh, false, false)
+          r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', 0, y) y = y - hh - 6
         else
           n = n + 1
           -- sloupce a vyska podle sekce: loot ve dvou sloupcich, postup a retez pres celou sirku

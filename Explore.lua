@@ -292,6 +292,22 @@ local function fdjSrc(id)
   return e, d and R().fdjPt(d.entrance)
 end
 X.fdjSrc = fdjSrc
+-- grafika z DungeonJournalu (kdyz je nainstalovany): obrazek dungeonu a portrety NPC / bossu.
+-- Nic se nekopiruje - jen odkaz na soubory, ktere DJ uz ma; bez DJ zustanou ikony.
+local function FDJns() return R() and R().FDJ and R().FDJ() or _G.ForeverDungeonJournal_NS end
+function X.dungeonArt(n)
+  local F = FDJns()
+  local a = F and type(F.DUNGEON_HOME_ART) == 'table' and F.DUNGEON_HOME_ART[n]
+  if type(a) ~= 'string' then return nil end
+  local tc = type(F.DUNGEON_HOME_TEXCOORD) == 'table' and F.DUNGEON_HOME_TEXCOORD[n]
+  return { file = a, tc = type(tc) == 'table' and tc or nil }
+end
+function X.npcDisplay(npc)
+  local F = FDJns()
+  local st = F and type(F.STATIC_DISPLAY_IDS) == 'table' and F.STATIC_DISPLAY_IDS
+  return st and tonumber(st[tonumber(npc) or 0]) or nil
+end
+local function bossDisplay(b) return type(b) == 'table' and (tonumber(b.displayID) or X.npcDisplay(b.npcID)) or nil end
 
 -- Crafty: recepty profesi z ForeverDB (SkillLineAbility) -> vyrobek podle jmena receptu (= jmeno itemu)
 local CRAFT_LINE = { [164] = 'Blacksmithing', [165] = 'Leatherworking', [197] = 'Tailoring', [202] = 'Engineering' }
@@ -342,6 +358,50 @@ local function craftIndex()
   return idx
 end
 X.craftIndex = craftIndex
+-- material receptu: jen v ForeverDB_Full (spell.reag). Full je velka (LoadOnDemand), proto se nacte jednou,
+-- vytahne se material craftovych receptu do male cache v ClaudeMasterAccount (podle verze Full) a Full se uvolni.
+local reagTried
+local function fullVersion()
+  local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+  local v = get and safe(pc(get, 'ForeverDB_Full', 'Version'))
+  return type(v) == 'string' and v ~= '' and v or nil
+end
+local function reagMap()
+  ClaudeMasterAccount = ClaudeMasterAccount or {}
+  local a = ClaudeMasterAccount
+  local old = type(a.reag) == 'table' and type(a.reag.map) == 'table' and a.reag.map or nil
+  local v = fullVersion()
+  if old and (not v or a.reag.ver == v) then return old end
+  if not v or reagTried or InCombatLockdown() then return old end
+  reagTried = true
+  local had = _G.ForeverDBFull ~= nil
+  if not had then
+    local load = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
+    local ok, loaded = pcall(load, 'ForeverDB_Full')
+    if not (ok and loaded) then return old end
+  end
+  local F = _G.ForeverDBFull
+  local sp = type(F) == 'table' and F.spell
+  if type(sp) ~= 'table' then return old end
+  local map = {}
+  for _, c in pairs(craftIndex()) do
+    local e = sp[c.spell]
+    if type(e) == 'table' and type(e.reag) == 'table' and not map[c.spell] then
+      local l = {}
+      for iid, n in pairs(e.reag) do l[#l + 1] = { tonumber(iid), tonumber(n) or 1 } end
+      table.sort(l, function(x, y) return x[2] > y[2] end)
+      map[c.spell] = l
+    end
+  end
+  a.reag = { ver = v, map = map }
+  if not had then _G.ForeverDBFull = nil collectgarbage('collect') end   -- uvolnit ~desitky MB
+  return map
+end
+X.reagMap = reagMap
+local function itemCount(id)
+  local f = (C_Item and C_Item.GetItemCount) or GetItemCount
+  return f and safeNum(pc(f, id, true)) or 0
+end
 -- recept jde ve hre ziskat (trener, vendor, quest, nebo drop z otevreneho obsahu)
 local function craftOpen(c)
   if not c.pat then return true end
@@ -454,7 +514,9 @@ function X.drops(done, slot)
         title = ('|c%s%s|r'):format(QCOL[e.q or 1] or 'ffffffff', e.name or ('#' .. r.id))
       end
       local cb = craftBest[slotOf(r.id) or '?']
+      local alt
       if cb and cb.pct >= r.pct - 0.01 then
+        alt = { id = cb.id, pct = cb.pct, better = cb.pct > r.pct + 0.01 }
         local cn = DB().item[cb.id] and DB().item[cb.id][1] or '?'
         title = title .. (' |cffffd100(craft %s)|r'):format(cb.pct > r.pct + 0.01 and 'lepsi' or 'stejny')
         sub = ('|cffffd100craft: %s +%d %%|r  |  '):format(cn, math.floor(cb.pct * 100 + 0.5)) .. sub
@@ -462,7 +524,7 @@ function X.drops(done, slot)
       out[#out + 1] = { icon = itemIcon(r.id), title = title,
         sub = sub,
         right = ('|cff40ff60+%d %%|r'):format(math.floor(r.pct * 100 + 0.5)), right2 = yd(d),
-        p = p, link = 'item:' .. r.id, open = function() return X.item(r.id) end }
+        p = p, link = 'item:' .. r.id, open = function() return X.item(r.id, alt) end }
     end
     if #out == 0 then out[1] = { text = '|cff9aa6b8Zadny drop pro tvuj level by pro tebe nebyl vylepsenim' .. (slot and (' (' .. slot .. ')') or '') .. '.|r' } end
     out[#out + 1] = missText(missing)
@@ -944,7 +1006,7 @@ local function qrow(qid, me, extra)
   local st = R().done(qid) and ' |cff40ff60(hotovo)|r' or (R().inLogSet()[qid] and ' |cff66ccff(v logu)|r' or '')
   if R().isPvP and R().isPvP(qid) then st = st .. ' |cffff5555PvP|r' end
   if R().classIcon then local ci = R().classIcon(qid, 12) if ci ~= '' then st = ' ' .. ci .. st end end
-  return { icon = ICON.quest, title = ('|cff9aa6b8[%d]|r %s%s'):format(info[2] or 0, info[1], st),
+  return { icon = ICON.quest, title = ('|cff9aa6b8[%d]|r %s%s'):format(info[2] or 0, info[1] or ('#' .. qid), st),
     sub = (extra and (extra .. ' - ') or '') .. (g and (R().npcName(g) .. (p and (', ' .. where(p)) or '')) or 'neznamy zadavatel'),
     right = v and R().valueText(v) or '', right2 = yd(d), p = p, link = 'quest:' .. qid, open = function() return X.quest(qid) end }
 end
@@ -1027,7 +1089,7 @@ function X.dungeons()
       icon = d.icon or 'Interface\\Icons\\INV_Misc_Bone_HumanSkull_01',
       title = ('|c%s%s|r |cff9aa6b8[%s]|r'):format(col, n, d.level or '?'),
       sub = (d.location or '') .. (#qtxt > 0 and (' - questy: ' .. table.concat(qtxt, ', ')) or ''),
-      right2 = yd(dd), p = p, tip = d.description, open = function() return X.dungeon(n) end } }
+      right2 = yd(dd), p = p, tip = d.description, art = X.dungeonArt(n), open = function() return X.dungeon(n) end } }
   end
   -- nahore dungeony pro tvuj level, pak podle levelu
   table.sort(rows, function(a, b) if a.fit ~= b.fit then return a.fit and true or false end return a.lo < b.lo end)
@@ -1047,7 +1109,7 @@ function X.dungeon(n)
   local L, me = lvl(), R().playerPos()
   local out = {}
   out[1] = { hero = true, icon = d.icon or 'Interface\\Icons\\INV_Misc_Bone_HumanSkull_01', title = '|cffffd200' .. n .. '|r',
-    sub = ('level %s - %s'):format(d.level or '?', d.location or '?'), tip = d.description }
+    sub = ('level %s - %s'):format(d.level or '?', d.location or '?'), tip = d.description, art = X.dungeonArt(n) }
   if type(d.description) == 'string' and d.description ~= '' then
     out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Book_09', title = d.description, sub = 'o dungeonu (najed mysi = cely text)' }
   end
@@ -1097,7 +1159,7 @@ function X.dungeon(n)
       out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Bone_HumanSkull_01',
         title = (b.name or '?') .. (bl and (' |cff9aa6b8[' .. bl .. ']|r') or ''),
         sub = ('%d itemu%s'):format(type(b.loot) == 'table' and #b.loot or 0, nup > 0 and (', |cff40ff60%d vylepseni|r'):format(nup) or ''),
-        right = best and pctText(best) or '', tip = b.description, open = function() return X.dungeonBoss(n, bi) end }
+        right = best and pctText(best) or '', tip = b.description, portrait = bossDisplay(b), open = function() return X.dungeonBoss(n, bi) end }
     end
   end
   return out, n
@@ -1108,7 +1170,8 @@ function X.dungeonBoss(n, bi)
   local b = type(d) == 'table' and type(d.bosses) == 'table' and d.bosses[bi]
   if type(b) ~= 'table' then return { { text = '|cff9aa6b8Boss nenalezen.|r' } }, '?' end
   local out = {}
-  out[1] = { hero = true, icon = 'Interface\\Icons\\INV_Misc_Bone_HumanSkull_01', title = '|cffffd200' .. (b.name or '?') .. '|r', sub = n, tip = b.description }
+  out[1] = { hero = true, icon = 'Interface\\Icons\\INV_Misc_Bone_HumanSkull_01', title = '|cffffd200' .. (b.name or '?') .. '|r', sub = n, tip = b.description,
+    portrait = bossDisplay(b), art = X.dungeonArt(n) }
   if type(b.description) == 'string' and b.description ~= '' then
     out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Book_09', title = b.description, sub = 'o bossovi (najed mysi = cely text)' }
   end
@@ -1201,7 +1264,7 @@ end
 local function spotRow(icon, key, me, label)
   local row = spotRow0(icon, key, me, label)
   local id = key:sub(1, 1) == 'c' and tonumber(key:sub(2))
-  if id then row.open = function() return X.npc(id) end end
+  if id then row.open = function() return X.npc(id) end row.portrait = X.npcDisplay(id) end
   return row
 end
 
@@ -1451,7 +1514,8 @@ function X.active()
   return out
 end
 
-function X.item(id)
+-- alt = { id, pct, better }: vyrobitelna alternativa ze seznamu Dropy (ukaze se v detailu)
+function X.item(id, alt)
   local D, out = DB(), {}
   local it = D.item[id]
   local fe, fp = fdjSrc(id)
@@ -1465,6 +1529,12 @@ function X.item(id)
     r.open, r.hero = nil, true
     out[1] = r
   end
+  if type(alt) == 'table' and alt.id then
+    out[#out + 1] = { head = alt.better and 'Lepsi alternativa: vyrobit' or 'Stejne dobra alternativa: vyrobit', style = 'loot' }
+    local ar = itemRow(alt.id, craftText(alt.id, true) or 'craft', me)
+    ar.right = ('|cff40ff60+%d %%|r'):format(math.floor((alt.pct or 0) * 100 + 0.5))
+    out[#out + 1] = ar
+  end
   if fe then
     out[#out + 1] = { head = 'Pada z bosse (DungeonJournal)' }
     out[#out + 1] = { icon = ICON.rare, title = (fe.trash and 'Trash (bezni mobove)' or fe.boss or '?') .. (fe.token and (' - token ' .. (fe.tokenName or ('#' .. fe.token))) or ''),
@@ -1475,7 +1545,12 @@ function X.item(id)
   if dl then
     out[#out + 1] = { head = 'Pada z' }
     local list = {}
-    for j = 1, #dl - 1, 2 do list[#list + 1] = { npc = dl[j], ch = dl[j + 1] } end
+    -- boss uz je vyse z DungeonJournalu (s dungeonem a vchodem) -> neopakovat ho s "neznama poloha"
+    local bossName = fe and not fe.trash and fe.boss and fe.boss:lower()
+    for j = 1, #dl - 1, 2 do
+      local nm = bossName and R().npcName('c' .. dl[j])
+      if not (nm and nm:lower() == bossName) then list[#list + 1] = { npc = dl[j], ch = dl[j + 1] } end
+    end
     table.sort(list, function(a, b) return a.ch > b.ch end)
     for k, e in ipairs(list) do
       if k > 10 then break end
@@ -1526,6 +1601,20 @@ function X.item(id)
         or cr.prof == 'Leatherworking' and 'LeatherWorking' or 'BlackSmithing'),
       title = craftText(id) or cr.prof, sub = cr.est and 'pozadovany skill je odhad z barev receptu' or 'pozadovany skill podle receptu',
       right = ahPrice(id) and ('|cffffd100AH ' .. coin(ahPrice(id)) .. '|r') or '' }
+    local rm = reagMap()
+    local rl = rm and rm[cr.spell]
+    if rl and rl[1] then
+      out[#out + 1] = { head = 'Potrebny material', style = 'loot' }
+      for _, e in ipairs(rl) do
+        local have = itemCount(e[1])
+        local ah = ahPrice(e[1])
+        local row = itemRow(e[1], ('potreba %d x%s'):format(e[2], ah and ('  |cffffd100AH ' .. coin(ah) .. '|r') or ''), me)
+        row.right = ('|c%s%d / %d|r'):format(have >= e[2] and 'ff40ff60' or 'ffff8855', have, e[2])
+        out[#out + 1] = row
+      end
+    elseif not fullVersion() then
+      out[#out + 1] = { text = '|cff9aa6b8Potrebny material ukaze addon ForeverDB_Full (neni nainstalovany).|r' }
+    end
     if cr.pat and D.item[cr.pat] then
       out[#out + 1] = { icon = itemIcon(cr.pat), title = itemName(cr.pat), sub = 'recept - klik = kde ho sehnat',
         open = function() return X.item(cr.pat) end }
@@ -1584,7 +1673,7 @@ function X.npc(id)
   local lv = n[3] and ((n[4] and n[4] ~= n[3]) and (n[3] .. '-' .. n[4]) or tostring(n[3])) or '?'
   local typ = D.ctype and D.ctype[id] and D.ctype[id][1]
   out[#out + 1] = { hero = true, icon = ICON.npc, title = ('|cff66ccff%s|r |cff9aa6b8[%s]|r%s'):format(n[1], lv, RANK[n[5] or 0] and (' ' .. RANK[n[5]]) or ''),
-    sub = (n[2] and ('<' .. n[2] .. '>  ') or '') .. (typ and typ ~= 'Not specified' and typ or '') }
+    sub = (n[2] and ('<' .. n[2] .. '>  ') or '') .. (typ and typ ~= 'Not specified' and typ or ''), portrait = X.npcDisplay(id) }
   -- boj: databaze (classic) + co se addon naucil
   local fight = {}
   local desc = rec and not rec.fdbOnly and MD.describe(rec)

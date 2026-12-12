@@ -17,6 +17,8 @@
 --     --faction F     Alliance (vychozi) / Horde
 --     --gear          vypsat i simulovane vybaveni postavy na kazdem levelu
 --     --quiet         jen FAIL / VAROVANI radky a souhrn
+--     --views         smoke test Pruzkumniku: vsechny dungeony / bossove, questy, itemy, NPC (detailni seznamy) bez chyb
+--     --full DIR      s --views: ForeverDB_Full (material receptu v detailu craftu)
 -- Exit kod 1 = aspon jeden FAIL (nedostupny item doporucen).
 local OPT = { cm = '.', fdj = '/mnt/project-files/fixtures/ForeverDungeonJournal',
   sims = '/mnt/project-files/fixtures/sim/wowsims_items.lua', top = '8', levels = '10,20,30,40,50,55,58,60' }
@@ -25,7 +27,7 @@ do
   while arg[i] do
     local k = arg[i]:match('^%-%-(.+)$')
     assert(k, 'neznamy argument ' .. arg[i])
-    if k == 'gear' or k == 'quiet' then OPT[k] = true i = i + 1
+    if k == 'gear' or k == 'quiet' or k == 'views' then OPT[k] = true i = i + 1
     else OPT[k] = arg[i + 1] i = i + 2 end
   end
 end
@@ -122,10 +124,12 @@ do
   local FDJ = {}
   for _, f in ipairs({ 'Core/Bootstrap.lua', 'Localization/Content_NewDungeons.lua', 'Data/Dungeons.lua', 'Data/SharedLoot.lua',
     'Data/DungeonEntrances.lua', 'Data/Bosses.lua', 'Data/QuestMaps.lua', 'Data/QuestChains.lua', 'Data/QuestRewards.lua',
-    'Data/QuestShareability.lua', 'Data/QuestUpdates.lua', 'Data/Breadcrumbs.lua', 'Data/DungeonAliases.lua', 'Systems/Raids.lua' }) do
+    'Data/QuestShareability.lua', 'Data/QuestUpdates.lua', 'Data/Breadcrumbs.lua', 'Data/DungeonAliases.lua', 'Systems/Raids.lua',
+    'UI/ThemeData.lua?', 'Systems/BakedPortraits.lua?' }) do   -- ? = volitelne (obrazky dungeonu, portrety)
+    local opt = f:sub(-1) == '?' f = f:gsub('%?$', '')
     local c = loadfile(OPT.fdj .. '/' .. f)
     if c then local ok, e = pcall(c, 'ForeverDungeonJournal', FDJ) if not ok then print('FDJ chyba', f, e) end
-    else print('FDJ chybi soubor', f) end
+    elseif not opt then print('FDJ chybi soubor', f) end
   end
   assert(ForeverDungeonJournal_NS and ForeverDungeonJournal_NS.DB, 'DJ se nenacetl')
 end
@@ -156,6 +160,56 @@ for id, e in pairs(R.fdjLoot() or {}) do
   end
 end
 ORACLE.init(D, R, X)
+
+-- smoke test detailnich seznamu Pruzkumniku (--views)
+if OPT.views then
+  CLASS_ICON_TCOORDS = {} C_Map = {}   -- stuby (jinak vraci tabulku S)
+  if OPT.full then
+    C_AddOns = { GetAddOnMetadata = function(a) return a == 'ForeverDB_Full' and 'sim' or nil end,
+      LoadAddOn = function(a)
+        if a ~= 'ForeverDB_Full' then return false end
+        for f in io.popen('ls ' .. OPT.full):lines() do if f:match('%.lua$') then assert(loadfile(OPT.full .. '/' .. f))() end end
+        return true
+      end }
+    -- jmena receptu (craftIndex) bere hra z GetSpellInfo -> tady z ForeverDB_Full
+    C_AddOns.LoadAddOn('ForeverDB_Full')
+    C_Spell = { GetSpellName = function(sp) local e = ForeverDBFull.spell[sp] return e and e.n end }
+  end
+  local nOk, nErr, nRows, seen = 0, 0, 0, {}
+  local function chk(what, f, ...)
+    local ok, list = pcall(f, ...)
+    if not ok then nErr = nErr + 1 print('CHYBA ' .. what .. ': ' .. tostring(list)) return nil end
+    for _, l in ipairs(type(list) == 'table' and list or {}) do
+      nRows = nRows + 1
+      for k, v in pairs(l) do seen[k] = (seen[k] or 0) + 1 end
+    end
+    nOk = nOk + 1
+    return list
+  end
+  for _, lv in ipairs({ 15, 40, 60 }) do
+    LVL = lv
+    local dl = chk('dungeons', X.dungeons) or {}
+    for _, row in ipairs(dl) do
+      if row.open then
+        local list = chk('dungeon', row.open) or {}
+        for _, b in ipairs(list) do if b.open then chk('boss/quest', b.open) end end
+      end
+    end
+  end
+  local n = 0
+  for qid in pairs(D.quest) do n = n + 1 if n > 400 then break end chk('quest ' .. qid, X.quest, qid) end
+  n = 0
+  for id in pairs(X.craftIndex()) do n = n + 1 if n > 300 then break end chk('craft item ' .. id, X.item, id, { id = id, pct = 0.5, better = true }) end
+  n = 0
+  for id in pairs(D.item) do n = n + 1 if n > 300 then break end chk('item ' .. id, X.item, id) end
+  n = 0
+  for id in pairs(D.npc) do n = n + 1 if n > 300 then break end chk('npc ' .. id, X.npc, id) end
+  local rm = X.reagMap and X.reagMap()
+  local nr = 0 for _ in pairs(rm or {}) do nr = nr + 1 end
+  print(('VIEWS: %d seznamu ok, %d chyb, %d radku; art %d, portrait %d, style %d; recepty s materialem %d')
+    :format(nOk, nErr, nRows, seen.art or 0, seen.portrait or 0, seen.style or 0, nr))
+  os.exit(nErr > 0 and 1 or 0)
+end
 
 ------------------------------------------------------------------------------------------
 -- Simulace

@@ -127,7 +127,7 @@ function MD.buildCache()
   local function zoneMap(m)
     if cont[m] == nil then
       local i = C_Map and C_Map.GetMapInfo and pc(C_Map.GetMapInfo, m)
-      local t = type(i) == 'table' and safeNum(i.mapType)
+      local t = type(i) == 'table' and safeNum(i.mapType) or nil
       cont[m] = (t ~= nil and t <= 2)   -- svet / kontinent: neurcuje zonu
     end
     return not cont[m]
