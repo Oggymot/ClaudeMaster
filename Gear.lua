@@ -96,6 +96,9 @@ function G.weightsFor(s, lvl)
       else w[k] = v[1] * math.max(0.6, lvl / 45) end
     elseif type(v) == 'number' then w[k] = v end
   end
+  -- Forever haste (utok i kouzla) a "expertise" (mene dodge/parry): odhad z critu / hitu specu, pokud nejsou zadane
+  if w.haste == nil then w.haste = 0.8 * math.max(w.crit or 0, w.spcrit or 0) end
+  if w.expertise == nil then w.expertise = 0.9 * (w.hit or 0) end
   wCache[s .. lvl] = w
   return w
 end
@@ -137,6 +140,13 @@ local function parseLine(t, st)
   if rap then st.rap = (st.rap or 0) + num(rap) return end
   local ap0 = t:match('^Equip: %+(%d+) [Aa]ttack [Pp]ower')
   if ap0 and not t:find('when fighting') then st.ap = (st.ap or 0) + num(ap0) return end
+  -- WoW Forever vlastni staty (tooltipy z /cm tipy): haste a "expertise"
+  local ha = t:match('attack speed and casting speed by (%d+%.?%d*)')
+  if ha then st.haste = (st.haste or 0) + num(ha) return end
+  local ex = t:match('chance to be Dodged or Parried by (%d+%.?%d*)')
+  if ex then st.expertise = (st.expertise or 0) + num(ex) return end
+  local bv = t:match('[Bb]lock [Vv]alue of your shield by (%d+)')
+  if bv then st.block = (st.block or 0) + num(bv) return end
   local def0 = t:match('Increased Defense %+(%d+)')
   if def0 then st.def = (st.def or 0) + num(def0) return end
   local pen0 = t:match('magical resistances of your spell targets by (%d+)')
@@ -149,19 +159,19 @@ local function parseLine(t, st)
   local sch
   sch, v = t:match('damage done by (%a+) spells and effects by up to (%d+)')
   if sch and SCHOOL[sch] then st[SCHOOL[sch]] = (st[SCHOOL[sch]] or 0) + num(v) return end
-  v = t:match('critical strike with spells by (%d+)') if v then st.spcrit = (st.spcrit or 0) + num(v) return end
-  v = t:match('critical strike by (%d+)') if v then st.crit = (st.crit or 0) + num(v) return end
-  v = t:match('chance to hit with spells by (%d+)') if v then st.sphit = (st.sphit or 0) + num(v) return end
-  v = t:match('chance to hit with all spells and attacks by (%d+)')
+  v = t:match('critical strike with spells by (%d+%.?%d*)') if v then st.spcrit = (st.spcrit or 0) + num(v) return end
+  v = t:match('critical strike by (%d+%.?%d*)') if v then st.crit = (st.crit or 0) + num(v) return end
+  v = t:match('chance to hit with spells by (%d+%.?%d*)') if v then st.sphit = (st.sphit or 0) + num(v) return end
+  v = t:match('chance to hit with all spells and attacks by (%d+%.?%d*)')
   if v then st.hit = (st.hit or 0) + num(v) st.sphit = (st.sphit or 0) + num(v) return end
-  v = t:match('chance to hit by (%d+)') if v then st.hit = (st.hit or 0) + num(v) return end
+  v = t:match('chance to hit by (%d+%.?%d*)') if v then st.hit = (st.hit or 0) + num(v) return end
   v = t:match('[Aa]ttack [Pp]ower by (%d+)') if v then st.ap = (st.ap or 0) + num(v) return end
   v = t:match('Restores (%d+) [Mm]ana per 5') if v then st.mp5 = (st.mp5 or 0) + num(v) return end
   v = t:match('Restores (%d+) [Hh]ealth per 5') if v then st.hp5 = (st.hp5 or 0) + num(v) return end
   v = t:match('[Dd]efense by (%d+)') if v then st.def = (st.def or 0) + num(v) return end
-  v = t:match('dodge an attack by (%d+)') if v then st.dodge = (st.dodge or 0) + num(v) return end
-  v = t:match('parry an attack by (%d+)') if v then st.parry = (st.parry or 0) + num(v) return end
-  v = t:match('block attacks with a shield by (%d+)') if v then st.blockpct = (st.blockpct or 0) + num(v) return end
+  v = t:match('[Dd]odge an attack by (%d+%.?%d*)') if v then st.dodge = (st.dodge or 0) + num(v) return end
+  v = t:match('[Pp]arry an attack by (%d+%.?%d*)') if v then st.parry = (st.parry or 0) + num(v) return end
+  v = t:match('block attacks with a shield by (%d+%.?%d*)') if v then st.blockpct = (st.blockpct or 0) + num(v) return end
   v = t:match('pierce (%d+) [Mm]agical [Rr]esistance') or t:match('[Ss]pell [Pp]enetration by (%d+)')
   if v then st.sppen = (st.sppen or 0) + num(v) return end
   v = t:match('[Ss]pell [Dd]amage by up to (%d+)') or t:match('[Ss]pell [Pp]ower by (%d+)')

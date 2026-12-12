@@ -168,9 +168,9 @@ local OUT = {}
 local function say(s) if not OPT.quiet then print(s) end end
 local function name(id)
   local it = D.item[id]
-  if it then return it[1] end
+  if it and it[1] then return it[1] end
   local e = R.fdjLoot()[id]
-  return e and e.name or ('#' .. id)
+  return e and e.name or TIPS.name(id) or ('#' .. id)
 end
 local function req(id) local it = D.item[id] return it and (X.effReq(it) or 0) or 0 end
 local function ids(out)

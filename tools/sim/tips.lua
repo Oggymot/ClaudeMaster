@@ -150,6 +150,12 @@ function M.get(id, lvl)
   return { id = id, lines = out }
 end
 
+-- jmeno z prvniho radku tooltipu (itemy, ktere ForeverDB nezna)
+function M.name(id)
+  local d = M.get(id, 60)
+  return d and d.lines[1] and d.lines[1].leftText or nil
+end
+
 -- Equip:/Use: radky, kterym Gear.parse nerozumi (fl.unk) - pro report
 function M.unknownLines(id, G)
   local d = M.get(id, 60)
