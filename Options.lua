@@ -1015,7 +1015,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   end
   -- sty: nil = karta, 'steps' = casova osa postupu, 'chain' = kompaktni seznam retezu, 'loot' = karta itemu (ramecek v barve kvality)
   -- edge: 'first' / 'last' / 'only' = kde konci spojnice kroku
-  local function fill(r, l, w, h, big, sel, sty, edge)
+  local function fill(r, l, w, h, big, sel, sty, edge, stack)
     r.kind = 'item' r.l = l r:SetSize(w, h)
     r.p, r.link, r.tipText, r.open, r.run = l.p, l.link, l.tip, l.open, l.run
     local hero = l.hero
@@ -1066,6 +1066,12 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     r.right:SetPoint('TOPRIGHT', ro, hero and -10 or (compact and -4 or -6)) r.right2:SetPoint('BOTTOMRIGHT', ro, hero and 9 or (compact and 4 or 6))
     local rw = math.max(r.right:GetStringWidth(), r.right2:GetStringWidth())
     local tw = math.max(40, w - tx - rw - 12 - ((l.open or l.run) and 16 or 0))
+    if stack then
+      -- uzky seznam: nazev a popis pres celou sirku, XP / vylepseni na treti radce (nic se neprekryva)
+      r.right:ClearAllPoints() r.right:SetPoint('BOTTOMLEFT', tx, 6) r.right:SetJustifyH('LEFT')
+      tw = math.max(40, w - tx - 8 - ((l.open or l.run) and 16 or 0))
+      r.right:SetWidth(math.max(40, tw - r.right2:GetStringWidth() - 6)) r.right:SetWordWrap(false)
+    else r.right:SetJustifyH('RIGHT') r.right:SetWidth(0) end
     r.title:SetWidth(tw) r.sub:SetWidth(tw)
     if lines > 1 then r.sub:SetHeight(26) else r.sub:SetHeight(12) end
     if l.bar then r.bar:SetWidth(math.max(2, (w - 2) * math.min(1, l.bar))) r.bar:Show() else r.bar:Hide() end
@@ -1123,7 +1129,8 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
           -- sloupce a vyska podle sekce: loot ve dvou sloupcich, postup a retez pres celou sirku
           local c2 = grid and cols or ((sty == 'loot' and cw >= 420) and 2 or 1)
           if c2 ~= curCols then newline() curCols = c2 end
-          if not grid then th = (sty == 'steps' and 46) or (sty == 'chain' and 32) or (sty == 'loot' and 44) or 40 end
+          local stack = not grid and not sty and cw < 430
+          if not grid then th = (sty == 'steps' and 46) or (sty == 'chain' and 32) or (sty == 'loot' and 44) or (stack and 54) or 40 end
           gap = (sty == 'steps' and 0) or (sty == 'chain' and 2) or 6
           local tw = math.floor((cw - (c2 - 1) * 6) / c2)
           local edge
@@ -1134,7 +1141,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
             edge = (f1 and l1) and 'only' or (f1 and 'first') or (l1 and 'last') or nil
           end
           local sel = P == left and mode == 'split' and l == P.sel
-          fill(r, l, tw, th, big, sel, sty, edge)
+          fill(r, l, tw, th, big, sel, sty, edge, stack)
           if sel then selY = y end
           r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', col * (tw + 6), y)
           col = col + 1
