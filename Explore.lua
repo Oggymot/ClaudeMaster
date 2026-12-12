@@ -298,6 +298,12 @@ local function FDJns() return R() and R().FDJ and R().FDJ() or _G.ForeverDungeon
 function X.dungeonArt(n)
   local F = FDJns()
   local a = F and type(F.DUNGEON_HOME_ART) == 'table' and F.DUNGEON_HOME_ART[n]
+  if type(a) ~= 'string' and F and type(F.RAIDS) == 'table' then   -- raidy maji obrazek v definici raidu
+    local d = type(F.DB) == 'table' and F.DB[n]
+    for _, rd in ipairs(F.RAIDS) do
+      if type(rd) == 'table' and (rd.page == n or (type(d) == 'table' and d.raidKey and rd.key == d.raidKey)) then a = rd.art break end
+    end
+  end
   if type(a) ~= 'string' then return nil end
   local tc = type(F.DUNGEON_HOME_TEXCOORD) == 'table' and F.DUNGEON_HOME_TEXCOORD[n]
   return { file = a, tc = type(tc) == 'table' and tc or nil }
@@ -1085,18 +1091,23 @@ function X.dungeons()
     if nlog > 0 then qtxt[#qtxt + 1] = ('|cff66ccff%d v logu|r'):format(nlog) end
     if nq > 0 then qtxt[#qtxt + 1] = ('%d k vzeti'):format(nq) end
     if ndone > 0 then qtxt[#qtxt + 1] = ('|cff808080%d hotovo|r'):format(ndone) end
-    rows[#rows + 1] = { n = n, lo = lo or 0, fit = fit, row = {
+    rows[#rows + 1] = { n = n, lo = lo or 0, fit = fit, raid = d.raidPage and true or false, row = {
       icon = d.icon or 'Interface\\Icons\\INV_Misc_Bone_HumanSkull_01',
       title = ('|c%s%s|r |cff9aa6b8[%s]|r'):format(col, n, d.level or '?'),
       sub = (d.location or '') .. (#qtxt > 0 and (' - questy: ' .. table.concat(qtxt, ', ')) or ''),
       right2 = yd(dd), p = p, tip = d.description, art = X.dungeonArt(n), open = function() return X.dungeon(n) end } }
   end
   -- nahore dungeony pro tvuj level, pak podle levelu
-  table.sort(rows, function(a, b) if a.fit ~= b.fit then return a.fit and true or false end return a.lo < b.lo end)
+  -- raidy zvlast na konci
+  table.sort(rows, function(a, b)
+    if a.raid ~= b.raid then return b.raid end
+    if a.fit ~= b.fit then return a.fit and true or false end
+    return a.lo < b.lo
+  end)
   local out = {}
   local head
   for _, r in ipairs(rows) do
-    local h = r.fit and 'Pro tvuj level' or 'Ostatni'
+    local h = r.raid and 'Raidy' or (r.fit and 'Dungeony pro tvuj level' or 'Ostatni dungeony')
     if h ~= head then out[#out + 1] = { head = h } head = h end
     out[#out + 1] = r.row
   end
