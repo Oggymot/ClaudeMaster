@@ -292,9 +292,12 @@ function G.parse(data)
   end
   -- caster item s obecnym "chance to hit by 1%" (napr. Spellweaver's Turban): hit je pro kouzla,
   -- jinak by ho caster (vaha jen sphit) nepocital vubec a kus by vypadal hur, nez je
-  if st.hit and not st.sphit and (st.sp or st.heal or st.shadowsp or st.firesp or st.frostsp or st.arcanesp
-      or st.natsp or st.holysp) and not (st.str or st.agi or st.ap) then
-    st.sphit, st.hit = st.hit, nil
+  local caster = (st.sp or st.heal or st.shadowsp or st.firesp or st.frostsp or st.arcanesp or st.natsp or st.holysp)
+    and not (st.str or st.agi or st.ap)
+  if caster and st.hit and not st.sphit then st.sphit, st.hit = st.hit, nil end
+  -- totez u setovych bonusu caster setu ("(2) Set: Improves your chance to hit by 1.0%." u Demonheart)
+  if caster and set then
+    for _, b in ipairs(set.b) do if b.st.hit and not b.st.sphit then b.st.sphit, b.st.hit = b.st.hit, nil end end
   end
   if set and #set.b > 0 then
     -- aktivni bonusy bez znameho prahu: bonusy jsou v tooltipu serazene podle prahu -> odzadu:
@@ -460,6 +463,23 @@ local function setCounts(eq)
   for _, e in pairs(eq) do if e.set then c[e.set.name] = (c[e.set.name] or 0) + 1 end end
   return c
 end
+-- hodnota setu pri N nasazenych kusech: aktivni bonusy cele + budouci bonusy (prah > N) pomerne N/prah
+-- se slevou SET_FUTURE (dalsi kusy jeste nemas) -> kus noveho setu (Forever T1) ma cenu i pred 2. kusem a
+-- odebrani kusu nasazeneho setu stoji aktivni i rozpracovane bonusy (pozadavek: nasazene sety vs budouci zmeny)
+local SET_FUTURE = 0.5
+G.SET_FUTURE = SET_FUTURE
+local function setValue(set, n, w)
+  local v = 0
+  if n <= 0 then return 0 end
+  for _, b in ipairs(set and set.b or {}) do
+    if b.th then
+      local x = G.score(b.st, w)
+      if b.th <= n then v = v + x else v = v + x * (n / b.th) * SET_FUTURE end
+    end
+  end
+  return v
+end
+G.setValue = setValue
 -- zisk / ztrata setovych bonusu, kdyz novy item nahradi item ve slotu: +novemu, +staremu
 local function setDelta(st, eq, slot, w)
   local ns0 = SETOF[st]
@@ -468,11 +488,11 @@ local function setDelta(st, eq, slot, w)
   local gain, loss = 0, 0
   if ns0 and not (old and old.name == ns0.name) then
     local c = cnt[ns0.name] or 0
-    gain = setBonus(ns0, c, c + 1, w)
+    gain = setValue(ns0, c + 1, w) - setValue(ns0, c, w)
   end
   if old and not (ns0 and ns0.name == old.name) then
     local c = cnt[old.name] or 0
-    loss = setBonus(old, c - 1, c, w)
+    loss = setValue(old, c, w) - setValue(old, c - 1, w)
   end
   return gain, loss
 end
@@ -802,9 +822,15 @@ function G.myTip(tt, link, st, blocked, req, fl, sellWhy)
   if fl.unk then tags[#tags + 1] = '|cff9aa6b8+ efekt nespocitan|r' end
   -- setove bonusy, ktere by se ziskaly / ztratily
   if slot then
-    local g, l = setDelta(st, equipped(), slot)
-    if g > 0 then tags[#tags + 1] = '|cff40ff60vc. setoveho bonusu|r' end
-    if l > 0 then tags[#tags + 1] = '|cffff6060prijdes o setovy bonus|r' end
+    local eqn = equipped()
+    local g, l = setDelta(st, eqn, slot)
+    local ns1, old1, cnt1 = SETOF[st], eqn[slot] and eqn[slot].set, setCounts(eqn)
+    local now = ns1 and not (old1 and old1.name == ns1.name) and setBonus(ns1, cnt1[ns1.name] or 0, (cnt1[ns1.name] or 0) + 1) or 0
+    local lost = old1 and not (ns1 and ns1.name == old1.name) and setBonus(old1, (cnt1[old1.name] or 0) - 1, cnt1[old1.name] or 0) or 0
+    if now > 0 then tags[#tags + 1] = '|cff40ff60vc. setoveho bonusu|r'
+    elseif g > 0 then tags[#tags + 1] = '|cff40ff60krok k setovemu bonusu|r' end
+    if lost > 0 then tags[#tags + 1] = '|cffff6060prijdes o setovy bonus|r'
+    elseif l > 0 then tags[#tags + 1] = '|cffff8855rozbijes rozpracovany set|r' end
   end
   if #tags > 0 then txt = txt .. ' |cff667080(|r' .. table.concat(tags, '|cff667080, |r') .. '|cff667080)|r' end
   tt:AddLine(txt)

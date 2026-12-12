@@ -151,4 +151,14 @@ check('Forever haste', p1('Equip: Increases your attack speed and casting speed 
 check('Forever expertise', p1('Equip: Reduces chance to be Dodged or Parried by 1.0%.').expertise == 1)
 check('Forever Dodge capital', p1('Equip: Increases your chance to Dodge an attack by 1.0%.').dodge == 1)
 check('Block Value', p1('Equip: Increases the Block Value of your shield by 20.').block == 20)
+-- 13) sety: aktivni bonusy cele, budouci pomerne (n/prah * SET_FUTURE)
+do
+  local set = { name = 'T', b = { { th = 2, st = { sp = 10 } }, { th = 4, st = { sp = 20 } } } }
+  local w = { sp = 1 }
+  local f = G.SET_FUTURE
+  check('set value 0 pieces', G.setValue(set, 0, w) == 0)
+  check('set value 1 piece (future)', math.abs(G.setValue(set, 1, w) - (10 * 0.5 * f + 20 * 0.25 * f)) < 1e-9, G.setValue(set, 1, w))
+  check('set value 2 pieces', math.abs(G.setValue(set, 2, w) - (10 + 20 * 0.5 * f)) < 1e-9)
+  check('set value 4 pieces', G.setValue(set, 4, w) == 30)
+end
 print(fails == 0 and 'ALL OK' or (fails .. ' FAILED'))
