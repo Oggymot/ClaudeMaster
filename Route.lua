@@ -858,7 +858,7 @@ function R.valueTip(v)
   for _, it in ipairs(v.items) do
     t[#t + 1] = ('%s %s%s'):format(it.kind == 'choice' and 'na vyber:' or 'odmena:', it.link,
       it.pct and (it.pct > 0.03 and (' |cff40ff60+%d %%|r'):format(math.floor(it.pct * 100 + 0.5))
-        or (' |cff888888%d %%|r'):format(math.floor(it.pct * 100 - 0.5))) or '')
+        or (' |cff888888%d %%|r'):format(math.floor(it.pct * 100 + 0.5))) or '')
   end
   return table.concat(t, '\n')
 end
@@ -1889,7 +1889,7 @@ local function richTip(tt)
     end
     for _, it in ipairs(v.items or {}) do
       local pct = it.pct and (it.pct > 0.03 and (' |cff40ff60+%d %%|r'):format(math.floor(it.pct * 100 + 0.5))
-        or (' |cff888888%d %%|r'):format(math.floor(it.pct * 100 - 0.5))) or ''
+        or (' |cff888888%d %%|r'):format(math.floor(it.pct * 100 + 0.5))) or ''
       G:AddDoubleLine(it.kind == 'choice' and 'Na vyber' or 'Odmena', it.link .. pct, 0.55, 0.6, 0.7, 1, 1, 1)
     end
   end

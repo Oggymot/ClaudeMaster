@@ -161,4 +161,18 @@ do
   check('set value 2 pieces', math.abs(G.setValue(set, 2, w) - (10 + 20 * 0.5 * f)) < 1e-9)
   check('set value 4 pieces', G.setValue(set, 4, w) == 30)
 end
+-- 14) trinket bez statu pro spec: ne "-101 %", ale "nic pro tvuj spec" / "situacni efekt"
+do
+  local icon = item('Vilebranch Icon', 'INVTYPE_TRINKET', { 'Trinket', 'Equip: Increases damage and healing done by magical spells and effects by up to 15.' })
+  local clasp = item('Postal Clasp', 'INVTYPE_TRINKET', { 'Trinket', '+10 Frost Resistance', 'Equip: Increases running and swimming speed by 5%.' })
+  setup('WARLOCK', 'destro', { [13] = icon, [14] = icon })
+  local lines = {}
+  local tt = { AddLine = function(_, t) lines[#lines + 1] = t end }
+  local st2, bl, rq, fl = G.parse(td(clasp))
+  G.myTip(tt, clasp, st2, bl, rq, fl)
+  local all = table.concat(lines, ' ')
+  check('no -101 %', not all:find('%-101') and not all:find('%-100'), all)
+  check('situational text', all:find('situacni') ~= nil, all)
+  check('rounding -12.3 -> -12', math.floor(-0.123 * 100 + 0.5) == -12)
+end
 print(fails == 0 and 'ALL OK' or (fails .. ' FAILED'))

@@ -796,7 +796,7 @@ function G.altUps(link, st, req, fl)
 end
 -- jeden radek: sipka + % vs nasazeny | ostatni specy | set | prodat
 function G.myTip(tt, link, st, blocked, req, fl, sellWhy)
-  local pct, oldLink, slot, _, _, partner = G.compare(link, st)
+  local pct, oldLink, slot, newV, _, partner = G.compare(link, st)
   local isGear = equipLocOf(link) and SLOTS[equipLocOf(link)]
   if not pct then
     if isGear and fl.unk then tt:AddLine('|cff9aa6b8CM: efekt (proc / Use) nelze spocitat|r') end
@@ -809,11 +809,16 @@ function G.myTip(tt, link, st, blocked, req, fl, sellWhy)
   if blocked then
     tt:AddLine('|cff888888CM: tohle nosit neumis|r')
     return sellWhy
+  elseif (newV or 1) <= 0 then
+    -- zadny stat, ktery tvuj spec ceni (trinket jen s Use: efektem, odolnosti...): ne "-100 %" (driv -101 % zaokrouhlenim)
+    tt:AddLine(fl.unk and '|cff9aa6b8CM: jen situacni efekt (Use / proc), staty pro tvuj spec zadne|r'
+      or ('|cff9aa6b8CM: nic pro tvuj spec (vs %s)|r'):format(oldName))
+    return sellWhy
   elseif pct > 0.02 then
     txt = ('%s |cff40ff60+%d %%|r |cff9aa6b8vs %s|r'):format(UP, math.floor(pct * 100 + 0.5), oldName)
     if req and req > lvl then txt = txt .. (' |cffffcc00(od lvl %d)|r'):format(req) end
   elseif pct < -0.02 then
-    txt = ('%s |cffff6060%d %%|r |cff9aa6b8vs %s|r'):format(DOWN, math.floor(pct * 100 - 0.5), oldName)
+    txt = ('%s |cffff6060%d %%|r |cff9aa6b8vs %s|r'):format(DOWN, math.floor(pct * 100 + 0.5), oldName)
   else
     txt = '|cff9aa6b8= stejne jako ' .. oldName .. '|r'
   end
@@ -1056,7 +1061,7 @@ function G.upgrades(force)
             sell = fl.classes and ('jen pro: ' .. fl.classes) or 'tvoje trida to nosit neumi'
           elseif not why and pct <= 0.02 and not fl.unk then
             if old and old > 0 and new < old * 0.15 then sell = ('pro %s skoro bez uzitku (spatne staty)'):format(specLabel)
-            elseif pct < -0.02 then sell = ('horsi nez %s (%d %%)'):format(oldName, math.floor(pct * 100 - 0.5))
+            elseif pct < -0.02 then sell = ('horsi nez %s (%d %%)'):format(oldName, math.floor(pct * 100 + 0.5))
             else sell = 'stejne jako ' .. oldName end
           end
         end
@@ -2114,7 +2119,7 @@ local function onRoll(rollID, attempt)
         oldLink and oldLink:match('%[(.-)%]') or 'prazdny slot')
       if req and req > lvl then txt = txt .. (' |cffffcc00(od lvl %d)|r'):format(req) end
     elseif pct then
-      txt = ('%s |cffff6060%d %%|r - Greed'):format(DOWN, math.floor(pct * 100 - 0.5))
+      txt = ('%s |cffff6060%d %%|r - Greed'):format(DOWN, math.floor(pct * 100 + 0.5))
     else txt = '|cff888888uz to mas - Greed|r' end
     -- parta s addonem: komu jinemu je to vylepsenim
     local ok, ups = pcall(G.peerUps, link, st, req, fl or {})
