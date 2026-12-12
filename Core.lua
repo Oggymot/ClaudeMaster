@@ -454,36 +454,60 @@ end
 -- Klavesove zkratky (z akcnich listu, mimo boj)
 ------------------------------------------------------------------------------------------
 ns.binds = {}
-local function slotBinding(slot)
-  local cmd
-  if slot <= 12 then cmd = 'ACTIONBUTTON' .. slot
-  elseif slot >= 25 and slot <= 36 then cmd = 'MULTIACTIONBAR3BUTTON' .. (slot - 24)
-  elseif slot >= 37 and slot <= 48 then cmd = 'MULTIACTIONBAR4BUTTON' .. (slot - 36)
-  elseif slot >= 49 and slot <= 60 then cmd = 'MULTIACTIONBAR2BUTTON' .. (slot - 48)
-  elseif slot >= 61 and slot <= 72 then cmd = 'MULTIACTIONBAR1BUTTON' .. (slot - 60)
-  elseif slot >= 145 and slot <= 156 then cmd = 'MULTIACTIONBAR5BUTTON' .. (slot - 144)
-  elseif slot >= 157 and slot <= 168 then cmd = 'MULTIACTIONBAR6BUTTON' .. (slot - 156)
-  elseif slot >= 169 and slot <= 180 then cmd = 'MULTIACTIONBAR7BUTTON' .. (slot - 168)
+-- Pevne sloty vedlejsich listu (nezavisle na strance hlavniho baru)
+local function multiCmd(slot)
+  if slot >= 25 and slot <= 36 then return 'MULTIACTIONBAR3BUTTON' .. (slot - 24)
+  elseif slot >= 37 and slot <= 48 then return 'MULTIACTIONBAR4BUTTON' .. (slot - 36)
+  elseif slot >= 49 and slot <= 60 then return 'MULTIACTIONBAR2BUTTON' .. (slot - 48)
+  elseif slot >= 61 and slot <= 72 then return 'MULTIACTIONBAR1BUTTON' .. (slot - 60)
+  elseif slot >= 145 and slot <= 156 then return 'MULTIACTIONBAR5BUTTON' .. (slot - 144)
+  elseif slot >= 157 and slot <= 168 then return 'MULTIACTIONBAR6BUTTON' .. (slot - 156)
+  elseif slot >= 169 and slot <= 180 then return 'MULTIACTIONBAR7BUTTON' .. (slot - 168)
   end
-  local key = cmd and GetBindingKey and GetBindingKey(cmd)
-  if not key then return nil end
-  key = key:gsub('SHIFT%-', 'S'):gsub('CTRL%-', 'C'):gsub('ALT%-', 'A'):gsub('NUMPAD', 'N')
-    :gsub('MOUSEWHEELUP', 'WU'):gsub('MOUSEWHEELDOWN', 'WD'):gsub('BUTTON', 'M')
-  return key
+end
+-- Prvni slot, ktery hlavni bar (klavesy ACTIONBUTTON1-12) prave ukazuje:
+-- stranka baru (Shift+kolecko / sipky) a pri strance 1 i bonus bar formy/stance/stealthu.
+local function mainBarBase()
+  local page = GetActionBarPage and safeNum(pc(GetActionBarPage)) or 1
+  local bonus = GetBonusBarOffset and safeNum(pc(GetBonusBarOffset)) or 0
+  if page == 1 and bonus > 0 then page = (NUM_ACTIONBAR_PAGES or 6) + bonus end
+  local b1 = _G.ActionButton1
+  local act = b1 and safeNum(b1.action)
+  -- Blizzard tlacitko zna skutecny slot (pocita i override/possess bar); pouzij ho, kdyz sedi do rozsahu
+  if act and act >= 1 and act <= 180 and (act - 1) % 12 == 0 and b1.IsVisible and b1:IsVisible() then
+    return act - 1
+  end
+  return (page - 1) * 12
+end
+ns.mainBarBase = mainBarBase
+local function fmtKey(key)
+  if type(key) ~= 'string' then return nil end
+  return (key:gsub('SHIFT%-', 'S'):gsub('CTRL%-', 'C'):gsub('ALT%-', 'A'):gsub('NUMPAD', 'N')
+    :gsub('MOUSEWHEELUP', 'WU'):gsub('MOUSEWHEELDOWN', 'WD'):gsub('BUTTON', 'M'))
+end
+local function actionName(slot)
+  local kind, id = pc(GetActionInfo, slot)
+  if kind == 'spell' then return ns.nameOf(safeNum(id))
+  elseif kind == 'macro' and GetMacroSpell then return ns.nameOf(safeNum(pc(GetMacroSpell, id)))
+  elseif kind == 'item' then return 'item:' .. tostring(safe(id)) end
 end
 function ns.scanBindings()
-  if not GetActionInfo then return end
+  if not GetActionInfo or not GetBindingKey then return end
   local b = {}
-  for slot = 1, 180 do
-    local kind, id = pc(GetActionInfo, slot)
-    local name
-    if kind == 'spell' then name = ns.nameOf(safeNum(id))
-    elseif kind == 'macro' and GetMacroSpell then name = ns.nameOf(safeNum(pc(GetMacroSpell, id)))
-    elseif kind == 'item' then name = 'item:' .. tostring(safe(id)) end
+  local function add(slot, cmd)
+    local name = actionName(slot)
     if name and not b[name] then
-      local key = slotBinding(slot)
+      local key = fmtKey(safe(pc(GetBindingKey, cmd)))
       if key then b[name] = key end
     end
+  end
+  -- 1) hlavni bar na aktualni strance ma prednost
+  local base = mainBarBase()
+  for i = 1, 12 do add(base + i, 'ACTIONBUTTON' .. i) end
+  -- 2) vedlejsi listy (sloty 1-24 a stranky 3+ mimo aktualni stranku se nemackaji ACTIONBUTTON klavesou)
+  for slot = 25, 180 do
+    local cmd = multiCmd(slot)
+    if cmd then add(slot, cmd) end
   end
   ns.binds = b
 end
@@ -1432,7 +1456,8 @@ local EVENTS = { 'ADDON_LOADED', 'PLAYER_LOGIN', 'PLAYER_ENTERING_WORLD', 'SPELL
   'SPELL_ACTIVATION_OVERLAY_GLOW_SHOW', 'SPELL_ACTIVATION_OVERLAY_GLOW_HIDE', 'PLAYER_REGEN_ENABLED',
   'PLAYER_REGEN_DISABLED', 'ACTIONBAR_SLOT_CHANGED', 'UPDATE_BINDINGS', 'UNIT_INVENTORY_CHANGED', 'PLAYER_DEAD',
   'BAG_UPDATE_DELAYED', 'GET_ITEM_INFO_RECEIVED', 'GROUP_ROSTER_UPDATE', 'ADDON_ACTION_BLOCKED', 'ADDON_ACTION_FORBIDDEN',
-  'TRAIT_CONFIG_UPDATED', 'PLAYER_TALENT_UPDATE', 'CHARACTER_POINTS_CHANGED' }
+  'TRAIT_CONFIG_UPDATED', 'PLAYER_TALENT_UPDATE', 'CHARACTER_POINTS_CHANGED',
+  'ACTIONBAR_PAGE_CHANGED', 'UPDATE_BONUS_ACTIONBAR', 'UPDATE_SHAPESHIFT_FORM' }
 for _, e in ipairs(EVENTS) do pcall(ev.RegisterEvent, ev, e) end
 
 local pendingScan = false
@@ -1475,6 +1500,9 @@ ev:SetScript('OnEvent', function(_, event, a1, a2, a3)
     if event ~= 'UNIT_INVENTORY_CHANGED' or a1 == 'player' then scanSoon() end
   elseif event == 'ACTIONBAR_SLOT_CHANGED' or event == 'UPDATE_BINDINGS' then
     if not ns.inCombat() then ns.scanBindings() else pendingScan = true end
+  elseif event == 'ACTIONBAR_PAGE_CHANGED' or event == 'UPDATE_BONUS_ACTIONBAR' or event == 'UPDATE_SHAPESHIFT_FORM' then
+    -- prepnuti stranky / formy / stealthu: cisla klaves hned prepocitat (i v boji, jen cteni)
+    pcall(ns.scanBindings)
   elseif event == 'PLAYER_TARGET_CHANGED' then
     ns.targetChanged()
   elseif event == 'PLAYER_REGEN_ENABLED' then
