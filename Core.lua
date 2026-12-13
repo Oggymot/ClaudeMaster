@@ -780,6 +780,7 @@ ns.CDM = CDM
 
 -- Proc glow na tlacitkach (Fingers of Frost rozsviti Ice Lance apod.)
 ns.glow = {}
+ns.glowAt = {}   -- kdy se tlacitko rozsvitilo (odhad zbyvajiciho casu procu)
 function ns.glowing(name)
   if ns.glow[name] then return true end
   local id = ns.id(name)
@@ -1416,6 +1417,30 @@ local function onCast(spellID)
 end
 
 -- Fingers of Frost: pocet stacku (aura mimo boj, jinak glow/CDM + vlastni pocitani)
+-- Proc buff: zbyvajici sekundy (0 = neni). Cte buff, a kdyz ho hra v boji neukaze,
+-- pouzije rozsviceni tlacitka (glowSpell) a odhadne zbytek z delky buffu (dur).
+function ns.procLeft(aura, glowSpell, dur)
+  local a = ns.playerAura(aura)
+  if type(a) == 'table' then
+    local x = safeNum(a.expirationTime)
+    if x and x > 0 then return math.max(0.1, x - GetTime()) end
+    return dur
+  elseif a == true then return dur end
+  if a == false then return 0 end
+  if glowSpell and ns.glowing(glowSpell) then
+    local at = ns.glowAt[glowSpell]
+    return at and math.max(0.1, dur - (GetTime() - at)) or dur
+  end
+  return 0
+end
+-- Pocet stacku proc buffu (nil = nejde precist)
+function ns.procStacks(aura)
+  local a = ns.playerAura(aura)
+  if type(a) == 'table' then local n = safeNum(a.applications) return (n and n > 0) and n or 1 end
+  if a == false then return 0 end
+  return nil
+end
+
 function ns.fofStacks()
   local a = ns.playerAura('Fingers of Frost')
   if type(a) == 'table' then
@@ -1524,6 +1549,7 @@ ev:SetScript('OnEvent', function(_, event, a1, a2, a3)
     if n then
       local on = event == 'SPELL_ACTIVATION_OVERLAY_GLOW_SHOW'
       ns.glow[n] = on or nil
+      ns.glowAt[n] = on and GetTime() or nil
       if n == 'Ice Lance' and on then ns.fof.at = GetTime() if ns.fof.n < 1 then ns.fof.n = 1 end end
     end
   elseif a1 == 'player' then
