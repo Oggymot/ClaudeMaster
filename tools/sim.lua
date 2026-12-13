@@ -273,6 +273,18 @@ if OPT.raid then
     for k, v in pairs(st or {}) do print(' st', k, v) end
     local d = C_TooltipInfo.GetInventoryItem(nil, 11) print('slot11', d and #d.lines)
   end
+  if OPT.full then
+    C_Spell.GetSpellDescription = function(sp) local e = ForeverDBFull.spell[sp] return e and e.d end
+    C_Spell.GetSpellInfo = function(sp) local e = ForeverDBFull.spell[sp] return e and { castTime = e.cast or 0 } end
+    local MD = ns.MobDB
+    MD.reset()
+    for _, nm in ipairs({ 'Agathelos the Raging', 'Solakar Flamewreath', 'Defias Pathstalker', 'Scarlet Sorcerer', 'Mor Grayhoof' }) do
+      local r = MD.byNameLevel(nm)
+      local l = {}
+      for _, e in ipairs(r and r.spells or {}) do l[#l + 1] = e.tag .. ':' .. e.school .. (e.cast and '+' or '') .. e.name .. (e.fdb and '*' or '') end
+      print('MOB ' .. nm .. ': ' .. table.concat(l, '; ') .. ' | ' .. tostring(r and MD.describe(r)))
+    end
+  end
   if os.getenv('ITEM') then show('item', X.item(tonumber(os.getenv('ITEM')))) end
   if os.getenv('RANK') then
     local by = RP.rank(ns.Gear.weights(), 'MAGE', 60)

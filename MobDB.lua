@@ -34,7 +34,7 @@ end
 ------------------------------------------------------------------------------------------
 -- Celou databazi (~40 MB) neni dobre drzet v pameti kvuli tooltipum (zpomaluje GC = trhane FPS).
 -- Proto se z ni jednou vytahne mala cache retezcu (ns.db.fdbc) a ta se pouziva i v dalsich sezenich.
-local CACHE_SCHEMA = 12   -- zvysit pri kazde zmene obsahu cache (kontrola i ulozeni pouzivaji tuto hodnotu)
+local CACHE_SCHEMA = 13   -- zvysit pri kazde zmene obsahu cache (kontrola i ulozeni pouzivaji tuto hodnotu)
 local function FDB() return ns.Route and ns.Route.DB and ns.Route.DB() end
 local function fdbVersion()
   local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
@@ -97,10 +97,21 @@ function MD.buildCache()
   for npc, g in pairs(D.gold or {}) do
     if type(g) == 'table' and g[1] then gold[npc] = ('%d,%d,%d,%d'):format(g[1], g[2] or g[1], g[3] or g[1], g[4] or 0) end
   end
-  -- moby mimo vmangos databazi (jen ty, ktere neco dropi / maji penize)
+  -- kouzla mobu ze serverovych databazi (VMaNGOS creature_spells + AI skripty, cMaNGOS): "spell:kdy,spell:kdy"
+  -- kdy: c v boji, a pri pullu, h pri malem HP, i kdyz cil kouzli (preruseni), f leci / buffuje spojence, o mimo boj
+  local nsp = {}
+  for npc, l in pairs(D.nspell or {}) do
+    local parts = {}
+    for sp, e in pairs(type(l) == 'table' and l or {}) do
+      parts[#parts + 1] = ('%d:%s'):format(sp, type(e) == 'table' and tostring(e[1] or 'c'):gsub('[^%a]', '') or 'c')
+    end
+    table.sort(parts)
+    if #parts > 0 then nsp[npc] = table.concat(parts, ',') end
+  end
+  -- moby mimo vmangos databazi (jen ty, ktere neco dropi / maji penize / kouzli)
   local names = {}
   for id, n in pairs(D.npc) do
-    if n[1] and not (ns.MOBDATA and ns.MOBDATA[id]) and (drops[id] or gold[id]) then
+    if n[1] and not (ns.MOBDATA and ns.MOBDATA[id]) and (drops[id] or gold[id] or nsp[id]) then
       local e = ('%d:%d:%d:%d'):format(id, n[3] or 1, n[4] or n[3] or 1, n[5] or 0)
       names[n[1]] = names[n[1]] and (names[n[1]] .. ',' .. e) or e
     end
@@ -259,7 +270,7 @@ function MD.buildCache()
       end
     end
   end
-  ns.db.fdbc = { schema = CACHE_SCHEMA, sla = sla, pat = pat, trn = trn, vend = vend, ver = fdbVersion(), drops = drops, gold = gold, names = names, lv = lv, start = start, qz = qz, iq = iq, qi = qi }
+  ns.db.fdbc = { schema = CACHE_SCHEMA, nsp = nsp, sla = sla, pat = pat, trn = trn, vend = vend, ver = fdbVersion(), drops = drops, gold = gold, names = names, lv = lv, start = start, qz = qz, iq = iq, qi = qi }
   MD.reset()
   return true
 end
@@ -450,6 +461,68 @@ function MD.dropsOf(id) return fdbDrops(id, true) end
 -- databaze se nacetla: zahodit cache, at se dropy prepocitaji
 function MD.reset() MD.cache = {} dcache = {} qzc = {} end
 
+-- kouzla moba z ForeverDB (nspell): jmeno, popis a cas sesilani ze hry (klient zna kazde kouzlo)
+local DSCH = { fire = 'fire', frost = 'frost', shadow = 'shadow', arcane = 'arcane', nature = 'nature', holy = 'holy', physical = 'physical' }
+local function spellInfo(sp)
+  local name, desc, cast
+  if C_Spell and C_Spell.GetSpellName then name = safe(pc(C_Spell.GetSpellName, sp)) end
+  if not name and GetSpellInfo then name = safe((pc(GetSpellInfo, sp))) end
+  if C_Spell and C_Spell.GetSpellDescription then desc = safe(pc(C_Spell.GetSpellDescription, sp)) end
+  if not desc and GetSpellDescription then desc = safe(pc(GetSpellDescription, sp)) end
+  if C_Spell and C_Spell.GetSpellInfo then
+    local i = pc(C_Spell.GetSpellInfo, sp)
+    cast = type(i) == 'table' and safeNum(i.castTime) or nil
+  end
+  if not cast and GetSpellInfo then cast = safeNum(select(4, pc(GetSpellInfo, sp))) end
+  return type(name) == 'string' and name or nil, type(desc) == 'string' and desc or '', cast or 0
+end
+MD.spellInfo = spellInfo
+-- druh kouzla z popisu: h leci, c CC, s privolava, d poskozeni (+ skola)
+local HEALN = { 'Heal', 'Renew', 'Rejuvenation', 'Regrowth', 'Mend', 'Flash of Light', 'Holy Light', 'Healing' }
+local CCN = { 'Stomp', 'Polymorph', 'Fear', 'Sleep', 'Hex', 'Psychic Scream', 'Howl', 'Hammer of Justice', 'Charm', 'Mind Control',
+  'Silence', 'Stun', 'Intimidating Shout', 'Seduction', 'Gouge', 'Blind', 'Sap', 'Shackle' }
+local INTN = { 'Shield Bash', 'Kick', 'Pummel', 'Counterspell', 'Earth Shock', 'Spell Lock' }
+local function nameHas(n, l) for _, w in ipairs(l) do if n:find(w, 1, true) then return true end end end
+MD.isInterrupt = function(n) return type(n) == 'string' and nameHas(n, INTN) or false end
+function MD.classify(name, desc, when)
+  local l = (desc or ''):lower()
+  local tag = 'd'
+  name = name or ''
+  if l:find('summons') or l:find('calls forth') then tag = 's'
+  elseif l:find('^heals') or l:find(' heals ') or l:find('restores [%d,]+ health') or l:find('restores [%d,]+ to [%d,]+ health')
+    or ((when or ''):find('f') and l:find('heal')) or (l:find('heal') and (l:find('ally') or l:find('friend') or l:find('caster'))) then tag = 'h'
+  elseif l:find('stun') or l:find('fear') or l:find('terror') or l:find('asleep') or l:find('polymorph') or l:find('charm')
+    or l:find('incapacitat') or l:find('horrif') or l:find('silence') or l:find('mind control') or l:find('disorient') then tag = 'c'
+  elseif nameHas(name, HEALN) and not l:find('enem') then tag = 'h'
+  elseif nameHas(name, CCN) then tag = 'c' end
+  local sc = l:match('(%a+) damage') or ''
+  return tag, DSCH[sc] or 'physical'
+end
+local function fdbSpells(r, npc)
+  local c = C()
+  local s = c and c.nsp and c.nsp[npc]
+  if not s then return end
+  local have = {}
+  for _, e in ipairs(r.spells) do have[e.name] = true end
+  r.interrupts = r.interrupts or {}
+  for sp, when in s:gmatch('(%d+):(%a*)') do
+    local name, desc, cast = spellInfo(tonumber(sp))
+    if name and not have[name] then
+      have[name] = true
+      local tag, school = MD.classify(name, desc, when)
+      local e = { tag = tag, school = school, cast = cast > 0, name = name, id = tonumber(sp), when = when, fdb = true }
+      r.spells[#r.spells + 1] = e
+      if tag == 'h' then r.heal[#r.heal + 1] = name
+      elseif tag == 'c' then r.cc[#r.cc + 1] = name
+      elseif tag == 's' then r.summon[#r.summon + 1] = name
+      elseif school ~= 'physical' then r.dmgSchool[school] = true end
+      if when:find('i') or MD.isInterrupt(name) then r.interrupts[#r.interrupts + 1] = name end
+      if MD.spellTag and (tag == 'h' or tag == 'c' or tag == 's') and not MD.spellTag[name] then MD.spellTag[name] = tag end
+    end
+  end
+end
+MD.fdbSpells = fdbSpells
+
 local function parse(id)
   local c = MD.cache[id]
   if c then return c end
@@ -492,6 +565,7 @@ local function parse(id)
     r.drops, r.fdb = merged, true
     r.dlmin, r.dlmax = fdbLevels(id)
   end
+  pcall(fdbSpells, r, id)
   r.immPoly = has(r.mech, MECH.polymorph)
   r.immFear = has(r.mech, MECH.fear)
   r.immRoot = has(r.mech, MECH.root)
@@ -521,6 +595,7 @@ local function fdbOnly(name, level)
   local r = { id = best, name = name, lmin = blo, lmax = bhi, rank = brk or 0, mech = 0, school = 0,
     res = {}, spells = {}, heal = {}, cc = {}, summon = {}, dmgSchool = {}, immSchool = {}, drops = fdbDrops(best) or {}, fdb = true, fdbOnly = true }
   r.dlmin, r.dlmax = blo, bhi
+  pcall(fdbSpells, r, best)
   MD.cache[key] = r
   return r
 end
@@ -632,6 +707,7 @@ function MD.describe(r)
   if #r.heal > 0 then p[#p + 1] = '|cff66ee77leci:|r ' .. table.concat(r.heal, ', ') end
   if #r.cc > 0 then p[#p + 1] = '|cffff7070CC:|r ' .. table.concat(r.cc, ', ') end
   if #r.summon > 0 then p[#p + 1] = 'privolava pomoc' end
+  if r.interrupts and #r.interrupts > 0 then p[#p + 1] = '|cffff7070prerusuje kouzla|r (' .. table.concat(r.interrupts, ', ') .. ')' end
   if r.flee then p[#p + 1] = '|cffffcc00utika|r' end
   if r.patrol then p[#p + 1] = 'patroluje' end
   return #p > 0 and table.concat(p, ', ') or nil
