@@ -1078,6 +1078,8 @@ SlashCmdList.CLAUDEMASTER = function(msg)
     if ns.campProbe then ns.campProbe() end
   elseif cmd == 'sonda' or cmd == 'probe' then
     if ns.apiProbe then ns.apiProbe() end
+  elseif cmd == 'procy' or cmd == 'procs' then
+    if ns.procReport then ns.procReport() end
   elseif cmd == 'test' then
     if ns.Plates and ns.Plates.test then ns.Plates.test() end
   elseif cmd == 'profese' or cmd == 'craft' then

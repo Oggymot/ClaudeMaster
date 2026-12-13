@@ -43,7 +43,7 @@ local function auraHas(unit, names)
   for i = 1, 40 do
     local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, 'HELPFUL')
     if not ok then return nil end
-    if type(a) ~= 'table' then return ns.inCombat() and nil or false end   -- v boji "konec seznamu" nic neznamena
+    if type(a) ~= 'table' then return ns.absent() end   -- v boji "konec seznamu" nic neznamena
     local n = safe(a.name)
     if type(n) ~= 'string' then return nil end
     for _, x in ipairs(names) do if n == x then return true end end

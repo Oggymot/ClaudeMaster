@@ -640,15 +640,18 @@ function ns.breathRunning()
   end
   return false
 end
+-- "buff nenalezen": mimo boj = neni (false), v boji to nic neznamena (nil), hra auray skryva.
+-- (Pozor: 'x and nil or false' v Lua vrati vzdy false - proto if.)
+function ns.absent() if ns.inCombat() then return nil end return false end
 -- buff na hraci podle jmena, prochazenim vsech buffu (spolehlivejsi nez hledani jmenem)
 function ns.playerHasBuff(name)
   if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return nil end
   for i = 1, 40 do
     local a = pc(C_UnitAuras.GetAuraDataByIndex, 'player', i, 'HELPFUL')
-    if type(a) ~= 'table' then return ns.inCombat() and nil or false end
+    if type(a) ~= 'table' then return ns.absent() end
     if safe(a.name) == name then return true end
   end
-  return ns.inCombat() and nil or false
+  return ns.absent()
 end
 -- jsem pod vodou? (plavu pod hladinou, nebo bezi ukazatel dechu)
 function ns.underwater()
@@ -665,9 +668,9 @@ function ns.playerAura(name)
   if not (C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName) then return nil end
   local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, 'player', name, 'HELPFUL')
   if not ok then return nil end
-  if a == nil then return ns.inCombat() and nil or false end   -- v boji "nic" neznamena "neni"
+  if a == nil then return ns.absent() end   -- v boji "nic" neznamena "neni"
   if issecret(a) then return true end
-  if not a then return ns.inCombat() and nil or false end   -- v boji 'false' taky nic neznamena
+  if not a then return ns.absent() end   -- v boji 'false' taky nic neznamena
   return a
 end
 -- Silnejsi buff na Intellect (scroll "Intellect", Brilliance, cizi / serverovy buff...): hra AI nedovoli
@@ -781,12 +784,55 @@ ns.CDM = CDM
 -- Proc glow na tlacitkach (Fingers of Frost rozsviti Ice Lance apod.)
 ns.glow = {}
 ns.glowAt = {}   -- kdy se tlacitko rozsvitilo (odhad zbyvajiciho casu procu)
+-- Rozsviceni primo na tlacitkach akcnich listu: je to jen viditelnost framu, takze jde cist
+-- i v boji, kdy hra auray i argumenty udalosti skryva (secret).
+local BAR_BUTTONS = { 'ActionButton', 'MultiBarBottomLeftButton', 'MultiBarBottomRightButton', 'MultiBarRightButton',
+  'MultiBarLeftButton', 'MultiBar5Button', 'MultiBar6Button', 'MultiBar7Button' }
+local btnGlow = { at = -1, set = {} }
+local function shown(f) return type(f) == 'table' and f.IsShown and safeBool(pc(f.IsShown, f)) == true end
+local function scanButtonGlow()
+  local now = GetTime()
+  if now - btnGlow.at < 0.1 then return btnGlow.set end
+  btnGlow.at = now
+  local set = {}
+  for _, prefix in ipairs(BAR_BUTTONS) do
+    for i = 1, 12 do
+      local b = _G[prefix .. i]
+      if b and (shown(b.SpellActivationAlert) or shown(b.overlay) or shown(b._ButtonGlow) or shown(b.ProcGlow)) then
+        local slot = safeNum(b.action) or (b.GetAttribute and safeNum(pc(b.GetAttribute, b, 'action')))
+        local n = slot and GetActionInfo and actionName(slot)
+        if n then set[n] = true end
+      end
+    end
+  end
+  btnGlow.set = set
+  return set
+end
+function ns.buttonGlow(name) return scanButtonGlow()[name] == true end
 function ns.glowing(name)
   if ns.glow[name] then return true end
+  if ns.buttonGlow(name) then return true end
   local id = ns.id(name)
   if not id then return false end
   local f = (C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed) or IsSpellOverlayed
   return safeBool(pc(f, id)) == true
+end
+-- Aktualni cena kouzla v mane (nil = nejde precist). Missile Barrage / Clearcasting ji srazi na 0.
+function ns.liveCost(name)
+  local id = ns.id(name)
+  if not (id and C_Spell and C_Spell.GetSpellPowerCost) then return nil end
+  local costs = pc(C_Spell.GetSpellPowerCost, id)
+  if type(costs) ~= 'table' or issecret(costs) then return nil end
+  local seen
+  for _, c in ipairs(costs) do
+    if type(c) == 'table' and safeNum(c.type) == 0 then
+      local v = safeNum(c.cost)
+      if v == nil then return nil end
+      seen = v
+    end
+  end
+  if seen == nil and #costs == 0 then return 0 end
+  return seen
 end
 
 ------------------------------------------------------------------------------------------
@@ -1419,19 +1465,48 @@ end
 -- Fingers of Frost: pocet stacku (aura mimo boj, jinak glow/CDM + vlastni pocitani)
 -- Proc buff: zbyvajici sekundy (0 = neni). Cte buff, a kdyz ho hra v boji neukaze,
 -- pouzije rozsviceni tlacitka (glowSpell) a odhadne zbytek z delky buffu (dur).
-function ns.procLeft(aura, glowSpell, dur)
+ns.procSeen = {}   -- aura -> cim byl proc naposled poznan (pro /cm procy)
+function ns.procLeft(aura, glowSpell, dur, freeSpell)
   local a = ns.playerAura(aura)
   if type(a) == 'table' then
     local x = safeNum(a.expirationTime)
+    ns.procSeen[aura] = 'buff'
     if x and x > 0 then return math.max(0.1, x - GetTime()) end
     return dur
-  elseif a == true then return dur end
-  if a == false then return 0 end
+  elseif a == true then ns.procSeen[aura] = 'buff' return dur end
+  -- Cooldown Manager (Nastaveni > Gameplay > Combat) ukazuje buffy i v boji
+  if ns.cdm('player', aura) then ns.procSeen[aura] = 'cooldown manager' return dur end
+  -- kouzlo, ktere proc zlevni na 0 many
+  if freeSpell and ns.cost(freeSpell) > 0 and ns.liveCost(freeSpell) == 0 then
+    ns.procSeen[aura] = 'cena 0' return dur
+  end
+  if a == false and not (glowSpell and ns.buttonGlow(glowSpell)) then return 0 end
   if glowSpell and ns.glowing(glowSpell) then
+    ns.procSeen[aura] = 'tlacitko sviti'
     local at = ns.glowAt[glowSpell]
     return at and math.max(0.1, dur - (GetTime() - at)) or dur
   end
   return 0
+end
+-- /cm procy: co ktery kanal prave vidi (napis to, kdyz proc sviti). Ulozi i do db.procProbe.
+function ns.procReport()
+  local function v(x) if x == nil then return 'nil' end if issecret(x) then return 'SECRET' end
+    if type(x) == 'table' then return 'buff' end return tostring(x) end
+  local ov = (C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed) or IsSpellOverlayed
+  local rows = {}
+  local list = { { 'Missile Barrage', 'Arcane Missiles' }, { 'Fingers of Frost', 'Ice Lance' }, { 'Clearcasting', 'Frostbolt' },
+    { 'Heating Up', 'Pyroblast' } }
+  for _, p in ipairs(list) do
+    local aura, sp = p[1], p[2]
+    local id = ns.id(sp)
+    rows[#rows + 1] = ('%s: buff=%s cdm=%s tlacitko=%s overlay=%s udalost=%s cena=%s/%s talent=%s naposled=%s'):format(
+      aura, v(ns.playerAura(aura)), v(ns.cdm('player', aura)), v(ns.buttonGlow(sp)),
+      id and v(pc(ov, id)) or 'nezna', v(ns.glow[sp]), v(ns.liveCost(sp)), v(ns.cost(sp)),
+      v(ns.talent(aura == 'Clearcasting' and 'Arcane Concentration' or aura)), v(ns.procSeen[aura]))
+  end
+  rows[#rows + 1] = 'v boji=' .. v(ns.inCombat()) .. ' FoF stacky=' .. v((ns.fofStacks()))
+  for _, r in ipairs(rows) do ns.say(r) end
+  if ns.db then ns.db.procProbe = ns.db.procProbe or {} ns.db.procProbe[ns.inCombat() and 'boj' or 'klid'] = rows end
 end
 -- Pocet stacku proc buffu (nil = nejde precist)
 function ns.procStacks(aura)
@@ -1448,10 +1523,15 @@ function ns.fofStacks()
     n = (n and n > 0) and n or 1
     ns.fof.n = n
     return n, true
+  elseif a == true then   -- buff je, jen stacky jsou skryte
+    if ns.fof.n < 1 then ns.fof.n = 1 end
+    ns.procSeen['Fingers of Frost'] = 'buff'
+    return ns.fof.n, false
   elseif a == false then ns.fof.n = 0 return 0, true end
   local c = ns.cdm('player', 'Fingers of Frost')
   local g = ns.glowing('Ice Lance')
-  if c == false then ns.fof.n = 0 return 0, false end
+  if c then ns.procSeen['Fingers of Frost'] = 'cooldown manager' elseif g then ns.procSeen['Fingers of Frost'] = 'tlacitko sviti' end
+  if c == false and not g then ns.fof.n = 0 return 0, false end
   if (c or g) and ns.fof.n <= 0 then ns.fof.n = 1 end
   if c == nil and not g and GetTime() - ns.fof.at > 15 then ns.fof.n = 0 end
   return ns.fof.n, false

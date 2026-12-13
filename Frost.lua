@@ -161,8 +161,10 @@ function E.context()
 
   c.fof = ns.fofStacks()
   -- procy: Missile Barrage (15 s, Arcane Missiles zdarma a 2x rychleji), Clearcasting (dalsi kouzlo zdarma)
-  c.mb = (ns.talent('Missile Barrage') or 0) > 0 and ns.procLeft('Missile Barrage', 'Arcane Missiles', 15) or 0
-  c.cc = (ns.talent('Arcane Concentration') or 0) > 0 and ns.procLeft('Clearcasting', nil, 15) > 0
+  -- talent nil = Forever talenty nevydal -> proc hlidat stejne
+  c.cc = ns.talent('Arcane Concentration') ~= 0 and ns.procLeft('Clearcasting', nil, 15, 'Frostbolt') > 0
+  c.mb = ns.talent('Missile Barrage') ~= 0 and ns.procLeft('Missile Barrage', 'Arcane Missiles', 15,
+    not c.cc and 'Arcane Missiles' or nil) or 0
   c.frozen = ns.frozenLeft()
   c.barrierUp = ns.cdm('player', 'Ice Barrier') or (ns.playerAura('Ice Barrier') and true) or GetTime() < ns.barrierUntil
   c.armor = hasBuff(ARMORS, ns.armorUntil)
