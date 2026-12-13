@@ -34,7 +34,7 @@ end
 ------------------------------------------------------------------------------------------
 -- Celou databazi (~40 MB) neni dobre drzet v pameti kvuli tooltipum (zpomaluje GC = trhane FPS).
 -- Proto se z ni jednou vytahne mala cache retezcu (ns.db.fdbc) a ta se pouziva i v dalsich sezenich.
-local CACHE_SCHEMA = 14   -- zvysit pri kazde zmene obsahu cache (kontrola i ulozeni pouzivaji tuto hodnotu)
+local CACHE_SCHEMA = 15   -- zvysit pri kazde zmene obsahu cache (kontrola i ulozeni pouzivaji tuto hodnotu)
 local function FDB() return ns.Route and ns.Route.DB and ns.Route.DB() end
 local function fdbVersion()
   local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
@@ -279,7 +279,12 @@ function MD.buildCache()
     de.dloot[lid] = t
   end
   for il, sk in pairs(D.deskill or {}) do de.skill[il] = sk end
-  ns.db.fdbc = { schema = CACHE_SCHEMA, de = de, nsp = nsp, sla = sla, pat = pat, trn = trn, vend = vend, ver = fdbVersion(), drops = drops, gold = gold, names = names, lv = lv, start = start, qz = qz, iq = iq, qi = qi }
+  -- lety: cas cele cesty (namereno ve hre, jinak odhad) a jmena letistich bodu
+  local ft = { t = {}, n = {} }
+  for k, v in pairs(D.ftimeEst or {}) do ft.t[k] = tonumber(v) end
+  for k, v in pairs(D.ftime or {}) do ft.t[k] = tonumber(v) end
+  for id, t in pairs(D.taxi or {}) do if type(t) == 'table' and type(t[1]) == 'string' then ft.n[t[1]] = id end end
+  ns.db.fdbc = { schema = CACHE_SCHEMA, ft = ft, de = de, nsp = nsp, sla = sla, pat = pat, trn = trn, vend = vend, ver = fdbVersion(), drops = drops, gold = gold, names = names, lv = lv, start = start, qz = qz, iq = iq, qi = qi }
   MD.reset()
   return true
 end
@@ -467,6 +472,14 @@ function MD.coin(c)
   return c .. 'c'
 end
 function MD.dropsOf(id) return fdbDrops(id, true) end
+-- doba letu mezi body (jmena jako v okne letu): sekundy nebo nil
+function MD.flightTime(from, to)
+  local c = C(true)
+  local ft = c and c.ft
+  if not (ft and from and to) then return nil end
+  local a, b = ft.n[from], ft.n[to]
+  return a and b and ft.t[a .. '>' .. b] or nil
+end
 -- rozklad itemu: { list = { {id, chance (0-1), min, max} }, skill } nebo nil
 function MD.disenchant(id, ilvl)
   local c = C(true)

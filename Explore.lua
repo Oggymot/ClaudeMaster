@@ -393,8 +393,8 @@ local function reagMap()
   local a = ClaudeMasterAccount
   local old = type(a.reag) == 'table' and type(a.reag.map) == 'table' and a.reag.map or nil
   local v = fullVersion()
-  -- fmt 2: i recepty spotrebnich veci (alchymie, vareni...)
-  if old and (not v or (a.reag.ver == v and a.reag.fmt == 2)) then return old end
+  -- fmt 3: i recepty spotrebnich veci (alchymie, vareni...) a cile questu (a.qtext)
+  if old and (not v or (a.reag.ver == v and a.reag.fmt == 3)) then return old end
   if not v or reagTried or InCombatLockdown() then return old end
   reagTried = true
   local had = _G.ForeverDBFull ~= nil
@@ -416,11 +416,31 @@ local function reagMap()
       map[c.spell] = l
     end
   end
-  a.reag = { ver = v, map = map, fmt = 2 }
+  a.reag = { ver = v, map = map, fmt = 3 }
+  -- cile questu (qtext.o): kratky text "co udelat", i u questu mimo log
+  local qt = {}
+  for q, t in pairs(type(F.qtext) == 'table' and F.qtext or {}) do
+    if type(t) == 'table' and type(t.o) == 'string' and t.o ~= '' then qt[q] = t.o end
+  end
+  a.qtext = { ver = v, map = qt }
   if not had then _G.ForeverDBFull = nil collectgarbage('collect') end   -- uvolnit ~desitky MB
   return map
 end
 X.reagMap = reagMap
+-- cil questu z ForeverDB_Full ($N jmeno, $C trida, $R rasa, $B novy radek)
+function X.questGoal(qid)
+  local a = ClaudeMasterAccount
+  local m = type(a) == 'table' and type(a.qtext) == 'table' and a.qtext.map
+  if not m then reagMap() a = ClaudeMasterAccount m = type(a) == 'table' and type(a.qtext) == 'table' and a.qtext.map end
+  local t = type(m) == 'table' and m[qid]
+  if type(t) ~= 'string' then return nil end
+  local nm = safe(pc(UnitName, 'player'))
+  local cl = safe(pc(UnitClass, 'player'))
+  local ra = safe(pc(UnitRace, 'player'))
+  t = t:gsub('%$[Bb]', ' '):gsub('%$[Nn]', type(nm) == 'string' and nm or 'hrdino'):gsub('%$[Cc]', type(cl) == 'string' and cl or 'hrdino')
+    :gsub('%$[Rr]', type(ra) == 'string' and ra or 'hrdino'):gsub('%$[Gg]([^:;]*):([^;]*);', '%1'):gsub('%s+', ' ')
+  return t
+end
 local function itemCount(id)
   local f = (C_Item and C_Item.GetItemCount) or GetItemCount
   return f and safeNum(pc(f, id, true)) or 0
@@ -1356,6 +1376,9 @@ function X.quest(qid)
   if ftxt then
     local t1 = ftxt:gsub('\n', ' ')
     out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Book_09', title = t1, sub = 'popis z DungeonJournal (najed mysi = cely text)' }
+  else
+    local goal = X.questGoal(qid)
+    if goal then out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Book_09', title = goal, sub = 'cil questu (najed mysi = cely text)', tip = goal } end
   end
   local g = giverOf(qid)
   if g then out[#out + 1] = spotRow(ICON.give, g, me, '1. vzit quest')
@@ -1468,7 +1491,7 @@ function X.quest(qid)
   if fac and fac[1] then
     local get = GetFactionInfoByID or (C_Reputation and C_Reputation.GetFactionDataByID)
     local fi = get and pc(get, fac[1])
-    local fname = type(fi) == 'table' and safe(fi.name) or (type(fi) == 'string' and fi) or ('frakce ' .. fac[1])
+    local fname = type(fi) == 'table' and safe(fi.name) or (type(fi) == 'string' and fi) or (D.rfac and D.rfac[fac[1]]) or ('frakce ' .. fac[1])
     out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Note_02', title = fname, sub = 'reputace', right = ('|cff66ccff+%d|r'):format(fac[2] or 0) }
   end
 

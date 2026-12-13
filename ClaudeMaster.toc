@@ -41,6 +41,7 @@ GearPlan.lua
 Raid.lua
 Rep.lua
 Salvage.lua
+Calendar.lua
 Gather.lua
 Talents.lua
 Trainer.lua

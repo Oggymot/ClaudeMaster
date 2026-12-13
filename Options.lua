@@ -1352,13 +1352,16 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   local fRep = F(filter('Reputace', 85, 'Reputace', function(cb) return ns.Rep.list(cb) end,
       'Frakce: tvuj stupen, ktere odmeny jsou vylepseni pro tve postavy nebo recept pro tvou profesi, a jak rep ziskat (questy, ktere muzes vzit, a mobove).'),
     'Frakce, jejich odmeny pro tve postavy a jak ziskat rep.')
+  local fHol = F(filter('Svatky', 70, 'Svatky a eventy', function() return ns.Calendar.view() end,
+      'Svatky a eventy (Darkmoon Faire, Call to Arms, Hallow\'s End...) z kalendare hry: co prave probiha a co bude v pristich 120 dnech.'),
+    'Co prave probiha a jake svatky a eventy budou.')
   local fLootLog = F(filter('Zaznam lootu', 105, 'Zaznam lootu', function() return ns.Raid.lootView() end,
       'Co z bossu opravdu padlo (addon si to zapisuje) a co z toho DungeonJournal nema.'),
     'Co z bossu opravdu padlo a co chybi v DungeonJournalu.')
   local CATS = {
     { key = 'quest', name = 'Questy', desc = 'Moje questy, kde levelit, questy pobliz a trasa.', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fLevel, fNear, fRoute } },
     { key = 'gear', name = 'Vybava', desc = 'Seznam prani, porovnani, sety, dropy a craft.', icon = 'Interface\\Icons\\INV_Chest_Chain_05', list = { fWish, fCmp, fSets, fDrops, fCraft } },
-    { key = 'world', name = 'Svet', desc = 'Dungeony, raidy, suroviny a reputace.', icon = 'Interface\\Icons\\INV_Misc_Map_01', list = { fDung, fRaid, fGath, fRep } },
+    { key = 'world', name = 'Svet', desc = 'Dungeony, raidy, suroviny, reputace a svatky.', icon = 'Interface\\Icons\\INV_Misc_Map_01', list = { fDung, fRaid, fGath, fRep, fHol } },
     { key = 'raid', name = 'Raid', desc = 'Loot pro vsechny postavy, priprava na raid a zaznam lootu.', icon = 'Interface\\Icons\\INV_Misc_Head_Dragon_01', list = { fRaidPlan, fPrep, fLootLog } },
   }
   local catBtns = {}

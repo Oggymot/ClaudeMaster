@@ -234,7 +234,7 @@ if OPT.raid then
   -- testovaci alt: druid 60 resto (bez vybaveni = kazdy kus je vylepseni), at je videt vic postav
   A.chars['Player-test-druid'] = { name = 'Testdruid', full = 'Testdruid', class = 'DRUID', level = 60, spec = 'resto', eq = {},
     saved = { ["Onyxia's Lair"] = { reset = os.time() + 3600, killed = { Onyxia = true }, n = 1, total = 1 } } }
-  for _, f in ipairs({ 'Account.lua', 'Raid.lua', 'Rep.lua', 'Salvage.lua' }) do
+  for _, f in ipairs({ 'Account.lua', 'Raid.lua', 'Rep.lua', 'Salvage.lua', 'Calendar.lua' }) do
     local c = assert(loadfile(OPT.cm .. '/' .. f))
     local ok, e = pcall(c, 'ClaudeMaster', ns)
     if not ok then print('chyba pri nacteni', f, e) end
@@ -295,6 +295,11 @@ if OPT.raid then
     print('SALVAGE', r and r.sell, r and r.de and r.de.text, r and r.de and r.de.value, r and r.de and r.de.skill, r and r.ah, r and r.best, r and r.who and r.who.label)
     GetItemInfo = oldGII ns.Craft = nil
   end
+  date = os.date
+  local okc, cl = pcall(ns.Calendar.view) if not okc then print('CHYBA svatky', cl) os.exit(1) end
+  show('Svatky', cl)
+  print('LET', ns.MobDB.flightTime('Stormwind, Elwynn', 'Ironforge, Dun Morogh'))
+  show('quest 783', X.quest(783))
   if os.getenv('ITEM') then show('item', X.item(tonumber(os.getenv('ITEM')))) end
   if os.getenv('RANK') then
     local by = RP.rank(ns.Gear.weights(), 'MAGE', 60)
