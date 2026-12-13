@@ -105,8 +105,42 @@ function A.scan(withBank)
   end
   c.eq = eq
   c.bags = scanBags({ 0, 1, 2, 3, 4, 5 })
+  pcall(A.scanSaved, c)
   if withBank then c.bank = scanBags(BANK) c.bankAt = time and time() or 0 end
   a.chars[key] = c
+end
+-- raid lockouty postavy: c.saved = { [jmeno instance] = { reset = epoch, killed = {boss = true}, n, total } }
+function A.scanSaved(c)
+  local num = safeNum(pc(GetNumSavedInstances))
+  if not num then return end
+  local now = time and time() or 0
+  local saved = {}
+  for i = 1, num do
+    local name, _, reset, _, locked, _, _, isRaid, _, _, nEnc, prog = pc(GetSavedInstanceInfo, i)
+    name, reset = safe(name), safeNum(reset)
+    if type(name) == 'string' and reset and reset > 0 and safe(locked) ~= false then
+      local e = { reset = now + reset, killed = {}, n = safeNum(prog) or 0, total = safeNum(nEnc) or 0, raid = safe(isRaid) and true or nil }
+      for j = 1, e.total do
+        local bn, _, dead = pc(GetSavedInstanceEncounterInfo, i, j)
+        bn = safe(bn)
+        if type(bn) == 'string' and safe(dead) then e.killed[bn] = true end
+      end
+      saved[name] = e
+    end
+  end
+  c.saved = saved
+end
+-- je postava tento tyden ulozena v instanci (raid)? vraci zaznam nebo nil (prosle se neberou)
+function A.savedIn(c, inst)
+  local s = type(c) == 'table' and type(c.saved) == 'table' and c.saved[inst]
+  if type(s) ~= 'table' then return nil end
+  if time and s.reset and s.reset < time() then return nil end
+  return s
+end
+-- moje postava (zaznam z ClaudeMasterAccount) a jeji klic
+function A.mine()
+  local key = me()
+  return key and acc().chars[key], key
 end
 -- ostatni postavy na uctu (pro hodnoceni itemu): { {key, c} }
 function A.alts()
@@ -149,11 +183,15 @@ function A.elsewhere(id)
 end
 local f = CreateFrame('Frame')
 for _, e in ipairs({ 'PLAYER_ENTERING_WORLD', 'BAG_UPDATE_DELAYED', 'BANKFRAME_OPENED', 'BANKFRAME_CLOSED', 'PLAYERBANKSLOTS_CHANGED',
-  'PLAYER_EQUIPMENT_CHANGED', 'PLAYER_LEVEL_UP', 'PLAYER_TALENT_UPDATE' }) do
+  'PLAYER_EQUIPMENT_CHANGED', 'PLAYER_LEVEL_UP', 'PLAYER_TALENT_UPDATE', 'UPDATE_INSTANCE_INFO', 'BOSS_KILL', 'ENCOUNTER_END' }) do
   pcall(f.RegisterEvent, f, e)
 end
 local pend = false
 f:SetScript('OnEvent', function(_, e)
+  if e == 'PLAYER_ENTERING_WORLD' or e == 'BOSS_KILL' or e == 'ENCOUNTER_END' then
+    -- lockouty: hra je posle az po RequestRaidInfo (UPDATE_INSTANCE_INFO)
+    if C_Timer then C_Timer.After(e == 'PLAYER_ENTERING_WORLD' and 5 or 3, function() pcall(RequestRaidInfo) end) end
+  end
   if e == 'BANKFRAME_OPENED' then bankOpen = true elseif e == 'BANKFRAME_CLOSED' then pcall(A.scan, true) bankOpen = false return end
   if pend or not C_Timer then return end
   pend = true

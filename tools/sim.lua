@@ -19,6 +19,8 @@
 --     --quiet         jen FAIL / VAROVANI radky a souhrn
 --     --views         smoke test Pruzkumniku: vsechny dungeony / bossove, questy, itemy, NPC (detailni seznamy) bez chyb
 --     --full DIR      s --views: ForeverDB_Full (material receptu v detailu craftu)
+--     --raid          Pruzkumnik > Raid (Raid.lua) nad postavami z --tips (Kdo co z raidu, Priprava, Zaznam lootu);
+--                     s --full se text "Use:" spotrebnich veci bere z ForeverDB_Full (popis kouzla)
 -- Exit kod 1 = aspon jeden FAIL (nedostupny item doporucen).
 local OPT = { cm = '.', fdj = '/mnt/project-files/fixtures/ForeverDungeonJournal',
   sims = '/mnt/project-files/fixtures/sim/wowsims_items.lua', top = '8', levels = '10,20,30,40,50,55,58,60' }
@@ -27,7 +29,7 @@ do
   while arg[i] do
     local k = arg[i]:match('^%-%-(.+)$')
     assert(k, 'neznamy argument ' .. arg[i])
-    if k == 'gear' or k == 'quiet' or k == 'views' then OPT[k] = true i = i + 1
+    if k == 'gear' or k == 'quiet' or k == 'views' or k == 'raid' then OPT[k] = true i = i + 1
     else OPT[k] = arg[i + 1] i = i + 2 end
   end
 end
@@ -210,6 +212,80 @@ if OPT.views then
   print(('VIEWS: %d seznamu ok, %d chyb, %d radku; art %d, portrait %d, style %d; recepty s materialem %d')
     :format(nOk, nErr, nRows, seen.art or 0, seen.portrait or 0, seen.style or 0, nr))
   os.exit(nErr > 0 and 1 or 0)
+end
+
+-- Pruzkumnik > Raid (--raid): postavy z ClaudeMasterAccount (--tips), mag = hrac
+if OPT.raid then
+  CLASS_ICON_TCOORDS = {} C_Map = {}
+  assert(OPT.tips, 'chybi --tips (SavedVariables s ClaudeMasterAccount.chars)')
+  dofile(OPT.tips)
+  local A = ClaudeMasterAccount
+  local myKey
+  for k, c in pairs(A.chars or {}) do if c.class == 'MAGE' and (c.level or 0) >= 60 then myKey = k end end
+  assert(myKey, 'v --tips neni mag 60')
+  local mc = A.chars[myKey]
+  CLASS, LVL, ns.class = 'MAGE', 60, 'MAGE'
+  for s, l in pairs(mc.eq) do EQ[s] = 'item:' .. l:match('item:(%d+)') end
+  G.invalidate()
+  UnitName = function() return mc.name end
+  UnitGUID = function() return myKey end
+  GetRealmName = function() return '' end
+  GetNumSavedInstances = function() return 0 end
+  -- testovaci alt: druid 60 resto (bez vybaveni = kazdy kus je vylepseni), at je videt vic postav
+  A.chars['Player-test-druid'] = { name = 'Testdruid', full = 'Testdruid', class = 'DRUID', level = 60, spec = 'resto', eq = {},
+    saved = { ["Onyxia's Lair"] = { reset = os.time() + 3600, killed = { Onyxia = true }, n = 1, total = 1 } } }
+  for _, f in ipairs({ 'Account.lua', 'Raid.lua' }) do
+    local c = assert(loadfile(OPT.cm .. '/' .. f))
+    local ok, e = pcall(c, 'ClaudeMaster', ns)
+    if not ok then print('chyba pri nacteni', f, e) end
+  end
+  local RP = ns.Raid
+  if OPT.full then
+    for f in io.popen('ls ' .. OPT.full):lines() do if f:match('%.lua$') then assert(loadfile(OPT.full .. '/' .. f))() end end
+    C_Spell = { GetSpellName = function(sp) local e = ForeverDBFull.spell[sp] return e and e.n end }
+    C_AddOns = { GetAddOnMetadata = function(a) return a == 'ForeverDB_Full' and 'sim' or nil end, LoadAddOn = function() return true end }
+    RP.useText = function(id)
+      local e = D.ieff and D.ieff[id]
+      local sp = type(e) == 'table' and e[1] or e
+      if type(sp) == 'table' then sp = sp[1] end
+      local s = sp and ForeverDBFull.spell[sp]
+      return s and s.d and s.d:gsub('%$@spelldesc%d+', '') or ''
+    end
+  end
+  local function strip(s) return (tostring(s or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', ''):gsub('|T.-|t', '')) end
+  local function show(title, list)
+    print('== ' .. title)
+    for _, r in ipairs(list or {}) do
+      if r.head then print('# ' .. strip(r.head))
+      elseif r.text then print('  ' .. strip(r.text))
+      else print(('  %-40s %-8s %s'):format(strip(r.title), strip(r.right), strip(r.sub))) end
+    end
+  end
+  local ok, ov = pcall(RP.overview) if not ok then print('CHYBA overview', ov) os.exit(1) end
+  show('Kdo co z raidu', ov)
+  for _, r in ipairs(ov) do
+    if r.open and strip(r.title):find('Onyxia') then local ok2, l = pcall(r.open) if not ok2 then print('CHYBA boss', l) os.exit(1) end show('detail', l) break end
+  end
+  if os.getenv('DBG') then
+    local id = tonumber(os.getenv('DBG'))
+    local st = G.parse(C_TooltipInfo.GetItemByID(id))
+    print('compare', G.compare('item:' .. id, st))
+    for k, v in pairs(st or {}) do print(' st', k, v) end
+    local d = C_TooltipInfo.GetInventoryItem(nil, 11) print('slot11', d and #d.lines)
+  end
+  if os.getenv('ITEM') then show('item', X.item(tonumber(os.getenv('ITEM')))) end
+  if os.getenv('RANK') then
+    local by = RP.rank(ns.Gear.weights(), 'MAGE', 60)
+    for k, l in pairs(by) do for i, e in ipairs(l) do if i <= 6 then print(k, e.id, e.name, ('%.1f'):format(e.v), e.dur, (e.text:gsub('\n', ' '):sub(1, 110))) end end end
+  end
+  local okp, pl = pcall(RP.prep) if not okp then print('CHYBA prep', pl) os.exit(1) end
+  show('Priprava', pl)
+  -- zaznam lootu: fiktivni zaznam
+  ClaudeMasterAccount.lootLog = { ["Onyxia's Lair"] = { Onyxia = { kills = 2, lastKill = os.time(), items = { [279031] = { n = 2, q = 4, name = 'token' }, [12345] = { n = 1, q = 4, name = 'Neco noveho' } } } } }
+  local okl, ll = pcall(RP.lootView) if not okl then print('CHYBA loot', ll) os.exit(1) end
+  show('Zaznam lootu', ll)
+  for _, r in ipairs(ll) do if r.open then show('loot boss', r.open()) end end
+  os.exit(0)
 end
 
 ------------------------------------------------------------------------------------------

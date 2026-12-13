@@ -43,6 +43,8 @@ lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --class WARLOCK --spec destro
 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --class MAGE --levels 60 --slot Hlava --top 15
 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --item 22267            # rozbor itemu: tooltip, staty, skore u vsech specu
 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --faction Horde --quiet
+lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --raid --full ../forever-db/ForeverDB_Full   # Pruzkumnik > Raid nad postavami z --tips
+RANK=1 ITEM=13512 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --raid --full ../forever-db/ForeverDB_Full  # + poradi spotrebnich veci, detail itemu
 ```
 
 Vystup:

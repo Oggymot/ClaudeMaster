@@ -775,6 +775,14 @@ local function eqOfAlt(key, c)
   if n >= m then altEq[key] = { sig = sig, eq = eq } end
   return eq
 end
+-- o kolik by item pomohl jine postave na uctu (c = zaznam z ClaudeMasterAccount.chars); nil = nemuze nosit / nejde spocitat
+function G.charPct(key, c, link, st, fl)
+  if not (type(c) == 'table' and c.class and type(c.eq) == 'table' and st) then return nil end
+  if not canWear(c.class, c.level, link, fl or {}) then return nil end
+  local w = G.weightsFor(c.spec or CLASS_DEFAULT[c.class] or 'generic', c.level or 60)
+  local ok, pct = pcall(G.compare, link, st, w, eqOfAlt(key, c), c.class, c.level)
+  return ok and safeNum(pct) or nil
+end
 -- { {label, pct, req, empty} } alti, kterym by item pomohl (> 3 %)
 function G.altUps(link, st, req, fl)
   if not (ns.db and ns.db.altGearTips ~= false and ns.Account and ns.Account.alts) then return {} end

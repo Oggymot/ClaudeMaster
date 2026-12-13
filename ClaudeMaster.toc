@@ -38,6 +38,7 @@ Route.lua
 Explore.lua
 TipDump.lua
 GearPlan.lua
+Raid.lua
 Gather.lua
 Talents.lua
 Trainer.lua

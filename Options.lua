@@ -1340,10 +1340,20 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   local fGath = F(filter('Suroviny', 90, 'Suroviny', function() return ns.Explore.gather() end,
       'Byliny a rudy pobliz podle tveho skillu (Herbalism / Mining) a kde farmit materialy, ktere chybi do planu profese.'),
     'Byliny a rudy pobliz a kde farmit materialy do profese.')
+  local fRaidPlan = F(filter('Kdo co z raidu', 120, 'Kdo co z raidu', function(cb) return ns.Raid.overview(cb) end,
+      'Kazdy raid boss (DungeonJournal): ktery drop nebo T1 token je vylepseni pro kterou tvou postavu na uctu (alti od lvl 55) a kdo ho uz tento tyden zabil. Klik = loot bosse.'),
+    'Loot raid bossu pro vsechny tve postavy a tydenni lockouty.')
+  local fPrep = F(filter('Priprava', 85, 'Priprava na raid', function(cb) return ns.Raid.prep(cb) end,
+      'Flask, elixiry, jidlo, olej, lektvary many a runy, ktere tvemu specu nejvic pomuzou (podle vah gearu), kolik mas (i v bance a u altu), co chybi a kde to vzit.'),
+    'Lektvary, elixiry a jidlo na raid: co mas, co chybi a kde to vzit.')
+  local fLootLog = F(filter('Zaznam lootu', 105, 'Zaznam lootu', function() return ns.Raid.lootView() end,
+      'Co z bossu opravdu padlo (addon si to zapisuje) a co z toho DungeonJournal nema.'),
+    'Co z bossu opravdu padlo a co chybi v DungeonJournalu.')
   local CATS = {
     { key = 'quest', name = 'Questy', desc = 'Moje questy, kde levelit, questy pobliz a trasa.', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fLevel, fNear, fRoute } },
     { key = 'gear', name = 'Vybava', desc = 'Seznam prani, porovnani, sety, dropy a craft.', icon = 'Interface\\Icons\\INV_Chest_Chain_05', list = { fWish, fCmp, fSets, fDrops, fCraft } },
     { key = 'world', name = 'Svet', desc = 'Dungeony, raidy a suroviny.', icon = 'Interface\\Icons\\INV_Misc_Map_01', list = { fDung, fRaid, fGath } },
+    { key = 'raid', name = 'Raid', desc = 'Loot pro vsechny postavy, priprava na raid a zaznam lootu.', icon = 'Interface\\Icons\\INV_Misc_Head_Dragon_01', list = { fRaidPlan, fPrep, fLootLog } },
   }
   local catBtns = {}
   local function selectCat(cat, menu)

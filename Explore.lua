@@ -323,8 +323,15 @@ end
 local function bossDisplay(b) return type(b) == 'table' and (tonumber(b.displayID) or X.npcDisplay(b.npcID)) or nil end
 
 -- Crafty: recepty profesi z ForeverDB (SkillLineAbility) -> vyrobek podle jmena receptu (= jmeno itemu)
-local CRAFT_LINE = { [164] = 'Blacksmithing', [165] = 'Leatherworking', [197] = 'Tailoring', [202] = 'Engineering' }
-local PROF_CZ = { Blacksmithing = 'kovar', Leatherworking = 'kozeluh', Tailoring = 'krejci', Engineering = 'inzenyr' }
+-- vybava (kovar, kozeluh, krejci, inzenyr) + spotrebni veci na raid (alchymie, vareni, enchanting, prvni pomoc)
+local CRAFT_LINE = { [164] = 'Blacksmithing', [165] = 'Leatherworking', [197] = 'Tailoring', [202] = 'Engineering',
+  [171] = 'Alchemy', [185] = 'Cooking', [333] = 'Enchanting', [129] = 'First Aid' }
+local CONSUM_LINE = { [171] = true, [185] = true, [333] = true, [129] = true }
+local PROF_CZ = { Blacksmithing = 'kovar', Leatherworking = 'kozeluh', Tailoring = 'krejci', Engineering = 'inzenyr',
+  Alchemy = 'alchymista', Cooking = 'kuchar', Enchanting = 'enchanter', ['First Aid'] = 'prvni pomoc' }
+local PROF_ICON = { Tailoring = 'Trade_Tailoring', Engineering = 'Trade_Engineering', Leatherworking = 'Trade_LeatherWorking',
+  Blacksmithing = 'Trade_BlackSmithing', Alchemy = 'Trade_Alchemy', Cooking = 'INV_Misc_Food_15', Enchanting = 'Trade_Engraving',
+  ['First Aid'] = 'Spell_Holy_SealOfSacrifice' }
 local craftIdx
 local function spellName(sp)
   if C_Spell and C_Spell.GetSpellName then local n = safe(pc(C_Spell.GetSpellName, sp)) if type(n) == 'string' then return n end end
@@ -337,11 +344,12 @@ local function craftIndex()
   if craftFailAt and GetTime() - craftFailAt < 30 then return {} end
   local D = DB()
   if not (D and D.sla and D.item) then return {} end
-  local byName = {}
+  local byName, consum = {}, {}
   for id, it in pairs(D.item) do
-    if (it[2] or 0) >= 2 and (it[5] == 2 or it[5] == 4) and type(it[1]) == 'string' then
+    if type(it[1]) == 'string' and (((it[2] or 0) >= 2 and (it[5] == 2 or it[5] == 4)) or it[5] == 0) then
       local l = byName[it[1]]
       if l then l[#l + 1] = id else byName[it[1]] = { id } end
+      if it[5] == 0 then consum[id] = true end
     end
   end
   local MD = ns.MobDB
@@ -359,7 +367,8 @@ local function craftIndex()
         -- pozadovany skill: z receptu (patternu), jinak odhad z barev (zluta = req + x, seda = req + 2x)
         local req = preq or ((y > 0 and g > y) and math.max(1, 2 * y - g)) or nil
         for _, id in ipairs(ids) do
-          if not idx[id] then
+          -- spotrebni vec (lektvar, jidlo, olej) jen z alchymie / vareni / enchantingu / prvni pomoci a naopak
+          if not idx[id] and (consum[id] and true or false) == (CONSUM_LINE[e[1]] and true or false) then
             idx[id] = { spell = sp, prof = prof, req = req, est = not preq, name = nm, pat = pid, psrc = psrc or '' }
             n = n + 1
           end
@@ -384,7 +393,8 @@ local function reagMap()
   local a = ClaudeMasterAccount
   local old = type(a.reag) == 'table' and type(a.reag.map) == 'table' and a.reag.map or nil
   local v = fullVersion()
-  if old and (not v or a.reag.ver == v) then return old end
+  -- fmt 2: i recepty spotrebnich veci (alchymie, vareni...)
+  if old and (not v or (a.reag.ver == v and a.reag.fmt == 2)) then return old end
   if not v or reagTried or InCombatLockdown() then return old end
   reagTried = true
   local had = _G.ForeverDBFull ~= nil
@@ -406,7 +416,7 @@ local function reagMap()
       map[c.spell] = l
     end
   end
-  a.reag = { ver = v, map = map }
+  a.reag = { ver = v, map = map, fmt = 2 }
   if not had then _G.ForeverDBFull = nil collectgarbage('collect') end   -- uvolnit ~desitky MB
   return map
 end
@@ -1619,8 +1629,7 @@ function X.item(id, alt)
   local cr = craftIndex()[id]
   if cr then
     out[#out + 1] = { head = 'Vyrobit (' .. cr.prof .. ')' }
-    out[#out + 1] = { icon = 'Interface\\Icons\\Trade_' .. (cr.prof == 'Tailoring' and 'Tailoring' or cr.prof == 'Engineering' and 'Engineering'
-        or cr.prof == 'Leatherworking' and 'LeatherWorking' or 'BlackSmithing'),
+    out[#out + 1] = { icon = 'Interface\\Icons\\' .. (PROF_ICON[cr.prof] or 'Trade_BlackSmithing'),
       title = craftText(id) or cr.prof, sub = cr.est and 'pozadovany skill je odhad z barev receptu' or 'pozadovany skill podle receptu',
       right = ahPrice(id) and ('|cffffd100AH ' .. coin(ahPrice(id)) .. '|r') or '' }
     local rm = reagMap()
