@@ -64,11 +64,12 @@ function RP.chars()
 end
 
 -- staty itemu z tooltipu (stejne jako Seznam prani); nil = item se jeste nenacetl
+RP.nMissing = 0
 local function parsed(id)
   local Gr = G()
   if not (Gr and Gr.parse and C_TooltipInfo and C_TooltipInfo.GetItemByID) then return nil end
   local d = pc(C_TooltipInfo.GetItemByID, id)
-  if type(d) ~= 'table' then request(id) return nil end
+  if type(d) ~= 'table' then request(id) RP.nMissing = RP.nMissing + 1 return nil end
   return Gr.parse(d)
 end
 -- o kolik by item pomohl postave ch (RP.chars): cislo, nil = nemuze nosit / neznamo
@@ -107,7 +108,13 @@ end
 RP.tokenPieces = tokenPieces
 
 -- hodnoceni jednoho dropu pro vsechny postavy: { best, list = { {ch, pct, piece} } } (jen vylepseni > 2 %)
+local evCache, evAt = {}, -999
 local function evalDrop(id, chars)
+  local t = GetTime and GetTime() or 0
+  if t - evAt > 20 then evCache, evAt = {}, t end
+  local ck = id .. ':' .. #chars
+  if evCache[ck] then return evCache[ck] end
+  local miss0 = RP.nMissing
   local res = { list = {} }
   local pieces = tokenPieces(id)
   for _, ch in ipairs(chars) do
@@ -129,6 +136,7 @@ local function evalDrop(id, chars)
   end
   table.sort(res.list, function(a, b) return a.pct > b.pct end)
   res.token = pieces and true or nil
+  if RP.nMissing == miss0 then evCache[ck] = res end   -- nenactene itemy priste znovu
   return res
 end
 RP.evalDrop = evalDrop
@@ -198,6 +206,11 @@ local function refreshLater(fn, done)
 end
 
 -- Prehled: raidy -> bossove, u kazdeho nejlepsi vylepseni pro kazdou postavu
+-- pro jine moduly (Rep.lua): fn(done, true) znovu, kdyz se od zacatku (miss0) neco nenacetlo
+function RP.RETRY(fn, done, miss0, again)
+  if not again then tries = 0 end
+  if RP.nMissing > (miss0 or 0) then refreshLater(fn, done) end
+end
 function RP.overview(done, again)
   if not again then tries = 0 end
   local list = raids()

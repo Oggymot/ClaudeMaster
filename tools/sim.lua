@@ -234,7 +234,7 @@ if OPT.raid then
   -- testovaci alt: druid 60 resto (bez vybaveni = kazdy kus je vylepseni), at je videt vic postav
   A.chars['Player-test-druid'] = { name = 'Testdruid', full = 'Testdruid', class = 'DRUID', level = 60, spec = 'resto', eq = {},
     saved = { ["Onyxia's Lair"] = { reset = os.time() + 3600, killed = { Onyxia = true }, n = 1, total = 1 } } }
-  for _, f in ipairs({ 'Account.lua', 'Raid.lua' }) do
+  for _, f in ipairs({ 'Account.lua', 'Raid.lua', 'Rep.lua' }) do
     local c = assert(loadfile(OPT.cm .. '/' .. f))
     local ok, e = pcall(c, 'ClaudeMaster', ns)
     if not ok then print('chyba pri nacteni', f, e) end
@@ -280,6 +280,16 @@ if OPT.raid then
   end
   local okp, pl = pcall(RP.prep) if not okp then print('CHYBA prep', pl) os.exit(1) end
   show('Priprava', pl)
+  -- reputace: mag Honored u Argent Dawn, Friendly u Cenarion Circle
+  GetFactionInfoByID = function(f) local t = { [529] = 6, [609] = 5, [72] = 8 } if t[f] then return 'F' .. f, '', t[f], 0, 12000, 5000 end end
+  UnitFactionGroup = function() return 'Alliance' end
+  local okr, rl = pcall(ns.Rep.list) if not okr then print('CHYBA rep', rl) os.exit(1) end
+  show('Reputace', rl)
+  for _, r in ipairs(rl) do
+    if r.open and (strip(r.title):find('Argent Dawn') or strip(r.title):find('Azeroth Commerce')) then
+      local ok3, l = pcall(r.open) if not ok3 then print('CHYBA rep detail', l) os.exit(1) end show('rep detail', l)
+    end
+  end
   -- zaznam lootu: fiktivni zaznam
   ClaudeMasterAccount.lootLog = { ["Onyxia's Lair"] = { Onyxia = { kills = 2, lastKill = os.time(), items = { [279031] = { n = 2, q = 4, name = 'token' }, [12345] = { n = 1, q = 4, name = 'Neco noveho' } } } } }
   local okl, ll = pcall(RP.lootView) if not okl then print('CHYBA loot', ll) os.exit(1) end
