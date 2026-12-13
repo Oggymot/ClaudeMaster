@@ -84,7 +84,11 @@ function E.context()
     c.boss = cls == 'worldboss' or lv == -1
     -- raid build / raid: dlouhy boj na bosse = setrit manu dopredu (gem driv, Evocation driv, Fire Blast jen s manou)
     local T = ns.Talents
-    c.raidMode = (IsInRaid and safeBool(pc(IsInRaid)) == true) or (T and T.buildKey and (pc(T.buildKey) == 'frostraid' or pc(T.buildKey) == 'frostsim')) or false
+    local bk = T and T.buildKey and pc(T.buildKey)
+    c.raidMode = (IsInRaid and safeBool(pc(IsInRaid)) == true) or bk == 'frostraid' or bk == 'frostsim' or bk == 'fireraid' or false
+    -- Fire spec (hlavni vetev ohen nebo vybrany fire build): rotace podle wowsims Forever presetu "Fire"
+    c.fireMode = ns.known('Fireball') and (bk == 'fire' or bk == 'fireraid'
+      or (bk ~= 'frost' and bk ~= 'frostraid' and bk ~= 'frostsim' and bk ~= 'arcane' and T and T.mainBand and pc(T.mainBand) == 2)) or false
     c.longFight = c.boss or (c.raidMode and c.elite and (IsInGroup and safeBool(pc(IsInGroup)) == true)) or false
     c.levelDiff = lv and lv > 0 and (lv - my) or (lv == -1 and 10) or 0
     c.tough = c.elite or c.tPlayer or c.levelDiff >= 3
@@ -252,6 +256,37 @@ function ns.wcStacks()
   return WC.n
 end
 
+-- Fire raid (wowsims Forever preset "Fire"): Improved Scorch = Fire Vulnerability na cili (5 stacku, 30 s, kazdy mag
+-- ma svoje) a stack Arcane Blastu (18 s od prvniho castu, dalsi cast ho neprodluzuje). Aury cile v boji casto nejdou
+-- cist, proto pocitame vlastni casty.
+local FIRE = { fv = 0, fvAt = -99, guid = nil, abAt = -99 }
+ns.fire = FIRE
+do
+  local f = CreateFrame('Frame')
+  pcall(f.RegisterUnitEvent, f, 'UNIT_SPELLCAST_SUCCEEDED', 'player')
+  f:SetScript('OnEvent', function(_, _, _, _, id)
+    local n = ns.nameOf and ns.nameOf(safeNum(id))
+    local now = GetTime()
+    if n == 'Scorch' and (ns.talent('Improved Scorch') or 0) > 0 then
+      local g = safe(pc(UnitGUID, 'target'))
+      if (g and FIRE.guid and g ~= FIRE.guid) or now - FIRE.fvAt > 30 then FIRE.fv = 0 end
+      FIRE.guid = g or FIRE.guid
+      FIRE.fv = math.min(5, FIRE.fv + 1)
+      FIRE.fvAt = now
+    elseif n == 'Arcane Blast' and now - FIRE.abAt > 18 then
+      FIRE.abAt = now
+    end
+  end)
+end
+-- stacky Fire Vulnerability na aktualnim cili a kolik sekund jeste vydrzi
+function ns.fireVuln()
+  local left = 30 - (GetTime() - FIRE.fvAt)
+  local g = safe(pc(UnitGUID, 'target'))
+  if left <= 0 or (g and FIRE.guid and g ~= FIRE.guid) then return 0, 0 end
+  return FIRE.fv, left
+end
+function ns.arcaneChargeLeft() return math.max(0, 18 - (GetTime() - FIRE.abAt)) end
+
 local function A(name, reason, kind, extra)
   local a = { name = name, reason = reason, kind = kind or 'spell' }
   if extra then for k, v in pairs(extra) do a[k] = v end end
@@ -271,7 +306,9 @@ local function decide(c, s)
   local fbCast = ns.castTime('Frostbolt')
   -- filler: prvni kouzlo, na ktere cil neni imunni (mraz imunni -> Frostfire Bolt: pocita se nizsi odpor a bere frost talenty)
   local filler = 'Shoot'
-  for _, n in ipairs({ 'Frostbolt', 'Frostfire Bolt', 'Fireball', 'Arcane Missiles', 'Scorch' }) do
+  local fillers = c.fireMode and { 'Fireball', 'Frostfire Bolt', 'Frostbolt', 'Arcane Missiles', 'Scorch' }
+    or { 'Frostbolt', 'Frostfire Bolt', 'Fireball', 'Arcane Missiles', 'Scorch' }
+  for _, n in ipairs(fillers) do
     if can(n) then filler = n break end
   end
   local nEnemies = c.enemies.combat
@@ -544,7 +581,12 @@ local function decide(c, s)
     return A('Arcane Missiles', 'Missile Barrage proc: rychle Arcane Missiles zdarma')
   end
   if ns.glowing('Pyroblast') and ready('Pyroblast') then
-    return A('Pyroblast', 'Heating Up: zrychleny Pyroblast')
+    -- Fire: Pyroblast az s 3 stacky Heating Up (-75 % castu), kdyz jdou stacky precist
+    local hu = c.fireMode and ns.playerAura('Heating Up')
+    local st = type(hu) == 'table' and safeNum(hu.applications) or nil
+    if not st or st <= 0 or st >= 3 then
+      return A('Pyroblast', st and 'Heating Up 3 stacky: zrychleny Pyroblast' or 'Heating Up: zrychleny Pyroblast')
+    end
   end
   -- 4b) Fire / Frost Ward proti mobovi, ktery bije ohnem nebo mrazem
   if c.aggro and (c.wardSchool == 'fire' or c.wardSchool == 'frost') and not c.wardUp then
@@ -625,6 +667,34 @@ local function decide(c, s)
     if can('Frostbolt') and nr > 3 and c.manaKnown and c.mana < db.conserveMana and not c.moving then
       local r = math.max(1, nr - 3)
       return A('Frostbolt', ('Dorazit levnym rankem: Frostbolt rank %d'):format(r), 'spell', { rank = r })
+    end
+  end
+  -- 7a) Fire (wowsims Forever preset "Fire", 16/32/3): Fire Blast na CD, Scorch drzi 5 stacku Fire Vulnerability,
+  --     Arcane Blast drzi stack (+12 % Int jako spell damage), Fireball, a kdyz Fire Blast bude driv nez dopad Fireballu, Scorch.
+  if c.fireMode and c.hostile and aoeN < db.aoe and c.inRange ~= false then
+    local hard = c.longFight or c.tough
+    local fbRange = not (C_Spell and C_Spell.IsSpellInRange and ns.id('Fire Blast'))
+      or safeBool(pc(C_Spell.IsSpellInRange, ns.id('Fire Blast'), 'target')) ~= false
+    if ready('Fire Blast') and fbRange then
+      return A('Fire Blast', 'Fire Blast na cooldown (krit = stack Heating Up)')
+    end
+    if hard and can('Scorch') and (ns.talent('Improved Scorch') or 0) > 0 then
+      local left = s.fvUntil - s.t
+      if s.fv < 5 or left < 5 then
+        return A('Scorch', s.fv < 5 and ('Improved Scorch: Fire Vulnerability %d/5'):format(s.fv)
+          or ('Fire Vulnerability dobiha (%.0f s): Scorch'):format(math.max(0, left)))
+      end
+    end
+    if hard and can('Arcane Blast') and not c.moving and ready('Arcane Blast')
+      and s.abUntil - s.t < ns.castTime('Arcane Blast') then
+      return A('Arcane Blast', 'Arcane Blast: drz stack (+12 % Intellectu jako spell damage, 18 s)')
+    end
+    if not c.moving and can('Fireball') then
+      local fbIn = ns.known('Fire Blast') and ((s.cd['Fire Blast'] or 0) - s.t) or 99
+      if fbIn < ns.castTime('Fireball') and can('Scorch') then
+        return A('Scorch', ('Fire Blast za %.1f s: Scorch (kratsi cast)'):format(math.max(0, fbIn)))
+      end
+      return A('Fireball', 'Fireball')
     end
   end
   -- 8) Zmrazeny cil (Frost Nova / Frostbite) = Shatter
@@ -744,6 +814,8 @@ local function apply(c, s, a)
   if not c.inCombat then s.used[n] = true end   -- buffy/conjure jen jednou
   if n == 'Frost Nova' and (c.near or c.enemies.near > 0) then s.frozenUntil = s.t + 8 s.frozenHits = 0 end
   if n == 'Ice Barrier' then s.barrierUntil = s.t + 60 end
+  if n == 'Scorch' and (ns.talent('Improved Scorch') or 0) > 0 then s.fv = math.min(5, s.fv + 1) s.fvUntil = s.t + dur + 30 end
+  if n == 'Arcane Blast' and s.abUntil <= s.t then s.abUntil = s.t + dur + 18 end
   if n == 'Counterspell' or n == 'Ice Block' or n == 'Evocation' then s.used[n] = true end
   if n == 'Frostbolt' or n == 'Ice Lance' or n == 'Fire Blast' or n == 'Cone of Cold' then
     if s.frozenUntil > s.t then
@@ -774,6 +846,8 @@ function E.plan(c)
   local s = { t = 0, mana = c.mana, cd = {}, used = {}, step = 1, fof = c.fof or 0,
     frozenUntil = c.frozen or 0, frozenHits = ns.T.frozenHits or 0,
     barrierUntil = c.barrierUp and 60 or 0 }
+  s.fv, s.fvUntil = ns.fireVuln()
+  s.abUntil = ns.arcaneChargeLeft()
   for _, n in ipairs(TRACK) do if ns.known(n) then s.cd[n] = ns.cdLeft(n) end end
   -- kdy muzu dalsi kouzlo: po castu (ne channel) a po GCD
   if c.castName and not c.channel then
@@ -879,7 +953,8 @@ function E.plan(c)
     if not util and ns.known('Arcane Power') and ns.cdLeft('Arcane Power') <= 0 and bigFight and c.mana > 0.3 then
       util = A('Arcane Power', 'Tvrdy boj: Arcane Power (+dmg, vic many)')
     end
-    if not util and ns.known('Combustion') and ns.cdLeft('Combustion') <= 0 and bigFight then
+    if not util and ns.known('Combustion') and ns.cdLeft('Combustion') <= 0 and bigFight
+      and (not c.fireMode or (ns.talent('Improved Scorch') or 0) <= 0 or ns.fireVuln() >= 5) then
       util = A('Combustion', 'Tvrdy boj: Combustion (ohniva kouzla crit)')
     end
     if not util and ns.known('Presence of Mind') and ns.cdLeft('Presence of Mind') <= 0 and not c.moving

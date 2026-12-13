@@ -373,6 +373,46 @@ local BUILDS = {
       'Mraz - jako Fire odsud jen Precision a Frost Warding.',
     },
   },
+  fireraid = {
+    class = 'MAGE', band = 2, gear = 'fire', alt = true, sim = true,
+    label = 'Fire - raid', desc = 'Preset "Fire" simulatoru wowsims Forever (16/32/3): nejvyssi single target DPS maga - 942 DPS proti 868 Frost Med a 850 Frost Incin (180 s boss, preraid gear). Scorch drzi 5 stacku Fire Vulnerability, Fire Blast na CD, Pyroblast s 3 stacky Heating Up, Arcane Blast drzi stack, Missile Barrage. Raid bossove na Foreveru nemaji imunity.',
+    trees = { 'Arcane', 'Fire', 'Frost' },
+    list = {
+      { 'Precision', 3, '+6 % zasah kouzel (z Frost) - bez hit capu na bossech nejvic damage.' },
+      { 'Accelerant', 5, 'Fireball o 0.5 s rychleji - tvuj hlavni filler.' },
+      { 'Incineration', 5, '+krit Scorch a Fire Blast = vic stacku Heating Up.' },
+      { 'Ignite', 5, 'Krit ohnem zapali cil - velka cast damage.' },
+      { 'Improved Fire Blast', 2, 'Fire Blast casteji - v raidu ho mackas na cooldown.' },
+      { 'Pyroblast', 1, 'Velky uder - s 3 stacky Heating Up skoro okamzity.' },
+      { 'Heating Up', 1, 'Krity Fireballu, Scorche a Fire Blastu zrychli dalsi Pyroblast (3 stacky = -75 % castu).' },
+      { 'Improved Scorch', 3, 'Scorch da cili Fire Vulnerability: +3 % tvuj ohnivy damage za stack (az 5x).' },
+      { 'Master of Elements', 3, 'Krit vraci manu - na dlouhem bossovi nezustanes bez many.' },
+      { 'Critical Mass', 3, '+krit ohnivych kouzel.' },
+      { 'Fire Power', 3, '+ohnivy damage za kazdy tvuj ohnivy efekt na cili.' },
+      { 'Combustion', 1, 'Burst krit - pouzij, az ma cil 5 stacku Fire Vulnerability.' },
+      { 'Improved Channeling', 5, 'Prvni rada Arcane (cesta k Arcane Concentration a Missile Barrage).' },
+      { 'Arcane Subtlety', 2, 'Cil ma nizsi odolnost proti tvym kouzlum.' },
+      { 'Arcane Concentration', 5, 'Clearcasting: dalsi kouzlo zdarma - mana.' },
+      { 'Missile Barrage', 2, 'Proc: rychle Arcane Missiles zdarma.' },
+      { 'Arcane Blast', 1, 'Drz 1 stack Arcane Blastu (+12 % Intellectu jako spell damage, 18 s).' },
+      { 'Arcane Meditation', 1, 'Posledni bod: trochu regenerace many pri castovani.' },
+    },
+    no = {
+      ['Impact'] = 'Raid: omraceni bosse nefunguje - body do damage.',
+      ['Blast Wave'] = 'Raid: AoE kolem tebe na bossovi nepotrebujes.',
+      ['Burning Soul'] = 'Simulator: body jinde daji vic (tank drzi aggro).',
+      ['Flame Throwing'] = 'Simulator: dosah navic damage neprida.',
+      ['Improved Flamestrike'] = 'Raid single target: Flamestrike nepouzivas.',
+      ['Improved Fire Ward'] = 'Obrana misto damage.',
+      ['Arcane Resilience'] = 'Simulator: Improved Channeling je lepsi cesta v Arcane.',
+      ['Wand Specialization'] = 'Wand v raidu nepouzivas.',
+    },
+    tree = {
+      'Arcane - pro Fire raid odsud Subtlety, Concentration, Missile Barrage, Arcane Blast a cesta k nim.',
+      'Tvoje hlavni vetev, ale tenhle talent ti v raidu malo pomuze.',
+      'Mraz - pro Fire raid odsud jen Precision (zasah).',
+    },
+  },
   arcane = {
     class = 'MAGE', band = 1, gear = 'arcane',
     label = 'Arcane', desc = 'Arcane Blast (stacky = Intellect jako damage), Arcane Wrath, Missile Barrage, Arcane Power. Roste s Intellectem, manou a kritem, arcane skoro nikdo neodola. Podle talentu Foreveru.',
@@ -694,7 +734,7 @@ local BUILDS = {
 }
 T.BUILDS = BUILDS
 local DEFAULT = { MAGE = 'frost', WARLOCK = 'destro', PALADIN = 'ret', DRUID = 'resto', SHAMAN = 'shhybrid', HUNTER = 'hbm' }
-local ORDER = { 'frost', 'frostraid', 'frostsim', 'fire', 'arcane', 'destro', 'affli', 'demo', 'ret', 'prot', 'holy', 'balance', 'feral', 'resto',
+local ORDER = { 'frost', 'frostraid', 'frostsim', 'fire', 'fireraid', 'arcane', 'destro', 'affli', 'demo', 'ret', 'prot', 'holy', 'balance', 'feral', 'resto',
   'shhybrid', 'shresto', 'shele', 'shenh', 'hbm', 'hmm', 'hsv' }
 
 -- vlastni build = ulozene talenty postavy (poradi: vetev s nejvic body, pak shora dolu)
@@ -755,6 +795,8 @@ function T.autoKey()
     if sp and BUILDS[sp] then return sp end
   end
   local mb = T.mainBand()
+  -- mag s hlavne ohnem a 10+ body v Arcane = raid fire build simulatoru (16/32/3)
+  if ns.class == 'MAGE' and mb == 2 and spentIn(1) >= 10 and BUILDS.fireraid then return 'fireraid' end
   if mb then
     for k, b in pairs(BUILDS) do if b.class == ns.class and b.band == mb and not b.alt then return k end end
   end
