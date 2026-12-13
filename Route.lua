@@ -158,6 +158,42 @@ local function spots(key)
   scache[key] = out
   return out
 end
+-- vsechny spawny zdroje (spots() bere u spw jen prvnich 6 kvuli rychlosti trasy) - pro kruhy na mape a pocty
+local acache = {}
+local function allSpots(key)
+  if acache[key] then return acache[key] end
+  local out = spots(key)
+  if not (type(DB.spm) == 'table' and DB.spm[key]) and type(DB.spw) == 'table' and type(DB.spw[key]) == 'table' then
+    out = {}
+    for _, e in ipairs(DB.spw[key]) do
+      local cont = e[1]
+      for i = 2, (cont == 0 or cont == 1 or cont == 530) and #e - 1 or 0, 2 do
+        if #out >= 600 then break end
+        local w = { c = cont, x = e[i], y = e[i + 1] }
+        local map, mx, my
+        if C_Map and C_Map.GetMapPosFromWorldPos and CreateVector2D then
+          local um, v = pc(C_Map.GetMapPosFromWorldPos, cont, CreateVector2D(e[i], e[i + 1]))
+          if um and v then map, mx, my = um, math.floor((v.x or 0) * 1000), math.floor((v.y or 0) * 1000) end
+          if map then map, mx, my = toZone(map, mx, my, w) end
+        end
+        out[#out + 1] = { map = map, x = mx, y = my, w = w }
+      end
+    end
+  end
+  acache[key] = out
+  return out
+end
+R.allSpots = allSpots
+-- pocet spawnu bez prepoctu map (rychle, pro seznamy)
+function R.spawnCount(key)
+  if acache[key] then return #acache[key] end
+  if type(DB.spm) == 'table' and DB.spm[key] then return #spots(key) end
+  local n = 0
+  for _, e in ipairs(type(DB.spw) == 'table' and DB.spw[key] or {}) do
+    if e[1] == 0 or e[1] == 1 or e[1] == 530 then n = n + math.floor((#e - 1) / 2) end
+  end
+  return n
+end
 -- dungeony: id instance (spw) -> nazev, vchod (D.dng podle jmena)
 local INST = { [30] = 'Alterac Valley', [33] = 'Shadowfang Keep', [34] = 'The Stockade', [36] = 'The Deadmines',
   [43] = 'Wailing Caverns', [47] = 'Razorfen Kraul', [48] = 'Blackfathom Deeps', [70] = 'Uldaman', [90] = 'Gnomeregan',
@@ -3068,7 +3104,7 @@ do
   local function drawMark(M, canvas, mapID)
     local mk = R.mapMark
     if mark then mark:Hide() end
-    if not (mk and mk.p and mk.p.w) or GetTime() - mk.at > 300 then return end
+    if not (mk and mk.p and mk.p.w) or GetTime() - mk.at > (mk.ttl or 300) then return end
     if not mark then
       mark = CreateFrame('Button', nil, canvas)
       mark.t = mark:CreateTexture(nil, 'OVERLAY') mark.t:SetAllPoints()
@@ -3076,12 +3112,12 @@ do
       mark.ring = mark:CreateTexture(nil, 'ARTWORK') mark.ring:SetPoint('CENTER') mark.ring:SetSize(44, 44)
       mark.ring:SetTexture('Interface\\Minimap\\Ping\\ping5') mark.ring:SetBlendMode('ADD')
       mark:RegisterForClicks('RightButtonUp')
-      mark:SetScript('OnClick', function() R.mapMark = nil mark:Hide() end)
+      mark:SetScript('OnClick', function() R.mapMark = nil mark:Hide() pcall(R.mapPinsRefresh) end)
       mark:SetScript('OnEnter', function(self)
         GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
         GameTooltip:AddLine(R.mapMark and R.mapMark.title or '?', 1, 0.82, 0)
         if R.mapMark and R.mapMark.sub then GameTooltip:AddLine(R.mapMark.sub, 0.8, 0.8, 0.8, true) end
-        GameTooltip:AddLine('Pravy klik = skryt', 0.55, 0.85, 1)
+        GameTooltip:AddLine((R.mapMark and R.mapMark.spawns) and 'Pravy klik = skryt i kruhy spawnu' or 'Pravy klik = skryt', 0.55, 0.85, 1)
         GameTooltip:Show()
       end)
       mark:SetScript('OnLeave', function() GameTooltip:Hide() end)
@@ -3108,6 +3144,160 @@ do
     mark:ClearAllPoints() mark:SetPoint('CENTER', canvas, 'TOPLEFT', x * canvas:GetWidth() / scl, -y * canvas:GetHeight() / scl)
     mark:Show()
   end
+  -- vsechny spawny jednoho moba / objektu: kruhy kolem shluku spawnu + tecka za kazdy spawn (plati 15 minut)
+  -- shluk = spawny blize nez 80 yd od sebe (retizkem); kruh = stred shluku, polomer = nejvzdalenejsi spawn + 25 yd
+  local function clusters(list)
+    local P = {}
+    for _, s in ipairs(list) do
+      if s.w and #P < 600 then P[#P + 1] = s.w end
+    end
+    local par = {}
+    for i = 1, #P do par[i] = i end
+    local function root(i) while par[i] ~= i do par[i] = par[par[i]] i = par[i] end return i end
+    local LIM = 80 * 80
+    for i = 1, #P do
+      local a = P[i]
+      for j = i + 1, #P do
+        local b = P[j]
+        if a.c == b.c then
+          local dx, dy = a.x - b.x, a.y - b.y
+          if dx * dx + dy * dy < LIM then
+            local ra, rb = root(i), root(j)
+            if ra ~= rb then par[rb] = ra end
+          end
+        end
+      end
+    end
+    local byRoot, out = {}, {}
+    for i = 1, #P do
+      local r = root(i)
+      local c = byRoot[r]
+      if not c then c = { c = P[i].c, pts = {} } byRoot[r] = c out[#out + 1] = c end
+      c.pts[#c.pts + 1] = P[i]
+    end
+    for _, c in ipairs(out) do
+      local sx, sy = 0, 0
+      for _, p in ipairs(c.pts) do sx, sy = sx + p.x, sy + p.y end
+      c.x, c.y = sx / #c.pts, sy / #c.pts
+      local m = 0
+      for _, p in ipairs(c.pts) do m = math.max(m, math.sqrt((p.x - c.x) ^ 2 + (p.y - c.y) ^ 2)) end
+      c.r = m + 25
+    end
+    return out
+  end
+  R.spawnClusters = clusters
+  local discs, dots = {}, {}
+  local function disc(pool, i, canvas, withText)
+    local f = pool[i]
+    if not f then
+      f = CreateFrame('Frame', nil, canvas)
+      f:EnableMouse(false)
+      f.t = f:CreateTexture(nil, 'ARTWORK') f.t:SetAllPoints() f.t:SetTexture('Interface\\Buttons\\WHITE8X8')
+      if f.CreateMaskTexture then
+        local m = f:CreateMaskTexture()
+        m:SetTexture('Interface\\CharacterFrame\\TempPortraitAlphaMask', 'CLAMPTOBLACKADDITIVE', 'CLAMPTOBLACKADDITIVE')
+        m:SetAllPoints(f.t) f.t:AddMaskTexture(m)
+      end
+      if withText then
+        f.txt = f:CreateFontString(nil, 'OVERLAY', 'GameFontNormalSmall') f.txt:SetPoint('CENTER')
+      end
+      pool[i] = f
+    end
+    if f:GetParent() ~= canvas then f:SetParent(canvas) end
+    return f
+  end
+  local function drawSpawns(M, canvas, mapID)
+    for _, f in ipairs(discs) do f:Hide() end
+    for _, f in ipairs(dots) do f:Hide() end
+    local mk = R.mapMark
+    if not (mk and mk.spawns) or GetTime() - mk.at > (mk.ttl or 300) then return end
+    local OM = _G.OpenMapAPI
+    local om = OM and OM.major == 1 and (OM.version or 0) >= 2 and OM.IsStitched and OM.IsStitched()
+    local function pos(c, wx, wy, loose)
+      local x, y
+      if om then
+        x, y = pc(OM.CanvasFromWorldPos, c, wx, wy)
+        x, y = safeNum(x), safeNum(y)
+      elseif CreateVector2D and C_Map.GetMapPosFromWorldPos then
+        local _, v = pc(C_Map.GetMapPosFromWorldPos, c, CreateVector2D(wx, wy), mapID)
+        x, y = v and safeNum(v.x), v and safeNum(v.y)
+        if not loose and x and y and not (x >= -0.05 and x <= 1.05 and y >= -0.05 and y <= 1.05) then x, y = nil, nil end
+      end
+      return x, y
+    end
+    local W, H = canvas:GetWidth(), canvas:GetHeight()
+    local sc = M.ScrollContainer and M.ScrollContainer.GetCanvasScale and M.ScrollContainer:GetCanvasScale() or 1
+    local scl = 1 / math.max(0.3, sc)
+    local lvl = canvas:GetFrameLevel() + 1950
+    if om and OM.ArtTopLevel then local a = safeNum(pc(OM.ArtTopLevel)) if a then lvl = math.max(lvl, a + 6) end end
+    local col = mk.color or { 1, 0.25, 0.2 }
+    local nd, nt = 0, 0
+    for _, c in ipairs(mk.spawns) do
+      local x, y = pos(c.c, c.x, c.y)
+      if x and y and nd < 150 then
+        -- polomer v pixelech platna: bod o r yardu vedle stredu
+        local x2, y2 = pos(c.c, c.x + c.r, c.y, true)
+        local rp = (x2 and y2) and math.sqrt(((x2 - x) * W) ^ 2 + ((y2 - y) * H) ^ 2) or 0
+        rp = math.max(rp, 9 / math.max(0.3, sc))   -- aspon ~9 px na obrazovce
+        nd = nd + 1
+        local f = disc(discs, nd, canvas, true)
+        f:SetScale(1) f:SetFrameLevel(lvl)
+        f:SetSize(rp * 2, rp * 2)
+        f.t:SetVertexColor(col[1], col[2], col[3], 0.28)
+        f.txt:SetText(#c.pts > 1 and tostring(#c.pts) or '')
+        if f.txt.SetScale then pcall(f.txt.SetScale, f.txt, scl) end
+        f:ClearAllPoints() f:SetPoint('CENTER', canvas, 'TOPLEFT', x * W, -y * H)
+        f:Show()
+        for _, p in ipairs(c.pts) do
+          if nt >= 400 then break end
+          local px, py = pos(p.c, p.x, p.y)
+          if px and py then
+            nt = nt + 1
+            local d = disc(dots, nt, canvas)
+            d:SetScale(scl) d:SetSize(6, 6) d:SetFrameLevel(lvl + 1)
+            d.t:SetVertexColor(col[1], col[2], col[3], 0.95)
+            d:ClearAllPoints() d:SetPoint('CENTER', canvas, 'TOPLEFT', px * W / scl, -py * H / scl)
+            d:Show()
+          end
+        end
+      end
+    end
+  end
+  -- otevrit mapu na nejblizsim spawnu zdroje key ('c123' / 'o45') a zakreslit kruhy vsech spawnu
+  function R.showSpawns(key, title, sub)
+    if not (DB and key) then return end
+    local list = allSpots(key)
+    if not list[1] then return end
+    local me = playerPos()
+    local best, bd = list[1], nil
+    for _, s in ipairs(list) do
+      local d = me and dist(me, s.w) or 99999
+      if s.map and (not bd or d < bd) then best, bd = s, d end
+    end
+    local cl = clusters(list)
+    -- pocty spawnu po zonach (do tooltipu hvezdy)
+    local zones, zl = {}, {}
+    for _, s in ipairs(list) do
+      if s.map then
+        local z = zones[s.map]
+        if not z then z = { map = s.map, n = 0 } zones[s.map] = z zl[#zl + 1] = z end
+        z.n = z.n + 1
+      end
+    end
+    table.sort(zl, function(a, b) return a.n > b.n end)
+    local info = ('%d spawn%s, %d mist%s'):format(#list, #list == 1 and '' or (#list < 5 and 'y' or 'u'),
+      #cl, #cl == 1 and 'o' or (#cl < 5 and 'a' or ''))
+    if #zl > 1 then info = info .. (', %d zon'):format(#zl) end
+    local lines = { info }
+    for i, z in ipairs(zl) do
+      if i > 8 then lines[#lines + 1] = ('... a dalsi %d zon'):format(#zl - 8) break end
+      lines[#lines + 1] = ('  %s: %d'):format(mapName(z.map), z.n)
+    end
+    lines[#lines + 1] = 'Cislo v kruhu = pocet spawnu na tom miste'
+    R.showOnMap(best, title, (sub and (sub .. '\n') or '') .. table.concat(lines, '\n'))
+    R.mapMark.spawns, R.mapMark.ttl = cl, 900
+    ns.toast(('%s: %s na mape'):format(title or '?', info), 'Interface\\Icons\\INV_Misc_Map_01')
+  end
   -- otevrit mapu na miste p (zona mista) a oznacit ho hvezdou
   function R.showOnMap(p, title, sub)
     if not (p and p.map) then return end
@@ -3127,7 +3317,7 @@ do
     local canvas = M:GetCanvas()
     local mapID = safeNum(M:GetMapID())
     for _, b in ipairs(pins) do b:Hide() end
-    if canvas and mapID then pcall(drawMark, M, canvas, mapID) end
+    if canvas and mapID then pcall(drawSpawns, M, canvas, mapID) pcall(drawMark, M, canvas, mapID) end
     if not (canvas and mapID) or (ns.db and ns.db.routeMapPins == false) then return end
     local base = R.lastPick
     if not base and DB then

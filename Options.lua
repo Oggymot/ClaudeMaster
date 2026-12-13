@@ -999,6 +999,10 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     r:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     r:SetScript('OnClick', function(self, btn)
       -- Shift + klik = ukazat na mape (hvezda), bez sipky
+      if IsShiftKeyDown() and self.spawns and ns.Route and ns.Route.showSpawns and not InCombatLockdown() then
+        ns.Route.showSpawns(self.spawns, ns.Route.npcName(self.spawns) or plain(self.title:GetText()))
+        return
+      end
       if IsShiftKeyDown() and self.p and ns.Route and ns.Route.showOnMap and not InCombatLockdown() then
         ns.Route.showOnMap(self.p, plain(self.title:GetText()), plain(self.sub:GetText()))
         return
@@ -1022,7 +1026,8 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       if self.run then GameTooltip:AddLine('Klik = otevrit', 0.55, 0.85, 1)
       elseif self.open then GameTooltip:AddLine('Klik = detail' .. (isQ and ', pravy klik = aktivovat quest / sipka' or (self.p and ', pravy klik = sipka na mape' or '')), 0.55, 0.85, 1)
       elseif self.p then GameTooltip:AddLine('Klik = sipka na mape', 0.55, 0.85, 1) end
-      if self.p then GameTooltip:AddLine('Shift + klik = ukazat na mape', 0.55, 0.85, 1) end
+      if self.spawns then GameTooltip:AddLine('Shift + klik = vsechny spawny na mape (kruhy)', 0.55, 0.85, 1)
+      elseif self.p then GameTooltip:AddLine('Shift + klik = ukazat na mape', 0.55, 0.85, 1) end
       GameTooltip:Show()
     end)
     r:SetScript('OnLeave', function(self) if not self.keep then self.stripe:Hide() end GameTooltip:Hide() end)
@@ -1033,6 +1038,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   local function fill(r, l, w, h, big, sel, sty, edge, stack)
     r.kind = 'item' r.l = l r:SetSize(w, h)
     r.p, r.link, r.tipText, r.open, r.run = l.p, l.link, l.tip, l.open, l.run
+    r.spawns = l.spawns
     local hero = l.hero
     local cur = sty == 'chain' and l.cur
     r.bg:Show()

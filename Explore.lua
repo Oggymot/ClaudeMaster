@@ -26,6 +26,13 @@ local function firstSpot(key, me)
   end
   return best, bd
 end
+-- vic spawnu -> klic pro "vsechny spawny na mape" (Shift + klik), jinak nil
+local function multi(key)
+  if not key then return nil end
+  local n = R().spawnCount and R().spawnCount(key) or #R().spots(key)
+  return n > 1 and key or nil
+end
+X.multiSpawn = multi
 local function where(p) return p and p.map and R().mapName(p.map) or '?' end
 local function unknown(key)
   local n = key:sub(1, 1) == 'c' and DB().npc[tonumber(key:sub(2))]
@@ -828,7 +835,7 @@ function X.gather()
           if not any then out[#out + 1] = { head = 'Farmit pro plan profese' } any = true end
           for _, e in ipairs(f) do
             out[#out + 1] = { icon = itemIcon(id), title = ('%s |cff9aa6b8(chybi %d)|r'):format(itemName(id), m.need - have),
-              sub = ('%s [%d] - %.0f %%, %s'):format(e.name, e.lvl, e.ch, where(e.p)), right2 = yd(e.d), p = e.p,
+              sub = ('%s [%d] - %.0f %%, %s'):format(e.name, e.lvl, e.ch, where(e.p)), right2 = yd(e.d), p = e.p, spawns = multi(e.key),
               open = function() return X.item(id) end }
           end
         end
@@ -1267,7 +1274,7 @@ local function itemRow(id, sub, me)
 end
 local function spotRow0(icon, key, me, label)
   local p, d = firstSpot(key, me)
-  if p then return { icon = icon, title = R().npcName(key), sub = label .. ' - ' .. where(p), right2 = yd(d), p = p } end
+  if p then return { icon = icon, title = R().npcName(key), sub = label .. ' - ' .. where(p), right2 = yd(d), p = p, spawns = multi(key) } end
   local ins = R().instance and R().instance(key)
   if ins then
     local ed = ins.p and me and R().dist(me, ins.p.w)
@@ -1688,7 +1695,7 @@ function X.npc(id)
   local lv = n[3] and ((n[4] and n[4] ~= n[3]) and (n[3] .. '-' .. n[4]) or tostring(n[3])) or '?'
   local typ = D.ctype and D.ctype[id] and D.ctype[id][1]
   out[#out + 1] = { hero = true, icon = ICON.npc, title = ('|cff66ccff%s|r |cff9aa6b8[%s]|r%s'):format(n[1], lv, RANK[n[5] or 0] and (' ' .. RANK[n[5]]) or ''),
-    sub = (n[2] and ('<' .. n[2] .. '>  ') or '') .. (typ and typ ~= 'Not specified' and typ or ''), portrait = X.npcDisplay(id) }
+    sub = (n[2] and ('<' .. n[2] .. '>  ') or '') .. (typ and typ ~= 'Not specified' and typ or ''), portrait = X.npcDisplay(id), spawns = multi(key) }
   -- boj: databaze (classic) + co se addon naucil
   local fight = {}
   local desc = rec and not rec.fdbOnly and MD.describe(rec)
@@ -1716,7 +1723,7 @@ function X.npc(id)
   end
   -- kde: zony a pocet spawnu
   local zones, order = {}, {}
-  for _, sp in ipairs(R().spots(key)) do
+  for _, sp in ipairs((R().allSpots or R().spots)(key)) do
     if sp.map then
       local z = zones[sp.map]
       if not z then z = { map = sp.map, n = 0 } zones[sp.map] = z order[#order + 1] = z end
@@ -1730,7 +1737,13 @@ function X.npc(id)
   for i, z in ipairs(order) do
     if i > 6 then break end
     out[#out + 1] = { icon = ICON.zone, title = R().mapName(z.map), sub = ('%d spawn%s'):format(z.n, z.n == 1 and '' or (z.n < 5 and 'y' or 'u')),
-      right2 = yd(z.d), p = z.p, open = function() return X.zone(z.map) end }
+      right2 = yd(z.d), p = z.p, spawns = multi(key), open = function() return X.zone(z.map) end }
+  end
+  local nsp = #(R().allSpots or R().spots)(key)
+  if nsp > 1 and R().showSpawns then
+    out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Map_01', title = 'Vsechny spawny na mape',
+      sub = ('%d spawnu - kruhy kolem mist, kde se objevuje'):format(nsp),
+      run = function() R().showSpawns(key, n[1]) end }
   end
   if not order[1] then local r = spotRow0(ICON.npc, key, me, 'poloha') r.title = 'Poloha' r.sub = r.sub:gsub('^poloha %- ', '') out[#out + 1] = r end
   -- dropy

@@ -74,6 +74,9 @@ se v pameti drzi jen pri pouziti Pruzkumnika / trasy) a tooltip moba
 ukazuje dropy podle Foreveru (vc. dat ze skutecnych killu) misto classic databaze; itemy, ktere zacinaji quest,
 to napisou v tooltipu. Tooltip moba ukazuje i kolik penez z nej pada (prumer a rozsah ze skutecnych killu)
 a v Pruzkumniku jde rozkliknout moba/NPC (boj, naucene imunity, penize, kde se spawnuje, dropy, questy).
+Mob s vice spawny: v detailu radek *Vsechny spawny na mape* (nebo Shift + klik na moba / zdroj dropu) otevre mapu
+a zakresli kruhy kolem mist, kde se objevuje (cislo v kruhu = pocet spawnu, tecky = jednotlive spawny, v tooltipu
+hvezdy pocty po zonach). Plati 15 minut, pravy klik na hvezdu je skryje.
 
 Bez ForeverDB funguje zbytek addonu normalne, tyto funkce jen napisou, ze ForeverDB chybi.
 
