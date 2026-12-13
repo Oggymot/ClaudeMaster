@@ -164,6 +164,31 @@ local function myBuffs()
   return t
 end
 
+-- skupinova a jednoducha verze stejneho buffu se navzajem nahrazuji
+local FAMILY = {
+  { 'Arcane Intellect', 'Arcane Brilliance' },
+  { 'Mark of the Wild', 'Gift of the Wild' },
+  { 'Power Word: Fortitude', 'Prayer of Fortitude' },
+  { 'Divine Spirit', 'Prayer of Spirit' },
+  { 'Shadow Protection', 'Prayer of Shadow Protection' },
+}
+local function hasSame(buffs, n)
+  if buffs[n] then return true end
+  for _, f in ipairs(FAMILY) do
+    for _, x in ipairs(f) do
+      if x == n then
+        for _, y in ipairs(f) do if buffs[y] then return true end end
+      end
+    end
+  end
+  -- Blessing of X / Greater Blessing of X
+  local base = n:match('^Greater (Blessing of .+)$') or n:match('^(Blessing of .+)$')
+  if base and (buffs[base] or buffs['Greater ' .. base]) then return true end
+  -- silnejsi Intellect z jineho zdroje (scroll, cizi buff)
+  if (n == 'Arcane Intellect' or n == 'Arcane Brilliance') and ns.hasIntBuff and ns.hasIntBuff('player') then return true end
+  return false
+end
+
 local function usable(n, c)
   if not ns.known(n) then return false end
   local id = ns.id(n)
@@ -203,7 +228,7 @@ function AS.pick(c, first)
       if not c.inCombat then
         if k == 'buff' and idle and not c.hostile and not c.resting then
           buffs = buffs or myBuffs()
-          if buffs and not buffs[n] then
+          if buffs and not hasSame(buffs, n) then
             return { name = n, reason = 'Chybi buff: ' .. n, kind = 'spell', unit = 'player', auto = true }
           end
         end
