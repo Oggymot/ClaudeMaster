@@ -34,7 +34,7 @@ end
 ------------------------------------------------------------------------------------------
 -- Celou databazi (~40 MB) neni dobre drzet v pameti kvuli tooltipum (zpomaluje GC = trhane FPS).
 -- Proto se z ni jednou vytahne mala cache retezcu (ns.db.fdbc) a ta se pouziva i v dalsich sezenich.
-local CACHE_SCHEMA = 13   -- zvysit pri kazde zmene obsahu cache (kontrola i ulozeni pouzivaji tuto hodnotu)
+local CACHE_SCHEMA = 14   -- zvysit pri kazde zmene obsahu cache (kontrola i ulozeni pouzivaji tuto hodnotu)
 local function FDB() return ns.Route and ns.Route.DB and ns.Route.DB() end
 local function fdbVersion()
   local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
@@ -270,7 +270,16 @@ function MD.buildCache()
       end
     end
   end
-  ns.db.fdbc = { schema = CACHE_SCHEMA, nsp = nsp, sla = sla, pat = pat, trn = trn, vend = vend, ver = fdbVersion(), drops = drops, gold = gold, names = names, lv = lv, start = start, qz = qz, iq = iq, qi = qi }
+  -- rozklad (disenchant): item -> loot id, loot id -> { {vysledek, sance %, min, max} }, skill podle item levelu
+  local de = { idis = {}, dloot = {}, skill = {} }
+  for it, lid in pairs(D.idis or {}) do de.idis[it] = lid end
+  for lid, l in pairs(D.dloot or {}) do
+    local t = {}
+    for _, e in ipairs(type(l) == 'table' and l or {}) do t[#t + 1] = { e[1], e[2], e[3], e[4] } end
+    de.dloot[lid] = t
+  end
+  for il, sk in pairs(D.deskill or {}) do de.skill[il] = sk end
+  ns.db.fdbc = { schema = CACHE_SCHEMA, de = de, nsp = nsp, sla = sla, pat = pat, trn = trn, vend = vend, ver = fdbVersion(), drops = drops, gold = gold, names = names, lv = lv, start = start, qz = qz, iq = iq, qi = qi }
   MD.reset()
   return true
 end
@@ -458,6 +467,26 @@ function MD.coin(c)
   return c .. 'c'
 end
 function MD.dropsOf(id) return fdbDrops(id, true) end
+-- rozklad itemu: { list = { {id, chance (0-1), min, max} }, skill } nebo nil
+function MD.disenchant(id, ilvl)
+  local c = C(true)
+  local de = c and c.de
+  local lid = de and de.idis[id]
+  local l = lid and de.dloot[lid]
+  if not l then return nil end
+  local out = {}
+  local sum = 0
+  for _, e in ipairs(l) do sum = sum + (e[2] or 0) end
+  -- nektere tabulky maji vic polozek po 100 % (skupiny "jedno z"): brat jako jedno z nich
+  local norm = sum > 10000 and sum or 10000
+  for _, e in ipairs(l) do out[#out + 1] = { id = e[1], chance = (e[2] or 0) / norm, min = e[3] or 1, max = e[4] or e[3] or 1 } end
+  local skill
+  if ilvl then
+    local best
+    for il, sk in pairs(de.skill) do if il >= ilvl and (not best or il < best) then best, skill = il, sk end end
+  end
+  return { list = out, skill = skill }
+end
 -- databaze se nacetla: zahodit cache, at se dropy prepocitaji
 function MD.reset() MD.cache = {} dcache = {} qzc = {} end
 

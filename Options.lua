@@ -657,6 +657,9 @@ PAGES[#PAGES + 1] = { key = 'items', name = 'Veci a questy', icon = 'Interface\\
   p.add(checkbox(p.c, 'V tooltipu i tvoje dalsi postavy', 'Komu z tvych postav na uctu by vec pomohla (podle jejich vybaveni, specu '
     .. 'a levelu z posledniho prihlaseni; trida musi umet vec nosit). Takove veci addon neoznaci k prodeji. Soulbound se neukazuje.',
     function() return db.altGearTips ~= false end, function(v) db.altGearTips = v end), 6, 24)
+  p.add(checkbox(p.c, 'V tooltipu: prodat, nebo rozlozit', 'U vybavy, ktera nikomu z tvych postav nepomuze: cena u obchodnika, co da disenchant '
+    .. '(ForeverDB) a kolik to vynese podle cen z aukce, cena na aukci (BoE) a co se vyplati nejvic. Rozlozit radi jen, kdyz nekdo na uctu ma Enchanting.',
+    function() return db.salvageTips ~= false end, function(v) db.salvageTips = v end), 6, 24)
   p.add(checkbox(p.c, 'Partaci bez addonu: odhad z inspectu', 'Od hracu bez ClaudeMasteru addon nedostane data. Mimo boj si je proto '
     .. 'po jednom prozkouma (inspect, do ~28 yd) a pri hodu na loot ukaze odhad, komu by item pomohl (vychozi vahy jejich classy).',
     function() return db.peerInspect == true end, function(v) db.peerInspect = v end), 6, 24)

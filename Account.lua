@@ -98,6 +98,13 @@ function A.scan(withBank)
   -- pro hodnoceni itemu z jinych postav: level, spec a nasazene vybaveni
   c.level = ns.safeNum(pc(UnitLevel, 'player')) or c.level
   if ns.Gear and ns.Gear.spec then c.spec = pc(ns.Gear.spec) or c.spec end
+  -- profese (kdo na uctu umi rozlozit / vyrobit)
+  local pr = ns.Gear and ns.Gear.myProfs and pc(ns.Gear.myProfs)
+  if type(pr) == 'table' and next(pr) then
+    local t = {}
+    for k, v in pairs(pr) do if type(v) == 'number' then t[k] = v end end
+    c.profs = t
+  end
   local eq = {}
   for slot = 1, 18 do
     local l = safe(pc(GetInventoryItemLink, 'player', slot))
@@ -136,6 +143,17 @@ function A.savedIn(c, inst)
   if type(s) ~= 'table' then return nil end
   if time and s.reset and s.reset < time() then return nil end
   return s
+end
+-- postavy na uctu s profesi a skillem aspon min: { {label, skill, mine} } (nejvyssi skill prvni)
+function A.withProf(prof, min)
+  local key = me()
+  local out = {}
+  for k, c in pairs(acc().chars) do
+    local sk = type(c.profs) == 'table' and c.profs[prof]
+    if type(sk) == 'number' and sk >= (min or 0) then out[#out + 1] = { label = c.full or c.name or k, skill = sk, mine = k == key } end
+  end
+  table.sort(out, function(a, b) if a.mine ~= b.mine then return a.mine end return a.skill > b.skill end)
+  return out
 end
 -- moje postava (zaznam z ClaudeMasterAccount) a jeji klic
 function A.mine()

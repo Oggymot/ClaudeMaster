@@ -234,7 +234,7 @@ if OPT.raid then
   -- testovaci alt: druid 60 resto (bez vybaveni = kazdy kus je vylepseni), at je videt vic postav
   A.chars['Player-test-druid'] = { name = 'Testdruid', full = 'Testdruid', class = 'DRUID', level = 60, spec = 'resto', eq = {},
     saved = { ["Onyxia's Lair"] = { reset = os.time() + 3600, killed = { Onyxia = true }, n = 1, total = 1 } } }
-  for _, f in ipairs({ 'Account.lua', 'Raid.lua', 'Rep.lua' }) do
+  for _, f in ipairs({ 'Account.lua', 'Raid.lua', 'Rep.lua', 'Salvage.lua' }) do
     local c = assert(loadfile(OPT.cm .. '/' .. f))
     local ok, e = pcall(c, 'ClaudeMaster', ns)
     if not ok then print('chyba pri nacteni', f, e) end
@@ -284,6 +284,16 @@ if OPT.raid then
       for _, e in ipairs(r and r.spells or {}) do l[#l + 1] = e.tag .. ':' .. e.school .. (e.cast and '+' or '') .. e.name .. (e.fdb and '*' or '') end
       print('MOB ' .. nm .. ': ' .. table.concat(l, '; ') .. ' | ' .. tostring(r and MD.describe(r)))
     end
+  end
+  do   -- prodat / rozlozit: Sapphiron Drape (BoE?), modry item 58
+    local oldGII = GetItemInfo
+    GetItemInfo = function(id) return 'x', 'l', 3, 58, 55, 'Armor', 'Cloth', 1, 'INVTYPE_CLOAK', 'i', 15000 end
+    ns.Craft = { ahPrice = function(id) return 20000 end }
+    A.chars[myKey].profs = { Enchanting = 300 }
+    local r = ns.Salvage.info(17078, 'item:17078', { lines = {} })
+    for _, e in ipairs(r and r.de and r.de.list or {}) do print('  DE', e.id, e.chance, e.min, e.max) end
+    print('SALVAGE', r and r.sell, r and r.de and r.de.text, r and r.de and r.de.value, r and r.de and r.de.skill, r and r.ah, r and r.best, r and r.who and r.who.label)
+    GetItemInfo = oldGII ns.Craft = nil
   end
   if os.getenv('ITEM') then show('item', X.item(tonumber(os.getenv('ITEM')))) end
   if os.getenv('RANK') then
