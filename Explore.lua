@@ -1167,7 +1167,7 @@ function X.dungeon(n)
   out[1] = { hero = true, icon = d.icon or 'Interface\\Icons\\INV_Misc_Bone_HumanSkull_01', title = '|cffffd200' .. n .. '|r',
     sub = ('level %s - %s'):format(d.level or '?', d.location or '?'), tip = d.description, art = X.dungeonArt(n) }
   if type(d.description) == 'string' and d.description ~= '' then
-    out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Book_09', title = d.description, sub = 'o dungeonu (najed mysi = cely text)' }
+    out[#out + 1] = { text = d.description }
   end
   local p = R().fdjPt(d.entrance)
   if p then
@@ -1374,16 +1374,12 @@ function X.quest(qid)
       dname and (' - |cffff9933' .. R().instLabel(dname) .. '|r') or ''),
     right = v and R().valueText(v) or '', link = 'quest:' .. qid, tip = v and R().valueTip(v) or nil }
 
+  -- popis questu celym textem nahore (DungeonJournal, jinak cil z ForeverDB)
+  local ftxt = R().fdjText and R().fdjText(qid)
+  local desc = ftxt and ftxt:gsub('\n', ' ') or X.questGoal(qid)
+  if desc then out[#out + 1] = { text = '|cffffd200' .. (ftxt and 'Popis' or 'Cil') .. ':|r ' .. desc } end
   -- 1) POSTUP: vzit -> splnit -> odevzdat
   out[#out + 1] = { head = 'Postup', style = 'steps' }
-  local ftxt = R().fdjText and R().fdjText(qid)
-  if ftxt then
-    local t1 = ftxt:gsub('\n', ' ')
-    out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Book_09', title = t1, sub = 'popis z DungeonJournal (najed mysi = cely text)' }
-  else
-    local goal = X.questGoal(qid)
-    if goal then out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Book_09', title = goal, sub = 'cil questu (najed mysi = cely text)', tip = goal } end
-  end
   local g = giverOf(qid)
   if g then out[#out + 1] = spotRow(ICON.give, g, me, '1. vzit quest')
   else
