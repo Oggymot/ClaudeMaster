@@ -29,7 +29,7 @@ local STEPS = {
     how = "Nasbirej 30x Raging Beast's Blood z owlbeastu ve Winterspringu a vrat se za Mor'zulem." },
   { q = 7564, from = MZ, to = GZ, name = 'Wildeyes', pre = { 7563 },
     how = "Case of Blood odnes Gorzeeki Wildeyesovi - stoji hned vedle Mor'zula." },
-  { q = 7623, from = GZ, to = BH, name = 'Lord Banehollow', pre = { 7564 }, items = { { 18802, 1 } }, gold = 6,
+  { q = 7623, from = GZ, to = BH, name = 'Lord Banehollow', pre = {}, items = { { 18802, 1 } }, gold = 6,
     how = "Kup u Gorzeekiho Shadowy Potion (asi 6 g), v Jaedenaru (Felwood) ho vypij a projdi az dolu do Shadow Hold za Lordem Banehollowem. S lektvarem te demoni nechaji byt." },
   { q = 7624, from = BH, to = BH, name = 'Ulathek the Traitor', pre = { 7623 },
     how = "Zabij Ulatheka v Shadow Hold a srdce (The Traitor's Heart) vrat Banehollowovi." },
@@ -168,7 +168,7 @@ local ICON = {
 }
 local LABEL = { done = '|cff40ff60hotovo|r', log = '|cff66ccffv logu|r', ready = '|cffffd200muzes vzit|r', locked = '|cff808080zamceno|r' }
 
-local function stepRow(s, st, detail)
+local function stepRow(s, st)
   local state = st[s.q]
   local sub, p, d, k
   if state == 'log' then
@@ -192,7 +192,6 @@ local function stepRow(s, st, detail)
   else
     sub = ''
   end
-  if detail and state ~= 'done' then sub = sub .. (sub ~= '' and '\n' or '') .. '|cffc8c8c8' .. s.how .. '|r' end
   local row = { icon = ICON[state], title = ('%d. %s %s'):format(s.i, s.name, LABEL[state] or ''), sub = sub,
     tip = s.how, link = 'quest:' .. s.q, p = p }
   if DB() and ns.Explore and ns.Explore.quest then row.open = function() return ns.Explore.quest(s.q) end end
@@ -240,7 +239,11 @@ function M.view()
   out[#out + 1] = { head = 'Co ted' }
   local any = false
   for _, s in ipairs(STEPS) do
-    if st[s.q] == 'log' or st[s.q] == 'ready' then any = true out[#out + 1] = stepRow(s, st, true) end
+    if st[s.q] == 'log' or st[s.q] == 'ready' then
+      any = true
+      out[#out + 1] = stepRow(s, st)
+      out[#out + 1] = { text = '|cffc8c8c8' .. s.how .. '|r' }
+    end
   end
   if not any then out[#out + 1] = { text = '|cff9aa6b8Nic dalsiho - zkontroluj zamcene kroky nize.|r' } end
 
@@ -271,8 +274,8 @@ function M.view()
 
   -- CELY RETEZ
   out[#out + 1] = { head = 'Cely retez', style = 'steps' }
-  for _, s in ipairs(STEPS) do out[#out + 1] = stepRow(s, st, false) end
-  out[#out + 1] = { text = '|cff9aa6b8Klik na quest = detail s mapou, pravy klik = sipka. Kroky 7-9 (Bell, Wheel, Candle) muzes delat kdykoli po Wildeyes.|r' }
+  for _, s in ipairs(STEPS) do out[#out + 1] = stepRow(s, st) end
+  out[#out + 1] = { text = '|cff9aa6b8Klik na quest = detail s mapou, pravy klik = sipka. Kroky 4-6 (Banehollow) a 2-3 (krev) jdou delat soubezne; 7-9 (Bell, Wheel, Candle) kdykoli po Wildeyes.|r' }
   return out, 'Dreadsteed'
 end
 
