@@ -943,8 +943,8 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     return P
   end
   local left, right = makePane('left'), makePane('right')
-  -- detail na tmavem pergamenu (svetly text zustava citelny)
-  if tex(right.paper, 'Interface\\QuestFrame\\QuestBG') then right.paper:SetTexCoord(0, 0.58, 0, 0.7) right.paper:SetVertexColor(0.36, 0.3, 0.22, 1) right.paper:Show() end
+  -- detail na hladkem tmave zlutem papire (dopisni papir z posty, bez natrzenych okraju; svetly text zustava citelny)
+  if tex(right.paper, 'Interface\\Stationery\\StationeryTest1') then right.paper:SetTexCoord(0.04, 0.96, 0.04, 0.96) right.paper:SetVertexColor(0.42, 0.34, 0.2, 1) right.paper:Show() end
   local function setMode(m)
     mode = (m == 'split' and SPLIT) and 'split' or 'grid'
     left.f:ClearAllPoints() right.f:ClearAllPoints()
