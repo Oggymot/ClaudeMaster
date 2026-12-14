@@ -78,7 +78,7 @@ local function fullCache0()
   local v = fullVersion()
   local key = (myRealmId() or '?') .. '|' .. mySide()
   local c = type(a.goldFull) == 'table' and a.goldFull or nil
-  if c and c.fmt == 2 and c.key == key and (not v or c.ver == v) then return c end
+  if c and c.fmt == 3 and c.key == key and (not v or c.ver == v) then return c end
   if not v or fullTried or (InCombatLockdown and InCombatLockdown()) then return c end
   fullTried = true
   local had = _G.ForeverDBFull ~= nil
@@ -91,7 +91,7 @@ local function fullCache0()
   end
   local F = _G.ForeverDBFull
   if type(F) ~= 'table' then return c end
-  local out = { fmt = 2, ver = v, key = key, ah = {}, sell = {}, bop = {} }
+  local out = { fmt = 3, ver = v, key = key, ah = {}, sell = {}, bop = {} }
   local D = DB()
   if type(F.ahprice) == 'table' then
     -- ceny jsou nabidky (ne prodeje): jeden realm muze mit nesmyslnou nabidku (sedy item za 50 g) ->
@@ -123,7 +123,11 @@ local function fullCache0()
     out.day = day
   end
   -- cena u obchodnika a BoP jen pro itemy, ktere padaji z mobu nebo z kuze (at je cache mala)
-  local want = function(id) return D and ((D.drop and D.drop[id]) or (D.skin and D.skin[id])) end
+  local qitem = {}
+  for _, r in pairs(D and D.qrw or {}) do
+    for _, k in ipairs({ 3, 4 }) do for _, iid in ipairs(type(r) == 'table' and type(r[k]) == 'table' and r[k] or {}) do qitem[iid] = true end end
+  end
+  local want = function(id) return D and ((D.drop and D.drop[id]) or (D.skin and D.skin[id]) or qitem[id]) end
   for id, row in pairs(type(F.iprice) == 'table' and F.iprice or {}) do
     local s = type(row) == 'table' and tonumber(row[2])
     if s and s > 0 and want(id) then out.sell[id] = s end
@@ -217,6 +221,26 @@ function GD.questMoney(qid, inLog)
   local m = type(r) == 'table' and tonumber(r[1]) or nil
   if m and m > 0 then return m, true end
   return nil
+end
+
+-- hodnota itemu z odmeny questu (ForeverDB qrw): nejdrazsi z "na vyber" + vsechny pevne; (copper, nejlepsi item)
+function GD.questItems(qid)
+  local D = DB()
+  local r = D and D.qrw and D.qrw[qid]
+  if type(r) ~= 'table' then return 0 end
+  local sum, best, bestV = 0, nil, 0
+  local function v(id) local x = GD.value(tonumber(id)) return x or 0 end
+  for _, iid in ipairs(type(r[3]) == 'table' and r[3] or {}) do
+    local x = v(iid)
+    if x > bestV then best, bestV = tonumber(iid), x end
+  end
+  sum = bestV
+  for _, iid in ipairs(type(r[4]) == 'table' and r[4] or {}) do
+    local x = v(iid)
+    sum = sum + x
+    if x > bestV then best, bestV = tonumber(iid), x end
+  end
+  return sum, best
 end
 
 ------------------------------------------------------------------------------------------
@@ -417,13 +441,15 @@ local function questZones(L)
       local m, est = GD.questMoney(qid)
       local info = D.quest[qid]
       if not m and info and (info[2] or 0) >= 48 then unknown = unknown + 1 end
-      if m and m > 0 then
+      local iv, best = GD.questItems(qid)
+      if (m and m > 0) or iv > 0 then
         local key
         for _, k in ipairs(givers) do if R().factionOk(k) then key = k break end end
         local s = key and R().spots(key)[1]
         if s and s.map then
-          local z = zones[s.map] or { map = s.map, n = 0, money = 0, est = false, sec = 0, nsec = 0, p = s }
-          z.n, z.money = z.n + 1, z.money + m
+          local z = zones[s.map] or { map = s.map, n = 0, money = 0, items = 0, est = false, sec = 0, nsec = 0, p = s }
+          z.n, z.money, z.items = z.n + 1, z.money + (m or 0), z.items + iv
+          if best and (not z.bestV or GD.value(best) > z.bestV) then z.best, z.bestV = best, GD.value(best) end
           if est then z.est = true end
           local w = D.qwk and D.qwk[qid]
           if type(w) == 'table' and tonumber(w[1]) then z.sec, z.nsec = z.sec + w[1], z.nsec + 1 end
@@ -434,12 +460,14 @@ local function questZones(L)
   end
   local list = {}
   for _, z in pairs(zones) do list[#list + 1] = z end
-  table.sort(list, function(a, b) return a.money > b.money end)
+  for _, z in ipairs(list) do z.total = z.money + z.items end
+  table.sort(list, function(a, b) return a.total > b.total end)
   -- v logu: co uz mas rozdelane
   local logSum, logN = 0, 0
   for qid in pairs(inLog) do
     local m = GD.questMoney(qid, true)
-    if m then logSum, logN = logSum + m, logN + 1 end
+    local iv = GD.questItems(qid)
+    if m or iv > 0 then logSum, logN = logSum + (m or 0) + iv, logN + 1 end
   end
   return list, unknown, logSum, logN
 end
@@ -630,21 +658,26 @@ function GD.view()
 
   -- questy
   local zones, unknown, logSum, logN = questZones(L)
-  if zones[1] or logN > 0 or unknown > 0 then out[#out + 1] = { head = 'Questy (penize za odevzdani)' } end
+  if zones[1] or logN > 0 or unknown > 0 then out[#out + 1] = { head = 'Questy (penize + odmeny)' } end
   if logN > 0 then
     out[#out + 1] = { icon = ICON.quest, title = ('Questy v logu (%d)'):format(logN), right = coin(logSum),
-      sub = 'presne podle hry', open = function() return X().active() end }
+      sub = 'penize presne podle hry + cena odmen', open = function() return X().active() end }
   end
-  local ztop = zones[1] and math.max(1, zones[1].money) or 1
+  local ztop = zones[1] and math.max(1, zones[1].total) or 1
   for i, z in ipairs(zones) do
     if i > 6 then break end
     local d = me and R().dist(me, z.p.w)
-    local hr = (z.nsec >= 3 and z.sec > 0) and ((', \226\137\136%s/h'):format(coin(z.money / (z.sec * z.n / z.nsec) * 3600))) or ''
+    local hr = (z.nsec >= 3 and z.sec > 0) and ((', \226\137\136%s/h'):format(coin(z.total / (z.sec * z.n / z.nsec) * 3600))) or ''
+    local tip = { { 'Celkem', coin(z.total) }, { '  penize', (z.est and '\226\137\136' or '') .. coin(z.money) },
+      { '  odmeny (itemy)', coin(z.items) }, { 'Questu', tostring(z.n) } }
+    if z.best then
+      local it = DB().item[z.best]
+      tip[#tip + 1] = { 'Nejcennejsi odmena', ('%s (%s)'):format(it and it[1] or '?', coin(z.bestV or 0)) }
+    end
+    tip[#tip + 1] = { 'Odmeny: u volby nejdrazsi kus, cena u obchodnika (vazane) nebo z aukce.' }
     out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Map_01', title = '|cffffd200' .. R().mapName(z.map) .. '|r',
-      sub = ('%d questu%s'):format(z.n, hr), right = (z.est and '|cff9aa6b8\226\137\136|r' or '') .. coin(z.money), right2 = yd(d),
-      bar = z.money / ztop, p = z.p, open = function() return X().zone(z.map) end,
-      tip = { { 'Penize za questy', coin(z.money) }, { 'Questu', tostring(z.n) },
-        { 'Castky z databaze; presne je addon zjisti z logu a pri odevzdani.' } } }
+      sub = ('%d questu%s'):format(z.n, hr), right = (z.est and '|cff9aa6b8\226\137\136|r' or '') .. coin(z.total), right2 = yd(d),
+      bar = z.total / ztop, p = z.p, open = function() return X().zone(z.map) end, tip = tip }
   end
   if unknown > 0 then
     out[#out + 1] = { text = ('|cff9aa6b8+ %d questu 48+ bez znamych penez (Forever jim pridal goldy; addon si castku zapamatuje, az je vezmes nebo odevzdas).|r'):format(unknown) }
