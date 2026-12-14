@@ -882,7 +882,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   local eb = CreateFrame('EditBox', nil, p.c, 'BackdropTemplate')
   local topBar = CreateFrame('Frame', nil, p.c) topBar:SetSize(CW, 40)
   eb:SetParent(topBar) eb:SetPoint('LEFT', 0, 0)
-  eb:SetSize(CW - 4 * 46 - 16, 30)   -- 4 kulate zalozky kategorii vpravo (CATS) eb:SetAutoFocus(false)
+  eb:SetSize(CW - 4 * 46 - 16, 30) eb:SetAutoFocus(false)   -- vpravo 4 kulate zalozky kategorii (CATS)
   inset(eb, { 0.03, 0.02, 0.01, 0.85 }, { 0.45, 0.35, 0.2, 1 })
   eb:SetFont(FONT, 12, '') eb:SetTextInsets(28, 8, 0, 0) eb:SetTextColor(1, 1, 1)
   local mag = eb:CreateTexture(nil, 'ARTWORK')
