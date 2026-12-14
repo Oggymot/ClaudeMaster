@@ -1016,6 +1016,7 @@ local HELP = {
   '/cm profese - vypis okna profese (pri otevrene profesi)',
   '/cm uklid - co v batohu prodat / zahodit',
   '/cm sada - prehodit gear z batohu na aktualni spec (dual spec)',
+  '/cm dreadsteed - warlock: kde jsi v questech na Dreadsteeda a co dal',
   '/cm porovnej - prozkoumat hrace v cili a porovnat jeho vybavu s tvou (kde co ziskat)',
   '/cm banka - banka a batohy vsech postav (i daleko od banky)',
   '/cm postavy - ktere postavy ma addon ulozene (sklad)',
@@ -1097,6 +1098,8 @@ SlashCmdList.CLAUDEMASTER = function(msg)
     if ns.Gear and ns.Gear.cleanupSay then ns.Gear.cleanupSay() end
   elseif cmd == 'postavy' or cmd == 'chars' then
     if ns.Account and ns.Account.listChars then ns.Account.listChars() end
+  elseif cmd == 'dreadsteed' or cmd == 'mount' then
+    if ns.Mount then ns.Mount.open() end
   elseif cmd == 'porovnej' or cmd == 'inspect' then
     if ns.GearPlan then ns.GearPlan.inspect('target') end
   elseif cmd == 'banka' or cmd == 'bank' then

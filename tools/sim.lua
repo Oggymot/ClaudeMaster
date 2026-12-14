@@ -19,6 +19,7 @@
 --     --quiet         jen FAIL / VAROVANI radky a souhrn
 --     --views         smoke test Pruzkumniku: vsechny dungeony / bossove, questy, itemy, NPC (detailni seznamy) bez chyb
 --     --full DIR      s --views: ForeverDB_Full (material receptu v detailu craftu)
+--     --mount         Pruzkumnik > Questy > Epicky mount (Mount.lua): warlock v ruznych bodech retezu na Dreadsteeda
 --     --raid          Pruzkumnik > Raid (Raid.lua) nad postavami z --tips (Kdo co z raidu, Priprava, Zaznam lootu);
 --                     s --full se text "Use:" spotrebnich veci bere z ForeverDB_Full (popis kouzla)
 -- Exit kod 1 = aspon jeden FAIL (nedostupny item doporucen).
@@ -29,7 +30,7 @@ do
   while arg[i] do
     local k = arg[i]:match('^%-%-(.+)$')
     assert(k, 'neznamy argument ' .. arg[i])
-    if k == 'gear' or k == 'quiet' or k == 'views' or k == 'raid' then OPT[k] = true i = i + 1
+    if k == 'gear' or k == 'quiet' or k == 'views' or k == 'raid' or k == 'mount' then OPT[k] = true i = i + 1
     else OPT[k] = arg[i + 1] i = i + 2 end
   end
 end
@@ -212,6 +213,49 @@ if OPT.views then
   print(('VIEWS: %d seznamu ok, %d chyb, %d radku; art %d, portrait %d, style %d; recepty s materialem %d')
     :format(nOk, nErr, nRows, seen.art or 0, seen.portrait or 0, seen.style or 0, nr))
   os.exit(nErr > 0 and 1 or 0)
+end
+
+-- Pruzkumnik > Questy > Epicky mount (--mount): warlock v ruznych bodech retezu, ID questu proti ForeverDB
+if OPT.mount then
+  CLASS_ICON_TCOORDS = {} C_Map = {}
+  CLASS = 'WARLOCK'
+  local c = assert(loadfile(OPT.cm .. '/Mount.lua'))
+  local ok, e = pcall(c, 'ClaudeMaster', ns)
+  if not ok then print('chyba pri nacteni Mount.lua', e) os.exit(1) end
+  local M, bad = ns.Mount, 0
+  -- kazdy krok: quest v ForeverDB, warlock-only (qx[2] = 256), predpoklady ForeverDB jsou v nasich pre
+  for _, s in ipairs(M.STEPS) do
+    local q, x = D.quest[s.q], D.qx[s.q]
+    if not q then print('FAIL quest neni v ForeverDB', s.q) bad = bad + 1
+    else
+      if q[1] ~= s.name then print('FAIL jmeno', s.q, q[1], s.name) bad = bad + 1 end
+      if not (type(x) == 'table' and x[2] == 256) then print('FAIL neni warlock quest', s.q) bad = bad + 1 end
+      local mine = {} for _, p in ipairs(s.pre) do mine[p] = true end
+      for _, k in ipairs({ 3, 4 }) do for _, p in ipairs(type(x) == 'table' and type(x[k]) == 'table' and x[k] or {}) do
+        if not mine[p] then print('FAIL predpoklad z ForeverDB chybi', s.q, p) bad = bad + 1 end end end
+      for _, it in ipairs(s.items or {}) do if not D.item[it[1]] then print('FAIL item neni v ForeverDB', it[1]) bad = bad + 1 end end
+    end
+  end
+  local function strip(t) return (tostring(t or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', ''):gsub('|T.-|t', ''):gsub('\n', ' / ')) end
+  local DONE, LOG = {}, {}
+  R.done = function(q) return DONE[q] == true end
+  R.inLogSet = function() local t = {} for q in pairs(LOG) do t[q] = true end return t end
+  R.objectives = function() return {} end
+  for _, case in ipairs({ { 'zacatek', {}, {} }, { 'Banehollow v logu', { 7564 }, { 7623 } }, { 'pred ritualem', { 7629, 7630 }, {} } }) do
+    DONE, LOG = {}, {}
+    for _, q in ipairs(case[2]) do DONE[q] = true end
+    for _, q in ipairs(case[3]) do LOG[q] = true end
+    local ok2, list = pcall(M.view)
+    if not ok2 then print('CHYBA view', list) os.exit(1) end
+    print('== ' .. case[1])
+    for _, r in ipairs(list) do
+      if r.head then print('# ' .. strip(r.head)) elseif r.text then print('  ' .. strip(r.text))
+      else print(('  %-44s %-6s %s'):format(strip(r.title), strip(r.right), strip(r.sub):sub(1, 160))) end
+      if r.open then local ok3, l = pcall(r.open) if not ok3 then print('CHYBA detail', l) bad = bad + 1 end end
+    end
+  end
+  print(bad == 0 and 'MOUNT: ok' or ('MOUNT: %d chyb'):format(bad))
+  os.exit(bad > 0 and 1 or 0)
 end
 
 -- Pruzkumnik > Raid (--raid): postavy z ClaudeMasterAccount (--tips), mag = hrac

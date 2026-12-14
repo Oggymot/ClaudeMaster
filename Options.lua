@@ -1358,8 +1358,11 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   local fLootLog = F(filter('Zaznam lootu', 105, 'Zaznam lootu', function() return ns.Raid.lootView() end,
       'Co z bossu opravdu padlo (addon si to zapisuje) a co z toho DungeonJournal nema.'),
     'Co z bossu opravdu padlo a co chybi v DungeonJournalu.')
+  local fMount = F(filter('Epicky mount', 110, 'Dreadsteed', function() return (ns.Mount.view()) end,
+      'Warlock: questy na Dreadsteeda - co mas hotove, co je v logu, co muzes vzit dal a jake materialy jeste chybi. /cm dreadsteed'),
+    'Warlock: kde jsi v retezu na Dreadsteeda a co delat dal.')
   local CATS = {
-    { key = 'quest', name = 'Questy', desc = 'Moje questy, kde levelit, questy pobliz a trasa.', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fLevel, fNear, fRoute } },
+    { key = 'quest', name = 'Questy', desc = 'Moje questy, kde levelit, questy pobliz, trasa a epicky mount.', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fLevel, fNear, fRoute, fMount } },
     { key = 'gear', name = 'Vybava', desc = 'Seznam prani, porovnani, sety, dropy a craft.', icon = 'Interface\\Icons\\INV_Chest_Chain_05', list = { fWish, fCmp, fSets, fDrops, fCraft } },
     { key = 'world', name = 'Svet', desc = 'Dungeony, raidy, suroviny, reputace a svatky.', icon = 'Interface\\Icons\\INV_Misc_Map_01', list = { fDung, fRaid, fGath, fRep, fHol } },
     { key = 'raid', name = 'Raid', desc = 'Loot pro vsechny postavy, priprava na raid a zaznam lootu.', icon = 'Interface\\Icons\\INV_Misc_Head_Dragon_01', list = { fRaidPlan, fPrep, fLootLog } },
