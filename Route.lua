@@ -830,6 +830,23 @@ function R.dbXP(qid)
   if xp >= 20000 then xp = math.floor(xp / 10 + 0.5) end
   return xp
 end
+-- postava na max levelu (60): XP z questu propada (WoW Forever ho nemeni na goldy), ukazuj goldy a itemy
+function R.maxLevel()
+  local lvl = safeNum(pc(UnitLevel, 'player')) or 1
+  local mx = GetMaxPlayerLevel and safeNum(pc(GetMaxPlayerLevel)) or nil
+  return lvl >= ((mx and mx > 1) and mx or 60)
+end
+-- kratke penize do radku: jen nejvyssi dve jednotky (3g 96s, 45s 20c)
+function R.coinShort(c)
+  c = math.floor((tonumber(c) or 0) + 0.5)
+  local g, sv, cu = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+  local function ic(n) return '|TInterface\\MoneyFrame\\UI-' .. n .. 'Icon:0:0:2:0|t' end
+  local out = {}
+  if g > 0 then out[#out + 1] = '|cffffffff' .. g .. '|r' .. ic('Gold') if sv > 0 then out[#out + 1] = '|cffffffff' .. sv .. '|r' .. ic('Silver') end
+  elseif sv > 0 then out[#out + 1] = '|cffffffff' .. sv .. '|r' .. ic('Silver') if cu > 0 then out[#out + 1] = '|cffffffff' .. cu .. '|r' .. ic('Copper') end
+  else out[#out + 1] = '|cffffffff' .. cu .. '|r' .. ic('Copper') end
+  return table.concat(out, ' ')
+end
 local vcache = {}
 local UP = '|TInterface\\AddOns\\ClaudeMaster\\Textures\\UpgradeArrow:12:12|t'
 function R.value(qid, inLog)
@@ -867,14 +884,48 @@ function R.value(qid, inLog)
     scan('choice', safeNum(pc(GetNumQuestLogChoices, qid, true)) or safeNum(pc(GetNumQuestLogChoices, qid)) or 0)
     scan('reward', safeNum(pc(GetNumQuestLogRewards, qid)) or 0)
   end
+  -- quest mimo log: penize a itemy z ForeverDB ({penize, xp, {na vyber}, {odmena}})
+  local rw = DB and DB.qrw and DB.qrw[qid]
+  if type(rw) == 'table' then
+    if (not v.money or v.money == 0) and tonumber(rw[1]) and tonumber(rw[1]) > 0 then v.money = tonumber(rw[1]) v.moneyEst = true end
+    if not v.items[1] then
+      v.dbItems = {}
+      for _, k in ipairs({ 3, 4 }) do
+        for _, iid in ipairs(type(rw[k]) == 'table' and rw[k] or {}) do
+          if tonumber(iid) then v.dbItems[#v.dbItems + 1] = { id = tonumber(iid), kind = k == 3 and 'choice' or 'reward' } end
+        end
+      end
+    end
+  end
   local maxXP = safeNum(pc(UnitXPMax, 'player'))
   v.pctLvl = (v.xp and maxXP and maxXP > 0) and (v.xp / maxXP * 100) or nil
   vcache[qid] = v
   return v
 end
 -- kratky text hodnoty do radku
+local function itemIcons(v, max)
+  local ids = {}
+  for _, it in ipairs(v.items or {}) do local id = tonumber(it.link:match('item:(%d+)')) if id then ids[#ids + 1] = id end end
+  if not ids[1] then for _, it in ipairs(v.dbItems or {}) do ids[#ids + 1] = it.id end end
+  local t = {}
+  for i, id in ipairs(ids) do
+    if i > max then t[#t + 1] = ('|cff9aa6b8+%d|r'):format(#ids - max) break end
+    local ic = ns.itemIcon and ns.itemIcon(id) or 134400
+    t[#t + 1] = ('|T%s:14:14:0:0:64:64:5:59:5:59|t'):format(tostring(ic))
+  end
+  return table.concat(t, '')
+end
+R.itemIcons = itemIcons
 function R.valueText(v, noPct)
   local p = {}
+  if R.maxLevel() then
+    -- level 60: misto XP penize a ikony odmen (itemy a procenta v tooltipu)
+    if v.best then p[#p + 1] = UP end
+    local ic = itemIcons(v, 3)
+    if ic ~= '' then p[#p + 1] = ic end
+    if v.money and v.money > 0 then p[#p + 1] = (v.moneyEst and '|cff9aa6b8\226\137\136|r' or '') .. R.coinShort(v.money) end
+    return table.concat(p, ' ')
+  end
   if v.xp and v.xp > 0 then
     local col = (v.pctLvl and v.pctLvl >= 5) and '|cff40ff60' or ((v.pctLvl and v.pctLvl < 1) and '|cff888888' or '|cffffd200')
     p[#p + 1] = ('%s%s%d XP%s|r'):format(col, v.est and '\226\137\136' or '+', v.xp, (v.pctLvl and not noPct) and (' (%d %%)'):format(math.floor(v.pctLvl + 0.5)) or '')
@@ -889,7 +940,7 @@ end
 -- tooltip: vsechny odmeny
 function R.valueTip(v)
   local t = {}
-  if v.xp then t[#t + 1] = ('XP: %d%s'):format(v.xp, v.pctLvl and (' (%d %% levelu)'):format(math.floor(v.pctLvl + 0.5)) or '') end
+  if v.xp and not R.maxLevel() then t[#t + 1] = ('XP: %d%s'):format(v.xp, v.pctLvl and (' (%d %% levelu)'):format(math.floor(v.pctLvl + 0.5)) or '') end
   if v.money and v.money > 0 then t[#t + 1] = 'Penize: ' .. ns.coin(v.money) end
   for _, it in ipairs(v.items) do
     t[#t + 1] = ('%s %s%s'):format(it.kind == 'choice' and 'na vyber:' or 'odmena:', it.link,
@@ -1532,7 +1583,11 @@ function R.pickups(route)
     end
   end
   -- vyhodnost: XP za cestu (bliz a vic XP = driv)
-  local function score(q) return ((q.v and q.v.xp) or 0) / (q.d + 150) end
+  local atMax = R.maxLevel()
+  local function score(q)
+    if atMax then return (((q.v and q.v.money) or 0) + ((q.v and q.v.dbItems and q.v.dbItems[1]) and 5000 or 0)) / (q.d + 150) end
+    return ((q.v and q.v.xp) or 0) / (q.d + 150)
+  end
   table.sort(out, function(a, b) return score(a) > score(b) end)
   while #out > 6 do table.remove(out) end
   pickCache, pickAt = out, GetTime()
@@ -1914,9 +1969,9 @@ local function richTip(tt)
   if tt.zone then G:AddDoubleLine('Zona', tt.zone, 0.55, 0.6, 0.7, 1, 1, 1) end
   if tt.who then G:AddDoubleLine('Parta', tt.who, 0.55, 0.6, 0.7, 0.4, 0.8, 1) end
   local v = tt.v
-  if v and (v.xp or (v.money and v.money > 0) or (v.items and v.items[1])) then
+  if v and (v.xp or (v.money and v.money > 0) or (v.items and v.items[1]) or (v.dbItems and v.dbItems[1])) then
     G:AddLine(' ')
-    if v.xp and v.xp > 0 then
+    if v.xp and v.xp > 0 and not R.maxLevel() then
       G:AddDoubleLine('XP', ('%s%d%s'):format(v.est and '|cffffd200\226\137\136' or '|cffffd200', v.xp,
         v.pctLvl and ('  |cff888888(%d %% levelu)|r'):format(math.floor(v.pctLvl + 0.5)) or ''), 0.55, 0.6, 0.7, 1, 1, 1)
     end
@@ -1927,6 +1982,13 @@ local function richTip(tt)
       local pct = it.pct and (it.pct > 0.03 and (' |cff40ff60+%d %%|r'):format(math.floor(it.pct * 100 + 0.5))
         or (' |cff888888%d %%|r'):format(math.floor(it.pct * 100 + 0.5))) or ''
       G:AddDoubleLine(it.kind == 'choice' and 'Na vyber' or 'Odmena', it.link .. pct, 0.55, 0.6, 0.7, 1, 1, 1)
+    end
+    if not (v.items and v.items[1]) then
+      for _, it in ipairs(v.dbItems or {}) do
+        local di = DB and DB.item and DB.item[it.id]
+        local nm = (GetItemInfo and safe(pc(GetItemInfo, it.id))) or (type(di) == 'table' and di[1]) or ('#' .. it.id)
+        G:AddDoubleLine(it.kind == 'choice' and 'Na vyber' or 'Odmena', ('|T%s:14|t %s'):format(tostring(ns.itemIcon and ns.itemIcon(it.id) or 134400), nm), 0.55, 0.6, 0.7, 1, 1, 1)
+      end
     end
   end
   if tt.objs and tt.objs[1] then
@@ -2114,7 +2176,7 @@ function R.questBrief(G, qid)
   local x = type(DB.qx[qid]) == 'table' and DB.qx[qid] or {}
   G:AddDoubleLine('Level', ('%d|cff9aa6b8 (od %d)|r'):format(info[2] or 0, info[3] or 1), 0.55, 0.6, 0.7, 1, 1, 1)
   local v = R.value(qid, false)
-  if v and v.xp and v.xp > 0 then
+  if v and v.xp and v.xp > 0 and not R.maxLevel() then
     local mx = safeNum(pc(UnitXPMax, 'player'))
     G:AddDoubleLine('XP', ('%s%d%s'):format(v.est and '\226\137\136' or '', v.xp, (mx and mx > 0) and (v.xp / mx < 0.005 and ' |cff888888(<1 % levelu)|r' or (' |cff888888(%d %% levelu)|r'):format(math.floor(v.xp / mx * 100 + 0.5))) or ''),
       0.55, 0.6, 0.7, 1, 0.82, 0)
@@ -2273,8 +2335,10 @@ local function collect()
   local target = lines
   local function add(l) target[#target + 1] = l end
   local sumXP, steps = 0, 0
+  local atMax = R.maxLevel()
+  local sumMoney = 0
   local curXP, maxXP0 = safeNum(pc(UnitXP, 'player')), safeNum(pc(UnitXPMax, 'player'))
-  local needXP = curXP and maxXP0 and maxXP0 > 0 and (maxXP0 - curXP) or nil
+  local needXP = (not atMax) and curXP and maxXP0 and maxXP0 > 0 and (maxXP0 - curXP) or nil
   local lvlAt
   local totSec, prevW = 0, R.lastMe
   if not DB then
@@ -2311,7 +2375,7 @@ local function collect()
         local bkey = dname and 'dng' or zk
         local b = buckets[bkey]
         if not b then
-          b = { zone = bkey, name = dname and 'Dungeony' or (zk ~= 0 and mapName(zk) or where), rows = {}, n = 0, xp = 0, d = s.d, here = isHere and not dname, dng = dname and true or nil }
+          b = { zone = bkey, name = dname and 'Dungeony' or (zk ~= 0 and mapName(zk) or where), rows = {}, n = 0, xp = 0, money = 0, d = s.d, here = isHere and not dname, dng = dname and true or nil }
           buckets[bkey] = b
           if not dname then border[#border + 1] = b end
         end
@@ -2323,6 +2387,7 @@ local function collect()
         local firstRow = #b.rows + 1
         local v = s.mine and R.value(s.q.id, true) or R.value(s.q.id, false)
         if s.mine and v and v.xp then b.xp = b.xp + v.xp end
+        if s.mine and s.kind == 'turnin' and v and v.money then b.money = b.money + v.money sumMoney = sumMoney + v.money end
         steps = steps + 1
         if s.mine and s.kind == 'turnin' and v.xp then sumXP = sumXP + v.xp end
         local lvlHere = needXP and not lvlAt and sumXP >= needXP
@@ -2447,6 +2512,7 @@ local function collect()
         for _, o in ipairs(s.also or {}) do
           local ov = o.mine and R.value(o.q.id, true)
           if o.mine and o.kind == 'turnin' and ov and ov.xp then sumXP = sumXP + ov.xp end
+          if o.mine and o.kind == 'turnin' and ov and ov.money then sumMoney = sumMoney + ov.money end
           local who = {}
           for _, w in ipairs(o.who or {}) do who[#who + 1] = (w == me) and 'ty' or w end
           -- stejne misto: ikona + quest + kdo, XP vpravo (jako krok, jen mensi)
@@ -2480,7 +2546,8 @@ local function collect()
         end
         -- navazujici quest: radek jen u sledovaneho questu, jinak jen v tooltipu kroku
         if s.next and not (supId and s.q.id == supId) then
-          tt.nextQ = s.next.title .. (s.next.v and s.next.v.xp and s.next.v.xp > 0 and (' (' .. R.valueText(s.next.v, true) .. ')') or '')
+          local nvt = s.next.v and R.valueText(s.next.v, true) or ''
+          tt.nextQ = s.next.title .. (nvt ~= '' and (' (' .. nvt .. ')') or '')
         end
         if s.next and supId and s.q.id == supId then
           local far = s.next.far and s.next.far > 400
@@ -2513,7 +2580,7 @@ local function collect()
         local c = b.dng and { 1, 0.45, 0.3 } or R.zoneColor(b.zone)
         local bar = ('|TInterface\\Buttons\\WHITE8X8:12:4:0:0:8:8:0:8:0:8:%d:%d:%d|t '):format(math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255))
         add({ head = ('%s%s %s|r  |cff9aa6b8%d %s%s%s|r'):format(bar, isOpen and '|cff66ccff' or '|cff8fb8d8', b.name, b.n,
-            b.n == 1 and 'krok' or (b.n < 5 and 'kroky' or 'kroku'), b.xp > 0 and ('  +' .. b.xp .. ' XP') or '',
+            b.n == 1 and 'krok' or (b.n < 5 and 'kroky' or 'kroku'), atMax and (b.money > 0 and ('  ' .. R.coinShort(b.money)) or '') or (b.xp > 0 and ('  +' .. b.xp .. ' XP') or ''),
             b.here and '' or (b.d and b.d < 99999 and ('  ' .. yd(b.d)) or '')) .. (isOpen and '' or '  |cff9aa6b8[+]|r'),
           zoneKey = b.zone, zoneOpen = isOpen, tip = isOpen and 'Klik = sbalit zonu' or 'Klik = rozbalit zonu' })
         if isOpen then
@@ -2584,6 +2651,9 @@ local function collect()
   end
   local maxXP = maxXP0
   local sum = steps > 0 and ('%d krok%s  -  odevzdanim ziskas |cffffd200+%d XP|r'):format(steps, steps == 1 and '' or (steps < 5 and 'y' or 'u'), sumXP) or ''
+  if atMax and steps > 0 then
+    sum = ('%d krok%s  -  odevzdanim ziskas %s'):format(steps, steps == 1 and '' or (steps < 5 and 'y' or 'u'), R.coinShort(sumMoney))
+  end
   -- do dalsiho levelu: kolik chybi a kterym krokem ho das
   local lvlLine
   if needXP and steps > 0 then
@@ -2595,7 +2665,8 @@ local function collect()
   local timeLine
   if totSec > 0 then
     sum = sum .. '  |cff9aa6b8\226\137\136' .. mins(totSec) .. '|r'
-    timeLine = ('Odhad: %s (cesta + zbyvajici cile), \226\137\136%d XP za hodinu.'):format(mins(totSec), math.floor(sumXP / totSec * 3600 + 0.5))
+    timeLine = atMax and ('Odhad: %s (cesta + zbyvajici cile), \226\137\136%s za hodinu.'):format(mins(totSec), ns.coin(sumMoney / totSec * 3600))
+      or ('Odhad: %s (cesta + zbyvajici cile), \226\137\136%d XP za hodinu.'):format(mins(totSec), math.floor(sumXP / totSec * 3600 + 0.5))
   end
   -- partaci daleko od tebe
   local far = {}
@@ -2608,6 +2679,10 @@ local function collect()
   if far[1] then sum = sum .. '  |cffff9933' .. table.concat(far, ', ') .. '|r' end
   if timeLine then lvlLine = (lvlLine and (lvlLine .. '\n') or '') .. timeLine end
   if far[1] then lvlLine = (lvlLine and (lvlLine .. '\n') or '') .. 'Daleko od tebe: ' .. table.concat(far, ', ') .. ' (pockej, at plnite spolu).' end
+  if atMax then
+    R.sumTip = steps > 0 and (('Odevzdanim vsech kroku ziskas %s (na levelu 60 XP propada).'):format(ns.coin(sumMoney)) .. (lvlLine and ('\n' .. lvlLine) or '')) or nil
+    return lines, sum, steps
+  end
   R.sumTip = (steps > 0 and maxXP and maxXP > 0) and (('Odevzdanim vsech kroku ziskas %d XP = %d %% levelu.'):format(sumXP, math.floor(sumXP / maxXP * 100 + 0.5)) .. (lvlLine and ('\n' .. lvlLine) or '')) or nil
   return lines, sum, steps
 end
