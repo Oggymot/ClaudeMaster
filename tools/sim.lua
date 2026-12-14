@@ -20,6 +20,8 @@
 --     --views         smoke test Pruzkumniku: vsechny dungeony / bossove, questy, itemy, NPC (detailni seznamy) bez chyb
 --     --full DIR      s --views: ForeverDB_Full (material receptu v detailu craftu)
 --     --mount         Pruzkumnik > Questy > Epicky mount (Mount.lua): warlock v ruznych bodech retezu na Dreadsteeda
+--     --gold          Pruzkumnik > Questy > Kde vydelat (Gold.lua) na levelech z --levels (s --full ceny z aukce ForeverDB_Full);
+--                     --profs Herbalism=300,Mining=300,Skinning=300 = profese postavy
 --     --raid          Pruzkumnik > Raid (Raid.lua) nad postavami z --tips (Kdo co z raidu, Priprava, Zaznam lootu);
 --                     s --full se text "Use:" spotrebnich veci bere z ForeverDB_Full (popis kouzla)
 -- Exit kod 1 = aspon jeden FAIL (nedostupny item doporucen).
@@ -30,7 +32,7 @@ do
   while arg[i] do
     local k = arg[i]:match('^%-%-(.+)$')
     assert(k, 'neznamy argument ' .. arg[i])
-    if k == 'gear' or k == 'quiet' or k == 'views' or k == 'raid' or k == 'mount' then OPT[k] = true i = i + 1
+    if k == 'gear' or k == 'quiet' or k == 'views' or k == 'raid' or k == 'mount' or k == 'gold' then OPT[k] = true i = i + 1
     else OPT[k] = arg[i + 1] i = i + 2 end
   end
 end
@@ -213,6 +215,54 @@ if OPT.views then
   print(('VIEWS: %d seznamu ok, %d chyb, %d radku; art %d, portrait %d, style %d; recepty s materialem %d')
     :format(nOk, nErr, nRows, seen.art or 0, seen.portrait or 0, seen.style or 0, nr))
   os.exit(nErr > 0 and 1 or 0)
+end
+
+-- Pruzkumnik > Questy > Kde vydelat (--gold): prehled + detail kazdeho moba, kontrola dat a casu
+if OPT.gold then
+  CLASS_ICON_TCOORDS = {}
+  -- mapy: jmena z ForeverDB umap; jen svetove souradnice (spw) -> kontinent (hra by dala zonu)
+  CreateVector2D = function(x, y) return { x = x, y = y } end
+  C_Map = { GetMapInfo = function(m) local u = D.umap and D.umap[m] return { name = type(u) == 'table' and u[1] or ('mapa ' .. tostring(m)), mapType = 3 } end,
+    GetMapPosFromWorldPos = function(c) return ({ [0] = 1415, [1] = 1414 })[c] or 1415, { x = 0.5, y = 0.5 } end }
+  UnitGUID = function() return 'Player-' .. (OPT.realm or '6933') .. '-0000ABCD' end
+  local PROFS = {}
+  for k, v in (OPT.profs or ''):gmatch('(%a+)=(%d+)') do PROFS[k] = tonumber(v) end
+  G.myProfs = function() return PROFS end
+  if OPT.full then
+    C_AddOns = { GetAddOnMetadata = function(a) return a == 'ForeverDB_Full' and 'sim' or nil end,
+      LoadAddOn = function(a)
+        if a ~= 'ForeverDB_Full' then return false end
+        for f in io.popen('ls ' .. OPT.full):lines() do if f:match('%.lua$') then assert(loadfile(OPT.full .. '/' .. f))() end end
+        return true
+      end }
+  end
+  R.done = function() return false end
+  R.inLogSet = function() return {} end
+  local c = assert(loadfile(OPT.cm .. '/Gold.lua'))
+  local ok, e = pcall(c, 'ClaudeMaster', ns)
+  if not ok then print('chyba pri nacteni Gold.lua', e) os.exit(1) end
+  local GD, bad = ns.Gold, 0
+  local function strip(t) return (tostring(t or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', ''):gsub('|TInterface\\MoneyFrame\\UI%-(%a)%a+Icon[^|]*|t', function(x) return x:lower() end):gsub('|T.-|t', ''):gsub('\n', ' / ')) end
+  for lv in OPT.levels:gmatch('%d+') do
+    LVL = tonumber(lv)
+    local t0 = os.clock()
+    local ok2, list = pcall(GD.view)
+    if not ok2 then print('CHYBA view', list) os.exit(1) end
+    print(('== level %d (%.2f s)'):format(LVL, os.clock() - t0))
+    for _, r in ipairs(list) do
+      if r.head then print('# ' .. strip(r.head)) elseif r.text then print('  ' .. strip(r.text))
+      else print(('  %-38s %-12s %s'):format(strip(r.title), strip(r.right), strip(r.sub):sub(1, 150))) end
+      if r.open then
+        local ok3, l = pcall(r.open)
+        if not ok3 then print('CHYBA detail', l) bad = bad + 1
+        elseif OPT.verbose and r.icon and r.icon:find('BattleShout') then
+          for _, x in ipairs(l) do if x.title then print('      > ' .. strip(x.title) .. '  ' .. strip(x.right) .. '  ' .. strip(x.sub)) end end
+        end
+      end
+    end
+  end
+  print(bad == 0 and 'GOLD: ok' or ('GOLD: %d chyb'):format(bad))
+  os.exit(bad > 0 and 1 or 0)
 end
 
 -- Pruzkumnik > Questy > Epicky mount (--mount): warlock v ruznych bodech retezu, ID questu proti ForeverDB

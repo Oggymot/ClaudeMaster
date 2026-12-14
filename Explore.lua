@@ -84,6 +84,8 @@ local function questOk(qid, inLog, L, spread)
   return true
 end
 
+X.questOk = questOk
+
 ------------------------------------------------------------------------------------------
 -- Kde levelit: oblasti podle poctu questu pro tvuj level
 ------------------------------------------------------------------------------------------
@@ -805,6 +807,7 @@ local NODES = {
     { 'Ghost Mushroom', 245 }, { 'Gromsblood', 250 }, { 'Golden Sansam', 260 }, { 'Dreamfoil', 270 },
     { 'Mountain Silversage', 280 }, { 'Plaguebloom', 285 }, { 'Icecap', 290 }, { 'Black Lotus', 300 } },
 }
+X.NODES = NODES
 local NODEICON = { Mining = 'Interface\\Icons\\Trade_Mining', Herbalism = 'Interface\\Icons\\Trade_Herbalism' }
 local objIds, poolIds
 local function objByName(name)
@@ -828,6 +831,7 @@ local function nodeColor(sk, req)
   return 'ff9d9d9d', 'seda'
 end
 -- kde farmit item: moby tveho levelu s nejlepsi sanci (blizsi maji prednost)
+X.objByName = objByName
 function X.farm(id, me, n)
   local D = DB()
   local dl = D and D.drop[id]
