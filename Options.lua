@@ -1024,7 +1024,13 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
       if self.link then pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
       else GameTooltip:AddLine(self.title:GetText() or '', 1, 1, 1, true) GameTooltip:AddLine(self.sub:GetText() or '', 0.7, 0.7, 0.7, true) end
-      if self.tipText then GameTooltip:AddLine(self.tipText, 0.8, 0.8, 0.8, true) end
+      -- tip: text, nebo tabulka radku { {popisek, hodnota}, {text}, ... } (prehledne pod sebou)
+      if type(self.tipText) == 'table' then
+        for _, e in ipairs(self.tipText) do
+          if e[2] then GameTooltip:AddDoubleLine(e[1], e[2], 0.65, 0.65, 0.72, 1, 1, 1)
+          else GameTooltip:AddLine(e[1], e.r or 0.8, e.g or 0.8, e.b or 0.8, true) end
+        end
+      elseif self.tipText then GameTooltip:AddLine(self.tipText, 0.8, 0.8, 0.8, true) end
       local isQ = type(self.link) == 'string' and self.link:find('^quest:')
       if self.run then GameTooltip:AddLine('Klik = otevrit', 0.55, 0.85, 1)
       elseif self.open then GameTooltip:AddLine('Klik = detail' .. (isQ and ', pravy klik = aktivovat quest / sipka' or (self.p and ', pravy klik = sipka na mape' or '')), 0.55, 0.85, 1)

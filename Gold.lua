@@ -351,17 +351,29 @@ local function pct(ch)
   return (('%.1f'):format(ch * 100):gsub('%.0$', '')) .. ' %'
 end
 local function mobSub(m, nd, where)
-  local parts = {}
-  parts[#parts + 1] = ('lvl %s'):format((nd[4] and nd[4] ~= nd[3]) and (nd[3] .. '-' .. nd[4]) or tostring(nd[3] or '?'))
-  parts[#parts + 1] = where
+  local lv = (nd[4] and nd[4] ~= nd[3]) and (nd[3] .. '-' .. nd[4]) or tostring(nd[3] or '?')
+  local luck = m.rows[1] and m.rows[1].val > 0.5 * m.total and m.rows[1].ch < 0.05
+  return ('lvl %s, %s'):format(lv, where) .. (luck and '  |cffff9933(hlavne vzacny drop)|r' or '')
+end
+-- tooltip moba: kratke radky popisek / hodnota
+local function mobTip(m)
+  local t = {
+    { 'Za zabiti (prumer)', coin(m.total) },
+    { '  penize z mrtvoly', (m.coinEst and '\226\137\136' or '') .. coin(m.coin) },
+    { '  loot', coin(m.loot) },
+  }
+  if m.skin > 0 then t[#t + 1] = { '  kuze', coin(m.skin) } end
+  t[#t + 1] = { 'Jisty prijem (bez vzacnych dropu)', coin(m.sure) }
+  t[#t + 1] = { ('Za hodinu (~%d zabiti)'):format(KILLS_PER_HOUR), coin(m.total * KILLS_PER_HOUR) }
   local top = m.rows[1]
   if top then
     local it = DB().item[top.id]
-    -- vetsina hodnoty = vzacny drop -> rict to (jinak by to vypadalo jako jisty prijem)
-    local luck = top.val > 0.5 * m.total and top.ch < 0.05
-    parts[#parts + 1] = ('%s%s %s'):format(luck and '|cffff9933hlavne sance na|r ' or '', it and it[1] or '?', pct(top.ch))
+    t[#t + 1] = { 'Hlavni drop', ('%s (%s)'):format(it and it[1] or '?', pct(top.ch)) }
+    if top.val > 0.5 * m.total and top.ch < 0.05 then
+      t[#t + 1] = { 'Vetsinu hodnoty dela vzacny drop - realne pocitej spis s jistym prijmem.', r = 1, g = 0.6, b = 0.2 }
+    end
   end
-  return table.concat(parts, ', ')
+  return t
 end
 
 -- detail moba: z ceho se sklada hodnota zabiti
@@ -514,7 +526,7 @@ local function gatherRows(me)
           sub = ('%s %d%s, %s'):format(prof, r.req, r.ok and '' or (sk and ' |cffff8855(malo skillu)|r' or ' |cffff8855(potrebujes profesi)|r'),
             bp and R().mapName(bp.map) or '?'),
           right = coin(r.p), right2 = yd(bd), p = bp, open = function() return X().item(r.id) end, link = 'item:' .. r.id,
-          tip = ('Cena za kus (%s). Klik = kde roste / je, pravy klik = sipka k nejblizsimu.'):format(r.from or '?') }
+          tip = { { 'Cena za kus', coin(r.p) }, { 'Zdroj ceny', r.from or '?' } } }
       end
     end
   end
@@ -561,7 +573,7 @@ local function bagRows()
     if i > 6 then break end
     out[#out + 1] = { icon = X().itemIcon(e.id), title = X().itemName(e.id) .. (e.n > 1 and (' x' .. e.n) or ''),
       sub = ('na aukci %s/ks, obchodnik %s'):format(coin(e.p), coin(e.s)), right = coin(e.p * e.n * AH_CUT),
-      link = 'item:' .. e.id, tip = 'Tohle se vyplati dat na aukci (cena po 5% poplatku).' }
+      link = 'item:' .. e.id, tip = { { 'Na aukci po 5% poplatku', coin(e.p * e.n * AH_CUT) } } }
   end
   return out
 end
@@ -582,7 +594,7 @@ local function tipRows()
   if p.Skinning then t[#t + 1] = { 'Skinning', 'Kuze uz jsou zapocitane v hodnote mobu nahore (zvirata maji navic kuzi).' } end
   t[#t + 1] = { 'Black Market (Powderfuse Port)', 'Ma pevne ceny napr. Arcane Crystal a Black Lotus - podle nich nastav svou cenu na aukci.' }
   out[#out + 1] = { head = 'Tipy' }
-  for _, e in ipairs(t) do out[#out + 1] = { icon = ICON.tip, title = e[1], sub = e[2], tip = e[2] } end
+  for _, e in ipairs(t) do out[#out + 1] = { icon = ICON.tip, title = e[1], sub = e[2] } end
   return out
 end
 
@@ -612,8 +624,7 @@ function GD.view()
         sub = mobSub(m, nd, p and R().mapName(p.map) or '?'),
         right = (m.coinEst and '|cff9aa6b8\226\137\136|r' or '') .. coin(m.total), right2 = yd(d), bar = m.total / top,
         p = p, spawns = X().multiSpawn and X().multiSpawn('c' .. m.npc), open = function() return GD.mob(m.npc) end,
-        tip = ('Penize %s + loot %s%s za zabiti (v prumeru, i se vzacnymi dropy; jiste z penez a castych veci %s), \226\137\136%s/h. Klik = rozpis, pravy klik = sipka, Shift + klik = vsechny spawny.')
-          :format(coin(m.coin), coin(m.loot), m.skin > 0 and (' + kuze ' .. coin(m.skin)) or '', coin(m.sure), coin(m.total * KILLS_PER_HOUR)) }
+        tip = mobTip(m) }
     end
   end
 
@@ -632,7 +643,8 @@ function GD.view()
     out[#out + 1] = { icon = 'Interface\\Icons\\INV_Misc_Map_01', title = '|cffffd200' .. R().mapName(z.map) .. '|r',
       sub = ('%d questu%s'):format(z.n, hr), right = (z.est and '|cff9aa6b8\226\137\136|r' or '') .. coin(z.money), right2 = yd(d),
       bar = z.money / ztop, p = z.p, open = function() return X().zone(z.map) end,
-      tip = 'Penize za questy, ktere muzes vzit (ForeverDB; presne castky addon zjisti z questu v logu a pri odevzdani). Klik = questy, pravy klik = sipka.' }
+      tip = { { 'Penize za questy', coin(z.money) }, { 'Questu', tostring(z.n) },
+        { 'Castky z databaze; presne je addon zjisti z logu a pri odevzdani.' } } }
   end
   if unknown > 0 then
     out[#out + 1] = { text = ('|cff9aa6b8+ %d questu 48+ bez znamych penez (Forever jim pridal goldy; addon si castku zapamatuje, az je vezmes nebo odevzdas).|r'):format(unknown) }
@@ -648,8 +660,8 @@ function GD.view()
         sub = ('%s za beh (%d min), %s'):format(coin(r.val), math.floor(r.mins + 0.5),
           r.runs == 1 and '|cff9aa6b81 beh - malo dat|r' or (r.runs .. (r.runs < 5 and ' behy' or ' behu'))),
         right = coin(r.perHour) .. '/h',
-        tip = ('Penize %s + loot u obchodnika %s + questy %s na hrace za beh (median). Epicke dropy se pocitaji cenou u obchodnika.')
-          :format(coin(r.cp), coin(r.vv), coin(r.qc)) }
+        tip = { { 'Za beh', coin(r.val) }, { '  penize', coin(r.cp) }, { '  loot (obchodnik)', coin(r.vv) }, { '  questy', coin(r.qc) },
+          { 'Za hodinu', coin(r.perHour) }, { 'Median behu hracu; epicke dropy cenou u obchodnika.' } } }
     end
   end
 

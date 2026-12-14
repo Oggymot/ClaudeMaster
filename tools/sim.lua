@@ -252,6 +252,10 @@ if OPT.gold then
     for _, r in ipairs(list) do
       if r.head then print('# ' .. strip(r.head)) elseif r.text then print('  ' .. strip(r.text))
       else print(('  %-38s %-12s %s'):format(strip(r.title), strip(r.right), strip(r.sub):sub(1, 150))) end
+      if OPT.verbose and type(r.tip) == 'table' then
+        for _, e in ipairs(r.tip) do print('      | ' .. strip(e[1]) .. (e[2] and ('  =  ' .. strip(e[2])) or '')) end
+      end
+      if r.tip ~= nil and type(r.tip) ~= 'table' and type(r.tip) ~= 'string' then print('CHYBA tip', type(r.tip)) bad = bad + 1 end
       if r.open then
         local ok3, l = pcall(r.open)
         if not ok3 then print('CHYBA detail', l) bad = bad + 1
