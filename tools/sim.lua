@@ -332,7 +332,7 @@ if OPT.raid then
   -- testovaci alt: druid 60 resto (bez vybaveni = kazdy kus je vylepseni), at je videt vic postav
   A.chars['Player-test-druid'] = { name = 'Testdruid', full = 'Testdruid', class = 'DRUID', level = 60, spec = 'resto', eq = {},
     saved = { ["Onyxia's Lair"] = { reset = os.time() + 3600, killed = { Onyxia = true }, n = 1, total = 1 } } }
-  for _, f in ipairs({ 'Account.lua', 'Raid.lua', 'Rep.lua', 'Salvage.lua', 'Calendar.lua' }) do
+  for _, f in ipairs({ 'Account.lua', 'Raid.lua', 'Rep.lua', 'Salvage.lua', 'Calendar.lua', 'Holidays.lua' }) do
     local c = assert(loadfile(OPT.cm .. '/' .. f))
     local ok, e = pcall(c, 'ClaudeMaster', ns)
     if not ok then print('chyba pri nacteni', f, e) end
@@ -396,6 +396,9 @@ if OPT.raid then
   date = os.date
   local okc, cl = pcall(ns.Calendar.view) if not okc then print('CHYBA svatky', cl) os.exit(1) end
   show('Svatky', cl)
+  for _, r in ipairs(cl) do   -- detail kazdeho svatku (Holidays.lua)
+    if r.open then local okd, dl = pcall(r.open) if not okd then print('CHYBA svatek', r.title, dl) os.exit(1) end show('svatek ' .. r.title, dl) end
+  end
   print('LET', ns.MobDB.flightTime('Stormwind, Elwynn', 'Ironforge, Dun Morogh'))
   show('quest 783', X.quest(783))
   if os.getenv('ITEM') then show('item', X.item(tonumber(os.getenv('ITEM')))) end

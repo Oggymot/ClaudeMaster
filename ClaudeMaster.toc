@@ -44,6 +44,7 @@ Mount.lua
 Gold.lua
 Salvage.lua
 Calendar.lua
+Holidays.lua
 Gather.lua
 Talents.lua
 Trainer.lua

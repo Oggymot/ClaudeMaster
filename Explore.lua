@@ -1058,6 +1058,8 @@ local function qrow(qid, me, extra)
     right = v and R().valueText(v) or '', right2 = yd(d), p = p, link = 'quest:' .. qid, open = function() return X.quest(qid) end }
 end
 
+X.qrow = qrow
+
 ------------------------------------------------------------------------------------------
 -- Dungeony (data z addonu DungeonJournal, pokud je nainstalovany): prehled, detail, loot bossu
 ------------------------------------------------------------------------------------------
@@ -1323,6 +1325,8 @@ local function spotRow(icon, key, me, label)
   if id then row.open = function() return X.npc(id) end row.portrait = X.npcDisplay(id) end
   return row
 end
+
+X.itemRow, X.spotRow = itemRow, spotRow   -- pro Calendar (svatky)
 
 -- inverzni indexy retezu: [q] = questy, ktere q odemkne (x[3] predpoklad, x[7] dalsi krok); [q] = predchozi krok
 local unl, prev

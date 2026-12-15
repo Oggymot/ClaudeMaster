@@ -86,13 +86,15 @@ function CA.view()
     end
   end
   table.sort(list, function(a, b) if (a.s <= at) ~= (b.s <= at) then return a.s <= at end return a.s < b.s end)
-  local out = { { text = '|cff9aa6b8Svatky a eventy podle kalendare hry (ForeverDB). Cas muze byt posunuty o par hodin (casova zona serveru) a WoW Forever muze data zmenit.|r' } }
+  local out = { { text = '|cff9aa6b8Svatky a eventy podle kalendare hry (ForeverDB). Cas muze byt posunuty o par hodin (casova zona serveru) a WoW Forever muze data zmenit. Klik na svatek = co ziskat, questy a obchod.|r' } }
   local head
   for _, e in ipairs(list) do
     local h = e.s <= at and 'Prave probiha' or 'Brzy'
     if h ~= head then out[#out + 1] = { head = h } head = h end
-    out[#out + 1] = { icon = e.pvp and 'Interface\\Icons\\INV_BannerPVP_02' or 'Interface\\Icons\\INV_Misc_Gift_02',
-      title = e.name, sub = when(e.s, e.e, at) }
+    e.icon = e.pvp and 'Interface\\Icons\\INV_BannerPVP_02' or 'Interface\\Icons\\INV_Misc_Gift_02'
+    local sub = when(e.s, e.e, at)
+    out[#out + 1] = { icon = e.icon, title = e.name, sub = sub,
+      open = ns.Holidays and function() return ns.Holidays.detail(e, sub) end }
   end
   if #list == 0 then out[#out + 1] = { text = '|cff9aa6b8Zadne svatky v pristich 120 dnech.|r' } end
   return out
