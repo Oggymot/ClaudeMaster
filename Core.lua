@@ -376,6 +376,37 @@ function ns.talentReport()
 end
 
 function ns.known(name) local e = ns.S[name] return e and e.known or false end
+
+-- Dispel podle typu debuffu. byType = { Poison = {'Abolish Poison', 'Cure Poison'}, Curse = {'Remove Curse'} }.
+-- Vrati kouzlo, ktere ten debuff opravdu sunde (zna ho a ok(spell) je true), + typ;
+-- false = nic k sundani (mimo boj); nil = nevim (v boji je typ skryty a nejde odhadnout).
+-- Typ se mimo boj pamatuje podle jmena debuffu, aby sel pouzit i v boji.
+local dispelTypeByName = {}
+function ns.dispelPick(u, byType, ok)
+  if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return nil end
+  local unknown = false
+  for i = 1, 40 do
+    local okc, a = pcall(C_UnitAuras.GetAuraDataByIndex, u, i, 'HARMFUL|RAID')
+    if not okc then return nil end
+    if a == nil then break end
+    if issecret(a) or type(a) ~= 'table' then unknown = true break end
+    local t, n = safe(a.dispelName), safe(a.name)
+    if type(n) == 'string' then
+      if type(t) == 'string' and t ~= '' then dispelTypeByName[n] = t else t = dispelTypeByName[n] end
+    end
+    if type(t) == 'string' and byType[t] then
+      for _, sp in ipairs(byType[t]) do
+        if ns.known(sp) and (not ok or ok(sp)) then return sp, t end
+      end
+    elseif t == nil then
+      unknown = true
+    end
+  end
+  -- typ neznam (v boji skryty): radsi nic, nez spatne kouzlo (Cure Poison na kletbu)
+  if unknown then return nil end
+  if ns.inCombat() then return nil end
+  return false
+end
 -- Forever: popis Ice Barrier zminuje bonus k mrazivemu poskozeni -> drzet ho porad
 function ns.checkBarrierBuff()
   local id = ns.id('Ice Barrier')

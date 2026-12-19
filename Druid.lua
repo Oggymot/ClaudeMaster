@@ -113,17 +113,9 @@ local function unitBuff(u, names)
   end
   return false
 end
--- ma unit neco, co umim odstranit (filtr RAID = jen co ja dispellnu)?
-local function dispellable(u)
-  if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return nil end
-  local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, u, 1, 'HARMFUL|RAID')
-  if not ok then return nil end
-  if a ~= nil then return true end
-  return not ns.inCombat() and false or nil
-end
-local function cureSpell()
-  for _, n in ipairs({ 'Abolish Poison', 'Cure Poison', 'Remove Curse' }) do if ns.known(n) then return n end end
-end
+-- jed -> Abolish/Cure Poison, prokleti -> Remove Curse (Cure Poison kletbu nesunde)
+local CURES = { Poison = { 'Abolish Poison', 'Cure Poison' }, Curse = { 'Remove Curse' } }
+local function cureFor(u, ready) return ns.dispelPick(u, CURES, ready) end
 local function rage()
   return safeNum(pc(UnitPower, 'player', 1))
 end
@@ -312,12 +304,15 @@ local function decide(c, s)
         return A('Thorns', 'Chybi Thorns (melee moby se zrani samy)', 'spell', { unit = 'player' })
       end
       -- jed / prokleti: Cure Poison / Remove Curse
-      local cure = cureSpell()
-      if cure and ready(cure) then
-        if dispellable('player') then return A(cure, 'Mas na sobe jed/prokleti: ' .. cure, 'spell', { unit = 'player' }) end
+      do
+        local cure, t = cureFor('player', ready)
+        if cure then return A(cure, ('Mas na sobe %s: %s'):format(t == 'Curse' and 'prokleti' or 'jed', cure), 'spell', { unit = 'player' }) end
         for _, m in ipairs((c.party and c.party.members) or {}) do
-          if m.alive and not m.unit:find('pet') and dispellable(m.unit) then
-            return A(cure, ('%s ma jed/prokleti: %s'):format(m.name or '?', cure), 'spell', { unit = m.unit })
+          if m.alive and not m.unit:find('pet') then
+            cure, t = cureFor(m.unit, ready)
+            if cure then
+              return A(cure, ('%s ma %s: %s'):format(m.name or '?', t == 'Curse' and 'prokleti' or 'jed', cure), 'spell', { unit = m.unit })
+            end
           end
         end
       end
@@ -500,9 +495,9 @@ local function decide(c, s)
       end
     end
   end
-  local cure = cureSpell()
-  if s.step == 1 and cure and ready(cure) and dispellable('player') == true and php < 70 then
-    return A(cure, 'Jed/prokleti na tobe: ' .. cure, 'spell', { unit = 'player' })
+  local cure, ct = cureFor('player', ready)
+  if s.step == 1 and cure and php < 70 then
+    return A(cure, (ct == 'Curse' and 'Prokleti' or 'Jed') .. ' na tobe: ' .. cure, 'spell', { unit = 'player' })
   end
   if not c.hostile then return nil end
   -- dosah

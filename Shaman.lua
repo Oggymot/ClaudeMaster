@@ -96,13 +96,9 @@ local function unitBuff(u, names)
   end
   return false
 end
-local function dispellable(u)
-  if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return nil end
-  local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, u, 1, 'HARMFUL|RAID')
-  if not ok then return nil end
-  if a ~= nil then return true end
-  return not ns.inCombat() and false or nil
-end
+-- jed -> Cure Poison, nemoc -> Cure Disease (podle typu debuffu)
+local CURES = { Poison = { 'Cure Poison' }, Disease = { 'Cure Disease' } }
+local function cureFor(u, ready) return ns.dispelPick(u, CURES, ready) end
 
 -- totemy: slot 1 ohen, 2 zeme, 3 voda, 4 vzduch -> zbyva sekund (0 = neni)
 local function totemLeft(slot)
@@ -322,12 +318,14 @@ local function decide(c, s)
         return A(im, ('Zbran bez imbue: %s'):format(im))
       end
       -- jed / nemoc
-      for _, cure in ipairs({ 'Cure Poison', 'Cure Disease' }) do
-        if ready(cure) then
-          if dispellable('player') then return A(cure, 'Mas na sobe jed/nemoc: ' .. cure, 'spell', { unit = 'player' }) end
-          for _, m in ipairs((c.party and c.party.members) or {}) do
-            if m.alive and not m.unit:find('pet') and dispellable(m.unit) then
-              return A(cure, ('%s ma jed/nemoc: %s'):format(m.name or '?', cure), 'spell', { unit = m.unit })
+      do
+        local cure, t = cureFor('player', ready)
+        if cure then return A(cure, ('Mas na sobe %s: %s'):format(t == 'Disease' and 'nemoc' or 'jed', cure), 'spell', { unit = 'player' }) end
+        for _, m in ipairs((c.party and c.party.members) or {}) do
+          if m.alive and not m.unit:find('pet') then
+            cure, t = cureFor(m.unit, ready)
+            if cure then
+              return A(cure, ('%s ma %s: %s'):format(m.name or '?', t == 'Disease' and 'nemoc' or 'jed', cure), 'spell', { unit = m.unit })
             end
           end
         end
