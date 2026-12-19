@@ -63,7 +63,7 @@ end
 local function curer(dtype, myCls)
   local t = CURE[dtype]
   if not t then return nil end
-  if t[myCls] and ns.known(t[myCls]) then return 'ty', t[myCls] end
+  if t[myCls] and ns.reallyKnown(t[myCls]) then return 'ty', t[myCls] end
   for i = 1, 4 do
     local u = 'party' .. i
     if UnitExists(u) then

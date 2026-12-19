@@ -234,7 +234,10 @@ local function readSpellbook()
           if type(it) == 'table' then
             local name, id = safe(it.name), safeNum(it.spellID) or safeNum(it.actionID)
             local passive = safeBool(it.isPassive)
-            if type(name) == 'string' and id and not passive then
+            -- spellbook muze ukazovat i kouzla, ktera se teprve naucis (FutureSpell) -> neznam je
+            local it_t = safeNum(it.itemType)
+            local future = it_t ~= nil and Enum and Enum.SpellBookItemType and it_t == Enum.SpellBookItemType.FutureSpell
+            if type(name) == 'string' and id and not passive and not future then
               found[name] = id   -- posledni = nejvyssi rank
               ns.bookLine[name] = l > 1 and lname ~= 'General' and lname or false
               ns.ranks[name] = ns.ranks[name] or {}
@@ -376,6 +379,16 @@ function ns.talentReport()
 end
 
 function ns.known(name) local e = ns.S[name] return e and e.known or false end
+-- prisnejsi: navic se zepta hry (IsPlayerSpell / IsSpellKnown); obe "ne" = kouzlo jeste neumis
+function ns.reallyKnown(name)
+  if not ns.known(name) then return false end
+  local id = ns.S[name].id
+  if not id then return true end
+  local a = IsPlayerSpell and safeBool(pc(IsPlayerSpell, id))
+  local b = IsSpellKnown and safeBool(pc(IsSpellKnown, id))
+  if a == false and b == false then return false end
+  return true
+end
 
 -- Dispel podle typu debuffu. byType = { Poison = {'Abolish Poison', 'Cure Poison'}, Curse = {'Remove Curse'} }.
 -- Vrati kouzlo, ktere ten debuff opravdu sunde (zna ho a ok(spell) je true), + typ;
@@ -396,7 +409,7 @@ function ns.dispelPick(u, byType, ok)
     end
     if type(t) == 'string' and byType[t] then
       for _, sp in ipairs(byType[t]) do
-        if ns.known(sp) and (not ok or ok(sp)) then return sp, t end
+        if ns.reallyKnown(sp) and (not ok or ok(sp)) then return sp, t end
       end
     elseif t == nil then
       unknown = true
