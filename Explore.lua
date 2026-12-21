@@ -1452,14 +1452,19 @@ function X.quest(qid)
     nx = nextOf(nx)
   end
   if #chain > 1 then
-    local sum, left = 0, 0
+    local sum, left, unknown = 0, 0, 0
+    local function chainVal(q) return R().value and R().value(q, inLogSet[q] or false) end   -- v logu presne XP ze hry
     for _, q in ipairs(chain) do
-      local qv = R().value and R().value(q, false)
-      local xp = (qv and qv.xp) or (R().dbXP and R().dbXP(q)) or 0
-      sum = sum + xp
-      if not R().done(q) then left = left + xp end
+      local qv = chainVal(q)
+      local xp = (qv and qv.xp) or (R().dbXP and R().dbXP(q))
+      if not xp then unknown = unknown + 1 end
+      sum = sum + (xp or 0)
+      if not R().done(q) then left = left + (xp or 0) end
     end
-    out[#out + 1] = { head = ('Retez: %d kroku  |cff9aa6b8(zbyva \226\137\136%d XP z %d)|r'):format(#chain, left, sum), style = 'chain' }
+    -- chybejici XP v datech neni nula: rict to
+    local xpt = unknown == #chain and 'XP nezname'
+      or ('zbyva \226\137\136%d XP z %d%s'):format(left, sum, unknown > 0 and (', u %d kroku XP nezname'):format(unknown) or '')
+    out[#out + 1] = { head = ('Retez: %d kroku  |cff9aa6b8(%s)|r'):format(#chain, xpt), style = 'chain' }
     for i2, q in ipairs(chain) do
       local qi = D.quest[q]
       local gk, ek = giverOf(q), enderOf(q)
@@ -1467,10 +1472,12 @@ function X.quest(qid)
       local s2 = q == qid and '|cffffd200<- tento|r' or state(q) or '|cff9aa6b8dalsi|r'
       local tag = R().questTag and R().questTag(q)
       local tg = (tag == 'dungeon' or tag == 'raid') and (' |cffff9933' .. tag .. '|r') or (tag == 'elite' and ' |cffff9933elitni|r' or '')
-      local qv = R().value and R().value(q, false)
+      local qv = chainVal(q)
+      local rt = qv and R().valueText(qv) or ''
+      if not (qv and qv.xp) and not R().maxLevel() then rt = '|cff888888XP ?|r' .. (rt ~= '' and ' ' .. rt or '') end
       local gp, gd = gk and firstSpot(gk, me)
       out[#out + 1] = { icon = ICON.quest, title = ('%d. %s%s'):format(i2, q == qid and ('|cffffd200' .. (qi and qi[1] or '?') .. '|r') or (qi and qi[1] or '?'), tg),
-        sub = route .. '  ' .. s2, right = qv and R().valueText(qv) or '', right2 = yd(gd), p = gp, link = 'quest:' .. q,
+        sub = route .. '  ' .. s2, right = rt, right2 = yd(gd), p = gp, link = 'quest:' .. q,
         cur = q == qid, open = q ~= qid and function() return X.quest(q) end or nil }
     end
     -- odmena na konci retezu
