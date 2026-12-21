@@ -839,11 +839,16 @@ function R.fdjText(qid)
   local d = F and type(F.QUEST_PREREQ_DETAILS) == 'table' and F.QUEST_PREREQ_DETAILS[qid]
   return type(d) == 'table' and type(d.objective) == 'string' and d.objective or nil
 end
+-- XP questu, ktere v ForeverDB ani DungeonJournalu chybi (WoW Forever, plna hodnota na levelu questu; overeno na webu
+-- 2026-12-21: Icy Veins DB, Out of Games, talentsforever). 78090 A Second Opinion nikde neni = nezname.
+R.QUEST_XP = { [78088] = 2450, [78089] = 1850, [78091] = 2450, [78092] = 3050, [78093] = 4600 }
+-- nil = XP nezname (ne nula!)
 function R.dbXP(qid)
   -- DungeonJournal ma XP overene ve WoW Forever
   local F = FDJ()
   local fx = F and type(F.FOREVER_QUEST_XP_FALLBACK) == 'table' and tonumber(F.FOREVER_QUEST_XP_FALLBACK[qid])
   if fx then return fx end
+  if R.QUEST_XP[qid] then return R.QUEST_XP[qid] end
   local r = DB and DB.qrw and DB.qrw[qid]
   local xp = type(r) == 'table' and tonumber(r[2]) or nil
   if not xp then return nil end
