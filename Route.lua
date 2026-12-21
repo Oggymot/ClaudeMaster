@@ -451,7 +451,8 @@ end
 -- Vysledky se pamatuji (databaze se za behu nemeni); behem vypoctu = "zatim ano" (cykly v retezech questu).
 local itemMemo, questMemo = {}, {}
 local itemOk, questOk
-local function clsKey() local _, c = pc(UnitClass, 'player') return tostring(safe(c) or '') end
+-- R.asClass: prehled class questu jine tridy (ClassQuests.lua) - questy se posuzuji, jako bys za ni hral
+local function clsKey() if R.asClass then return R.asClass .. '*' end local _, c = pc(UnitClass, 'player') return tostring(safe(c) or '') end
 itemOk = function(iid, depth)
   if (depth or 0) > 6 then return true end
   local ikey = iid .. ':' .. clsKey()
@@ -469,11 +470,27 @@ itemOk = function(iid, depth)
     local o1, u1, c1 = dropState(DB.drop and DB.drop[iid])
     local o2, u2, c2 = dropState(type(DB.odrop) == 'table' and DB.odrop[iid], 'o')
     if o1 or o2 or ((u1 or u2) and not (c1 or c2)) then r = true end
+    -- questovy item se sanci 0 = NPC ho da / vznikne pri questu (Symbol of Life, Whirlwind Weapon, Imprisoned Felhound Spirit)
+    local it = DB.item and DB.item[iid]
+    local dl = not r and type(it) == 'table' and it[5] == 12 and DB.drop and DB.drop[iid]
+    if type(dl) == 'table' then
+      local unknown, closed = false, false
+      for j = 1, #dl - 1, 2 do
+        if (dl[j + 1] or 0) == 0 then
+          local o = spawnOpen('c' .. dl[j])
+          if o then r = true break elseif o == nil then unknown = true else closed = true end
+        end
+      end
+      if unknown and not closed and not c1 and not c2 then r = true end
+    end
   end
   local rq = not r and DB.rew and DB.rew[iid]
   if type(rq) == 'table' then
     known = true
-    for _, q in ipairs(rq) do if questOk(q, (depth or 0) + 1) then r = true break end end
+    -- material / questovy item z questu, ktery klient jen nezna (viz soft u questOk): vybava ale jen ze skutecneho questu
+    local it = DB.item and DB.item[iid]
+    local soft = type(it) == 'table' and (it[7] or 0) == 0
+    for _, q in ipairs(rq) do if questOk(q, (depth or 0) + 1, soft) then r = true break end end
   end
   if r == nil then r = not known end      -- o zdroji nic nevime -> neblokovat
   itemMemo[ikey] = r
@@ -482,15 +499,17 @@ end
 -- quest pro tebe dostupny: neni smazany, tvoje trida, rep jde ziskat, da se zacit (questgiver / item, ktery ho
 -- zacina, jde ziskat), predchozi questy jdou splnit a potrebne itemy / cile jsou v otevrenem obsahu
 -- (ne Vek'nilash's Circlet a The Fall of Ossirian z AQ, Glacial Wrists z Naxxu, The Lord of Blackrock z BWL)
-questOk = function(qid, depth)
-  local key = qid .. ':' .. clsKey()
+-- soft: nevadi, ze quest nezna klient Foreveru (qnoclient) - ze ~780 takovych je 95 % opakovatelnych (odevzdavani materialu:
+-- Fine Gold Thread, Essence of the Exile) a zbytek spoustece (Tome of Divinity); navazujici quest v klientovi je
+questOk = function(qid, depth, soft)
+  local key = qid .. ':' .. clsKey() .. (soft and 's' or '')
   local m = questMemo[key]
   if m ~= nil then return m end
   questMemo[key] = true
   local function res(v) questMemo[key] = v return v end
   depth = (depth or 0) + 1
   if depth > 6 then return res(true) end
-  if R.questGone(qid) or not (DB.quest and DB.quest[qid]) then return res(false) end
+  if (soft and type(DB.qgone) == 'table' and DB.qgone[qid]) or (not soft and R.questGone(qid)) or not (DB.quest and DB.quest[qid]) then return res(false) end
   local cls, mine = R.questClass(qid)
   if cls and not mine then return res(false) end
   local x = DB.qx and DB.qx[qid]
@@ -517,11 +536,12 @@ questOk = function(qid, depth)
   -- predchozi questy: x[3] staci jeden z nich, x[4] vsechny
   if type(x[3]) == 'table' and #x[3] > 0 then
     local ok = false
-    for _, q in ipairs(x[3]) do if questOk(q, depth) then ok = true break end end
+    for _, q in ipairs(x[3]) do if questOk(q, depth, true) then ok = true break end end
     if not ok then return res(false) end
   end
   for _, q in ipairs(type(x[4]) == 'table' and x[4] or {}) do
-    if not questOk(q, depth) then return res(false) end
+    -- zaporne = quest, ktery hotovy byt nesmi
+    if q > 0 and not questOk(q, depth, true) then return res(false) end
   end
   for _, iid in ipairs(type(x[10]) == 'table' and x[10] or {}) do
     if not itemOk(iid, depth) then return res(false) end
@@ -1397,7 +1417,7 @@ local pickAt, pickCache = -99, nil
 local CLASSBIT = { WARRIOR = 1, PALADIN = 2, HUNTER = 4, ROGUE = 8, PRIEST = 16, SHAMAN = 64, MAGE = 128, WARLOCK = 256, DRUID = 1024 }
 local CLASSORDER = { 'WARRIOR', 'PALADIN', 'HUNTER', 'ROGUE', 'PRIEST', 'SHAMAN', 'MAGE', 'WARLOCK', 'DRUID' }
 local function hasBit(m, b) return math.floor(m / b) % 2 == 1 end
-local function myClass() local _, c = pc(UnitClass, 'player') return safe(c) end
+local function myClass() if R.asClass then return R.asClass end local _, c = pc(UnitClass, 'player') return safe(c) end
 -- trida questu: nil = pro vsechny; jinak token classy (moje, kdyz je mezi nimi)
 -- kategorie questu misto zony (qx[11] zaporne) = tridni quest (Divine Grace: -262 = Priest)
 local SORTCLASS = { [-61] = 'WARLOCK', [-81] = 'WARRIOR', [-82] = 'SHAMAN', [-141] = 'PALADIN', [-161] = 'MAGE',
@@ -1424,14 +1444,22 @@ function R.raceOk(qid)
   local x = DB and DB.qx and DB.qx[qid]
   local m = type(x) == 'table' and tonumber(x[1]) or nil
   if not m then return true end
+  -- jina trida (R.asClass): rasu neznam, staci moje frakce (bity 33 / 34 = nove rasy Foreveru, aliance / horda)
+  if R.asClass and m > 0 then
+    local horde = safe(pc(UnitFactionGroup, 'player')) == 'Horde'
+    for _, b in ipairs(horde and { 2, 16, 32, 128, 8589934592 } or { 1, 4, 8, 64, 4294967296 }) do if hasBit(m, b) then return true end end
+    return false
+  end
+  local newOnly = m > 0 and m % 4294967296 == 0   -- jen pro nove rasy Foreveru
   m = m % 4294967296
-  if m == 0 then return true end
+  if m == 0 and not newOnly then return true end
   if not myRaceBit then
     local _, _, rid = pc(UnitRace, 'player')
     rid = safeNum(rid)
     if not rid then return true end
     myRaceBit = 2 ^ (rid - 1)
   end
+  if newOnly then return myRaceBit >= 4294967296 end
   return math.floor(m / myRaceBit) % 2 == 1
 end
 function R.classOk(qid)

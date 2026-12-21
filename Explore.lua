@@ -1084,6 +1084,7 @@ local function pctText(pct)
   if pct < -0.02 then return ('|cffff6060%d %%|r'):format(math.floor(pct * 100 + 0.5)) end
   return '|cff9aa6b8=|r'
 end
+X.evalItem, X.pctText, X.itemIcon, X.itemName = evalItem, pctText, itemIcon, itemName   -- pro ClassQuests
 local function myFaction() return safe(pc(UnitFactionGroup, 'player')) end
 local function myClass() local _, c = pc(UnitClass, 'player') return safe(c) end
 -- stav questu z DungeonJournal: 'done' / 'log' / 'ok' / 'low' / nil (neni pro tebe)

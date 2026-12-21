@@ -778,7 +778,10 @@ local function build()
   b.sub = b:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightSmall') b.sub:SetPoint('BOTTOMLEFT', 42, 5) b.sub:SetPoint('RIGHT', -6, 0)
   b.sub:SetJustifyH('LEFT') b.sub:SetWordWrap(false)
   b:SetHighlightTexture(WHITE, 'ADD') b:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.08)
-  b:SetScript('OnClick', function() C.craft() end)
+  b:SetScript('OnClick', function()
+    if state and state.best and state.best.link and ns.isLinkClick() and ns.chatLink(state.best.link) then return end
+    C.craft()
+  end)
   b:SetScript('OnEnter', function(self)
     if not (state and state.best) then return end
     GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
@@ -802,7 +805,9 @@ local function build()
     l.hline = l:CreateTexture(nil, 'ARTWORK') l.hline:SetTexture(WHITE) l.hline:SetHeight(1)
     l.hline:SetPoint('BOTTOMLEFT', 0, 1) l.hline:SetPoint('BOTTOMRIGHT', 0, 1)
     l:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
-    l:SetScript('OnClick', function(self, btn) if self.onClick then self.onClick(self, btn) end end)
+    l:SetScript('OnClick', function(self, btn)
+      if btn ~= 'RightButton' and self.link and ns.isLinkClick() and ns.chatLink(self.link) then return end
+      if self.onClick then self.onClick(self, btn) end end)
     l:SetScript('OnEnter', function(self)
       if not (self.link or self.tip) then return end
       GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')

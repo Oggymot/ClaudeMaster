@@ -42,6 +42,48 @@ function ns.coin(c)
 end
 
 function ns.say(msg) print('|cff66ccffClaudeMaster|r: ' .. tostring(msg)) end
+-- Shift + klik na item / quest: odkaz do chatu. link = 'item:ID', 'quest:ID' nebo cely odkaz (|Hitem:...).
+-- Zavreny chat se otevre s odkazem. Vraci true, kdyz je klik vyrizeny.
+function ns.chatActive()
+  local f = (ChatFrameUtil and ChatFrameUtil.GetActiveWindow) or ChatEdit_GetActiveWindow
+  return f ~= nil and ns.pc(f) ~= nil
+end
+local function chatInsert(text)
+  if ns.chatActive() then
+    local ins = (ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink
+    if ins then ns.pc(ins, text) end
+  else
+    local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
+    if open then ns.pc(open, text) end
+  end
+end
+function ns.chatLink(link, try)
+  if type(link) ~= 'string' then return false end
+  if link:find('|H', 1, true) then chatInsert(link) return true end
+  local qid = tonumber(link:match('^quest:(%d+)'))
+  if qid then
+    local l = GetQuestLink and ns.safe(ns.pc(GetQuestLink, qid))
+    if type(l) ~= 'string' or l == '' then
+      local D = ns.Route and ns.Route.DB and ns.Route.DB()
+      local nm = D and D.quest and D.quest[qid] and D.quest[qid][1]
+      l = nm and ('[' .. nm .. ']') or nil
+    end
+    if not l then return false end
+    chatInsert(l) return true
+  end
+  local id = tonumber(link:match('^item:(%d+)'))
+  if not id then return false end
+  local _, full = ns.pc(C_Item and C_Item.GetItemInfo or GetItemInfo, link)
+  full = ns.safe(full)
+  if type(full) == 'string' then chatInsert(full) return true end
+  -- hra item jeste nenacetla: vyzadat a zkusit za chvili znovu
+  try = (try or 0) + 1
+  if C_Item and C_Item.RequestLoadItemDataByID then ns.pc(C_Item.RequestLoadItemDataByID, id) end
+  if try <= 5 and C_Timer then C_Timer.After(0.3, function() ns.chatLink(link, try) end)
+  else ns.say('tenhle item hra nezna, odkaz do chatu nejde vlozit') end
+  return true
+end
+function ns.isLinkClick() return IsModifiedClick ~= nil and ns.safeBool(ns.pc(IsModifiedClick, 'CHATLINK')) == true end
 function ns.toast(msg) ns.say(msg) end   -- Toast.lua nahradi notifikaci vlevo nahore
 function ns.inCombat()
   local v = safeBool(pc(UnitAffectingCombat, 'player'))

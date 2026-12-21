@@ -740,10 +740,7 @@ PAGES[#PAGES + 1] = { key = 'bank', name = 'Banka a batohy', icon = 'Interface\\
     end)
     b:SetScript('OnLeave', function() GameTooltip:Hide() end)
     b:SetScript('OnClick', function(self)
-      if not self.id or not IsModifiedClick then return end
-      local _, link = pc(C_Item and C_Item.GetItemInfo or GetItemInfo, self.id)
-      link = ns.safe(link)
-      if link and IsModifiedClick('CHATLINK') and ChatEdit_InsertLink then pc(ChatEdit_InsertLink, link) end
+      if self.id and ns.isLinkClick() then ns.chatLink('item:' .. self.id) end
     end)
     cells[i] = b
     return b
@@ -895,12 +892,14 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   -- filtry (aktivni zvyrazneny)
   local filters, active = {}, nil
   local slotSel, slotRow, slotBtns = nil, nil, {}
+  local clsSel, clsRow, clsBtns = nil, nil, {}   -- vyber tridy pod Class questy
   local function paint(b)
     if b.setOn then b.setOn(b == active) end
   end
   local function activate(b)
     active = b for _, f in ipairs(filters) do paint(f) end
     if slotRow and not (b and b.bySlot) then slotRow:Hide() end
+    if clsRow then clsRow:SetShown(b ~= nil and b.byClass == true) end
   end
   -- vysledky jako v Dungeon Journalu: prehled = dlazdice pres celou sirku; klik na dlazdici s detailem
   -- = vlevo seznam (uzke karty, vybrana zlata), vpravo detail (hlavicka + sekce, polozky ve dvou sloupcich).
@@ -1001,6 +1000,9 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     r.conn:SetVertexColor(accent(0.45)) r.conn:Hide()
     r:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     r:SetScript('OnClick', function(self, btn)
+      -- Shift + klik = odkaz do chatu; radek s polohou jen kdyz pises do chatu (jinak se ukaze na mape)
+      if btn ~= 'RightButton' and self.link and ns.isLinkClick() and (ns.chatActive() or not (self.p or self.spawns))
+        and ns.chatLink(self.link) then return end
       -- Shift + klik = ukazat na mape (hvezda), bez sipky
       if IsShiftKeyDown() and self.spawns and ns.Route and ns.Route.showSpawns and not InCombatLockdown() then
         ns.Route.showSpawns(self.spawns, ns.Route.npcName(self.spawns) or plain(self.title:GetText()))
@@ -1037,6 +1039,9 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       elseif self.p then GameTooltip:AddLine('Klik = sipka na mape', 0.55, 0.85, 1) end
       if self.spawns then GameTooltip:AddLine('Shift + klik = vsechny spawny na mape (kruhy)', 0.55, 0.85, 1)
       elseif self.p then GameTooltip:AddLine('Shift + klik = ukazat na mape', 0.55, 0.85, 1) end
+      if self.link then
+        GameTooltip:AddLine((self.p or self.spawns) and 'Shift + klik pri psani do chatu = odkaz do chatu' or 'Shift + klik = odkaz do chatu', 0.55, 0.85, 1)
+      end
       GameTooltip:Show()
     end)
     r:SetScript('OnLeave', function(self) if not self.keep then self.stripe:Hide() end GameTooltip:Hide() end)
@@ -1367,11 +1372,18 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   local fMount = F(filter('Epicky mount', 110, 'Dreadsteed', function() return (ns.Mount.view()) end,
       'Warlock: questy na Dreadsteeda - co mas hotove, co je v logu, co muzes vzit dal a jake materialy jeste chybi. /cm dreadsteed'),
     'Warlock: kde jsi v retezu na Dreadsteeda a co delat dal.')
+  local fClass = F(filter('Class questy', 105, 'Class questy', function(cb) return (ns.ClassQ.view(clsSel, cb)) end,
+      'Questy jen pro tvou tridu spojene do retezu: co mas hotove, co muzes vzit ted a co na nich ziskas (kouzla, mounty, vybaveni). Pod tlacitky vyberes i jinou tridu. /cm class'),
+    'Questy tvoji (i jine) tridy po retezech: co muzes delat a co ziskas.')
+  fClass.byClass = true
+  local fChain = F(filter('Retezy', 75, 'Retezy', function(cb) return (ns.ClassQ.chainView(cb)) end,
+      'Questove retezy (3 a vic kroku) pro tvuj level, ktere davaji vybaveni: nahore ty s nejvetsim vylepsenim pro tebe. Klik = odmeny a vsechny kroky.'),
+    'Dlouhe questove retezy s vybavenim, serazene podle vylepseni pro tebe.')
   local fGold = F(filter('Kde vydelat', 110, 'Kde vydelat', function() return (ns.Gold.view()) end,
       'Kde vydelat goldy na tvem levelu: mobove (penize + loot za zabiti), questy podle penez, dungeony za hodinu, suroviny na aukci a co prodat z batohu. /cm goldy'),
     'Mobove, questy, dungeony a suroviny, ktere vynesou nejvic goldu.')
   local CATS = {
-    { key = 'quest', name = 'Questy', desc = 'Moje questy, kde levelit, kde vydelat, questy pobliz, trasa a epicky mount.', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fLevel, fGold, fNear, fRoute, fMount } },
+    { key = 'quest', name = 'Questy', desc = 'Moje questy, class questy, retezy, kde levelit, kde vydelat, questy pobliz, trasa a epicky mount.', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fClass, fChain, fLevel, fGold, fNear, fRoute, fMount } },
     { key = 'gear', name = 'Vybava', desc = 'Seznam prani, porovnani, sety, dropy a craft.', icon = 'Interface\\Icons\\INV_Chest_Chain_05', list = { fWish, fCmp, fSets, fDrops, fCraft } },
     { key = 'world', name = 'Svet', desc = 'Dungeony, raidy, suroviny, reputace a svatky.', icon = 'Interface\\Icons\\INV_Misc_Map_01', list = { fDung, fRaid, fGath, fRep, fHol } },
     { key = 'raid', name = 'Raid', desc = 'Loot pro vsechny postavy, priprava na raid a zaznam lootu.', icon = 'Interface\\Icons\\INV_Misc_Head_Dragon_01', list = { fRaidPlan, fPrep, fLootLog } },
@@ -1385,6 +1397,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       c.btn.setOn(on)
     end
     if slotRow and not (active and active.bySlot and cat.row:IsShown()) then slotRow:Hide() end
+    if clsRow and not (active and active.byClass and cat.row:IsShown()) then clsRow:Hide() end
     if menu then
       activate(nil)
       local list = {}
@@ -1446,6 +1459,30 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     slotRow = p.row(unpack(slotBtns))
     paintSlots()
     slotRow:Hide()
+  end
+  -- radek trid pod Class questy: klik = questy teto tridy
+  if ns.ClassQ then
+    local function mine() local _, c = ns.pc(UnitClass, 'player') return ns.safe(c) end
+    local function paintCls() for _, cb in ipairs(clsBtns) do cb.setOn(cb.cls == (clsSel or mine())) end end
+    local function pick(cls)
+      clsSel = cls ~= mine() and cls or nil
+      paintCls()
+      fClass:Click()
+    end
+    for _, c in ipairs(ns.ClassQ.CLASSES) do
+      local nm = ns.ClassQ.NAME[c]
+      local cb = button(p.c, nm, #nm * 7 + 14, function() pick(c) end, 'Class questy: ' .. nm .. '.')
+      cb:SetHeight(20) cb.text:SetFont(FONT, 10, '')
+      cb.cls = c
+      clsBtns[#clsBtns + 1] = cb
+    end
+    clsRow = p.row(unpack(clsBtns))
+    paintCls()
+    clsRow:Hide()
+    O.classQuests = function(cls)
+      for _, c in ipairs(CATS) do if c.key == 'quest' then selectCat(c, false) end end
+      pick(cls or mine())
+    end
   end
   do local c0 = CATS[1] for _, c in ipairs(CATS) do if c.key == db.exploreCat then c0 = c end end selectCat(c0, false) end
   p.add(panes, 8)

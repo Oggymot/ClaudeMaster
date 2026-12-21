@@ -54,6 +54,10 @@ kdyz jsi sam, zaradi se az na konec. Pod souctem XP je "do levelu": kolik XP chy
 addon si objevena letiste pamatuje pri otevreni mapy letu). U kroku "Splnit" tooltip ukaze, kde cil ziskat: nejblizsi
 moby k zabiti a moby, ze kterych potrebny item pada (se sanci).
 
+*Class questy* (Pruzkumnik > Questy, `/cm class [trida]`): questy tvoji tridy spojene do retezu - co mas hotove, co muzes vzit,
+co se odemkne pozdeji a co ziskas (kouzla, mounty, vybaveni); tlacitky jde prepnout i na jinou tridu. *Retezy*: questove
+retezy s vybavenim pro tvuj level, nahore nejvetsi vylepseni. Shift + klik na item nebo quest = odkaz do chatu.
+
 Filtr *Suroviny* v Pruzkumniku: byliny a rudy pobliz podle tveho skillu Herbalism / Mining (barvy jako u receptu)
 a kde farmit materialy, ktere chybi do planu profese. Detail itemu ma i sekci *Kde farmit (tvuj level)*.
 

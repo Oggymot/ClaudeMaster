@@ -41,6 +41,7 @@ GearPlan.lua
 Raid.lua
 Rep.lua
 Mount.lua
+ClassQuests.lua
 Gold.lua
 Salvage.lua
 Calendar.lua

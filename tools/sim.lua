@@ -20,6 +20,7 @@
 --     --views         smoke test Pruzkumniku: vsechny dungeony / bossove, questy, itemy, NPC (detailni seznamy) bez chyb
 --     --full DIR      s --views: ForeverDB_Full (material receptu v detailu craftu)
 --     --mount         Pruzkumnik > Questy > Epicky mount (Mount.lua): warlock v ruznych bodech retezu na Dreadsteeda
+--     --cq            Pruzkumnik > Questy > Class questy (vsech 9 trid) a Retezy (ClassQuests.lua); --class X = jen trida, --verbose 1 = detail
 --     --gold          Pruzkumnik > Questy > Kde vydelat (Gold.lua) na levelech z --levels (s --full ceny z aukce ForeverDB_Full);
 --                     --profs Herbalism=300,Mining=300,Skinning=300 = profese postavy
 --     --raid          Pruzkumnik > Raid (Raid.lua) nad postavami z --tips (Kdo co z raidu, Priprava, Zaznam lootu);
@@ -32,7 +33,7 @@ do
   while arg[i] do
     local k = arg[i]:match('^%-%-(.+)$')
     assert(k, 'neznamy argument ' .. arg[i])
-    if k == 'gear' or k == 'quiet' or k == 'views' or k == 'raid' or k == 'mount' or k == 'gold' then OPT[k] = true i = i + 1
+    if k == 'gear' or k == 'quiet' or k == 'views' or k == 'raid' or k == 'mount' or k == 'gold' or k == 'cq' then OPT[k] = true i = i + 1
     else OPT[k] = arg[i + 1] i = i + 2 end
   end
 end
@@ -309,6 +310,71 @@ if OPT.mount then
     end
   end
   print(bad == 0 and 'MOUNT: ok' or ('MOUNT: %d chyb'):format(bad))
+  os.exit(bad > 0 and 1 or 0)
+end
+
+-- Pruzkumnik > Questy > Class questy / Retezy (--cq)
+if OPT.cq then
+  CLASS_ICON_TCOORDS = {} C_Map = {} C_QuestInfoSystem = {}
+  UnitRace = function() local id = FACTION == 'Horde' and 2 or 1 return 'x', 'x', id end
+  local c = assert(loadfile(OPT.cm .. '/ClassQuests.lua'))
+  local ok, e = pcall(c, 'ClaudeMaster', ns)
+  if not ok then print('chyba pri nacteni ClassQuests.lua', e) os.exit(1) end
+  local Q, bad = ns.ClassQ, 0
+  local function strip(t) return (tostring(t or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', ''):gsub('|T.-|t', ''):gsub('\n', ' / ')) end
+  local function show(list, what, t0)
+    local n = 0 for _, r in ipairs(list) do if r.title then n = n + 1 end end
+    print(('== %s (level %d): %d radku, %.2f s'):format(what, LVL, n, os.clock() - t0))
+    for _, r in ipairs(list) do
+      if not OPT.quiet then
+        if r.head then print('# ' .. strip(r.head)) elseif r.text then print('  ' .. strip(r.text))
+        else print(('  %-46s %-7s %s'):format(strip(r.title), strip(r.right), strip(r.sub):sub(1, 170))) end
+      end
+      if r.open then
+        local ok3, l = pcall(r.open)
+        if not ok3 then print('CHYBA detail', l) bad = bad + 1
+        else for _, x in ipairs(l) do
+          if OPT.verbose then print('      > ' .. strip(x.head or x.title or x.text) .. '  ' .. strip(x.sub)) end
+          if x.open then local ok4, e4 = pcall(x.open) if not ok4 then print('CHYBA quest', e4) bad = bad + 1 end end
+        end end
+      end
+    end
+  end
+  for q in pairs(Q.SPELL) do if not D.quest[q] then print('FAIL quest neni v ForeverDB', q) bad = bad + 1 end end
+  local DONE, LOG = {}, {}
+  R.done = function(q) return DONE[q] == true end
+  R.inLogSet = function() local t = {} for q in pairs(LOG) do t[q] = true end return t end
+  -- stav kroku: vybrany krok warlockova retezu v logu -> predchozi hotove, dalsi zamcene
+  CLASS = 'WARLOCK' LVL = 60 LOG = { [7624] = true } DONE = { [7564] = true }
+  for _, ch in ipairs(Q.chains()) do
+    if ch.st[7624] then
+      for q, want in pairs({ [7623] = 'done', [7624] = 'log', [7625] = 'locked', [7626] = 'ready', [7563] = 'done', [7631] = 'locked' }) do
+        if ch.st[q] ~= want then print('FAIL stav', q, ch.st[q], 'ma byt', want) bad = bad + 1 end
+      end
+    end
+  end
+  DONE, LOG = {}, {}
+  for lv in OPT.levels:gmatch('%d+') do
+    LVL = tonumber(lv)
+    for _, k in ipairs(OPT.class and { OPT.class } or Q.CLASSES) do
+      CLASS = k
+      local t0 = os.clock()
+      local ok2, list, what = pcall(Q.view)
+      if not ok2 then print('CHYBA view', list) os.exit(1) end
+      show(list, what, t0)
+      if OPT.chains then
+        t0 = os.clock()
+        list, what = Q.chainView()
+        show(list, what .. ' ' .. k, t0)
+      end
+    end
+  end
+  -- cizi trida: zadny quest, ktery by ta trida sama nevidela
+  CLASS = 'MAGE'
+  local list, what = Q.view('PRIEST')
+  show(list, 'cizi: ' .. what, os.clock())
+  if R.asClass then print('FAIL asClass zustalo nastavene') bad = bad + 1 end
+  print(bad == 0 and 'CQ: ok' or ('CQ: %d chyb'):format(bad))
   os.exit(bad > 0 and 1 or 0)
 end
 
