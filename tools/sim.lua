@@ -20,6 +20,7 @@
 --     --views         smoke test Pruzkumniku: vsechny dungeony / bossove, questy, itemy, NPC (detailni seznamy) bez chyb
 --     --full DIR      s --views: ForeverDB_Full (material receptu v detailu craftu)
 --     --mount         Pruzkumnik > Questy > Epicky mount (Mount.lua): warlock v ruznych bodech retezu na Dreadsteeda
+--     --levely        Pruzkumnik > Questy > Dalsi levely (LevelUp.lua, vsech 9 trid; potrebuje --full); --class X = jen trida, --verbose 1 = vypis
 --     --cq            Pruzkumnik > Questy > Class questy (vsech 9 trid) a Retezy (ClassQuests.lua); --class X = jen trida, --verbose 1 = detail
 --     --gold          Pruzkumnik > Questy > Kde vydelat (Gold.lua) na levelech z --levels (s --full ceny z aukce ForeverDB_Full);
 --                     --profs Herbalism=300,Mining=300,Skinning=300 = profese postavy
@@ -33,7 +34,7 @@ do
   while arg[i] do
     local k = arg[i]:match('^%-%-(.+)$')
     assert(k, 'neznamy argument ' .. arg[i])
-    if k == 'gear' or k == 'quiet' or k == 'views' or k == 'raid' or k == 'mount' or k == 'gold' or k == 'cq' then OPT[k] = true i = i + 1
+    if k == 'gear' or k == 'quiet' or k == 'views' or k == 'raid' or k == 'mount' or k == 'gold' or k == 'cq' or k == 'levely' then OPT[k] = true i = i + 1
     else OPT[k] = arg[i + 1] i = i + 2 end
   end
 end
@@ -375,6 +376,94 @@ if OPT.cq then
   show(list, 'cizi: ' .. what, os.clock())
   if R.asClass then print('FAIL asClass zustalo nastavene') bad = bad + 1 end
   print(bad == 0 and 'CQ: ok' or ('CQ: %d chyb'):format(bad))
+  os.exit(bad > 0 and 1 or 0)
+end
+
+-- Pruzkumnik > Questy > Dalsi levely (--levely): udaje o kouzlech, ktere ve hre rekne klient, dava ForeverDB_Full
+if OPT.levely then
+  assert(OPT.full, 'chybi --full <ForeverDB_Full>')
+  if not ForeverDBFull then
+    for f in assert(io.open(OPT.full .. '/ForeverDB_Full.toc')):read('*a'):gmatch('[^\r\n]+') do
+      if f:match('%.lua$') then assert(loadfile(OPT.full .. '/' .. f))() end
+    end
+  end
+  local SP, bad = ForeverDBFull.spell, 0
+  local function fail(...) bad = bad + 1 print('FAIL', ...) end
+  local BOOK = {}
+  CLASS_ICON_TCOORDS = {} C_Map = {} C_QuestInfoSystem = {}
+  Enum = { SpellBookSpellBank = { Player = 0 } }
+  C_Spell = { GetSpellName = function(id) return SP[id] and SP[id].n end, GetSpellSubtext = function(id) return SP[id] and SP[id].r or '' end,
+    GetSpellLevelLearned = function(id) return SP[id] and SP[id].lvl or 0 end, GetSpellTexture = function() return 'icon' end,
+    IsSpellDataCached = function() return true end }
+  C_SpellBook = { IsSpellKnown = function(id) return BOOK[id] == true end, IsSpellInSpellBook = function(id) return BOOK[id] == true end }
+  IsPlayerSpell = function(id) return BOOK[id] == true end
+  local RID = 1
+  UnitRace = function() return 'x', 'x', RID end
+  ns.rankCount = function() return 0 end
+  ns.db = ns.db or {} ns.db.trainSpells = nil
+  for _, f in ipairs({ 'ClassQuests.lua', 'LevelUp.lua' }) do
+    local ok, e = pcall(assert(loadfile(OPT.cm .. '/' .. f)), 'ClaudeMaster', ns)
+    if not ok then print('chyba pri nacteni ' .. f, e) os.exit(1) end
+  end
+  R.done = function() return false end
+  R.inLogSet = function() return {} end
+  local U = ns.LevelUp
+  local function strip(t) return (tostring(t or ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', ''):gsub('|T.-|t', '')) end
+  for _, cls in ipairs(OPT.class and { OPT.class } or ns.ClassQ.CLASSES) do
+    CLASS = cls
+    -- plynuly postup: na kazdem levelu mas vse z nizsich levelu -> nic se neztrati a nic neni dvakrat
+    BOOK = {}
+    local total, seen = 0, {}
+    for _, e in ipairs(U.classSpells(cls)) do
+      total = total + 1
+      local k = e.name .. '|' .. e.lv
+      if seen[k] then fail(cls, 'dvakrat', k) end
+      seen[k] = true
+      if e.rank and e.prev and e.prev.rank and e.prev.rank >= e.rank then fail(cls, 'poradi ranku', e.name, e.prev.rank, e.rank, e.lv) end
+    end
+    if total < 80 then fail(cls, 'malo kouzel', total) end
+    for lv in OPT.levels:gmatch('%d+') do
+      LVL = tonumber(lv)
+      BOOK = {}
+      for _, e in ipairs(U.classSpells(cls)) do if e.lv < LVL and not e.talent then BOOK[e.id] = true end end
+      local t0 = os.clock()
+      local redraw
+      local list = U.view(cls, function(l) redraw = l end)
+      local spells, quests = 0, 0
+      local function count(r)
+        if type(r.link) == 'string' and r.link:find('^spell:') then
+          spells = spells + 1
+          if BOOK[tonumber(r.link:match('%d+'))] then fail(cls, LVL, 'uz ho umi', r.title) end
+        elseif r.open then quests = quests + 1 local ok, e = pcall(r.open) if not ok then fail('detail questu', e) end end
+      end
+      for _, r in ipairs(list) do
+        if r.icons then for _, x in ipairs(r.icons) do count(x) end elseif r.title then count(r) end
+        if OPT.verbose then
+          if r.head then print('# ' .. r.head .. '   [' .. strip(r.right) .. ']') elseif r.text then print('  ' .. strip(r.text))
+          elseif r.icons then local t = {} for _, x in ipairs(r.icons) do t[#t + 1] = strip(x.title) end print('  ::: ' .. table.concat(t, ' | '))
+          else print(('  %-46s %s'):format(strip(r.title), strip(r.sub))) end
+        end
+      end
+      -- klik na level = prekresleni bez chyby
+      for _, r in ipairs(list) do if r.run then r.run() if not redraw then fail('prekresleni') end r.run() break end end
+      print(('%-8s level %2d: %3d kouzel, %2d class questu, %.2f s'):format(cls, LVL, spells, quests, os.clock() - t0))
+    end
+  end
+  -- cizi trida
+  CLASS = 'MAGE' LVL = 30
+  local ok, e = pcall(U.view, 'DRUID')
+  if not ok then fail('cizi trida', e) end
+  if R.asClass then fail('asClass zustalo nastavene') end
+  -- zaznam z trenera: presna cena, vlastni kouzlo navic
+  CLASS = 'DRUID' LVL = 30 BOOK = {}
+  ns.db.trainSpells = { class = 'DRUID', at = 30, v = 2, list = { { name = 'Healing Touch', rank = 'Rank 6', lvl = 32, cost = 5400 }, { name = 'Nove kouzlo', lvl = 32, cost = 100 } } }
+  local hit, new = false, false
+  for _, x in ipairs((U.spellsFor('DRUID', true))) do
+    if x.name == 'Healing Touch' and x.lv == 32 and x.cost == 5400 then hit = true end
+    if x.name == 'Nove kouzlo' then new = true end
+  end
+  if not (hit and new) then fail('zaznam z trenera', hit, new) end
+  print(bad == 0 and 'LEVELY: ok' or ('LEVELY: %d chyb'):format(bad))
   os.exit(bad > 0 and 1 or 0)
 end
 

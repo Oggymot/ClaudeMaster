@@ -957,6 +957,60 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       left.w = CW left.f:SetWidth(CW) right.f:Hide()
     end
   end
+  -- tooltip hry podle odkazu (item, quest, kouzlo)
+  local function setTip(link)
+    local sid = type(link) == 'string' and tonumber(link:match('^spell:(%d+)'))
+    if sid and GameTooltip.SetSpellByID then pcall(GameTooltip.SetSpellByID, GameTooltip, sid)
+    else pcall(GameTooltip.SetHyperlink, GameTooltip, link) end
+  end
+  local function addTip(t)
+    if type(t) == 'table' then
+      for _, e in ipairs(t) do
+        if e[2] then GameTooltip:AddDoubleLine(e[1], e[2], 0.65, 0.65, 0.72, 1, 1, 1)
+        else GameTooltip:AddLine(e[1], e.r or 0.8, e.g or 0.8, e.b or 0.8, true) end
+      end
+    elseif t then GameTooltip:AddLine(t, 0.8, 0.8, 0.8, true) end
+  end
+  -- pruh ikon (Dalsi levely): kazda ikona ma vlastni tooltip, Shift + klik = odkaz do chatu, klik = detail
+  local ICO = 30
+  local function iconStrip(r, P, icons, w)
+    r.ics = r.ics or {}
+    local per = math.max(1, math.floor((w - 8) / (ICO + 5)))
+    for i, l in ipairs(icons) do
+      local b = r.ics[i]
+      if not b then
+        b = CreateFrame('Button', nil, r)
+        b:SetSize(ICO, ICO)
+        b.bg = b:CreateTexture(nil, 'BACKGROUND') b.bg:SetPoint('TOPLEFT', -1, 1) b.bg:SetPoint('BOTTOMRIGHT', 1, -1) b.bg:SetColorTexture(0, 0, 0, 0.9)
+        b.t = b:CreateTexture(nil, 'ARTWORK') b.t:SetAllPoints(b) b.t:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        b.h = b:CreateTexture(nil, 'HIGHLIGHT') b.h:SetAllPoints(b) b.h:SetColorTexture(1, 0.82, 0.3, 0.25)
+        b:RegisterForClicks('LeftButtonUp')
+        b:SetScript('OnClick', function(self)
+          if self.l.link and ns.isLinkClick() and ns.chatLink(self.l.link) then return end
+          if self.l.open then openDetail(P, self.l) end
+        end)
+        b:SetScript('OnEnter', function(self)
+          GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+          if self.l.link then setTip(self.l.link)
+          else GameTooltip:AddLine(self.l.title or '', 1, 1, 1, true) end
+          if self.l.sub and self.l.sub ~= '' then GameTooltip:AddLine(self.l.sub, 0.7, 0.7, 0.7, true) end
+          addTip(self.l.tip)
+          if self.l.open then GameTooltip:AddLine('Klik = detail', 0.55, 0.85, 1) end
+          if self.l.link then GameTooltip:AddLine('Shift + klik = odkaz do chatu', 0.55, 0.85, 1) end
+          GameTooltip:Show()
+        end)
+        b:SetScript('OnLeave', function() GameTooltip:Hide() end)
+        r.ics[i] = b
+      end
+      b.l = l
+      b.t:SetTexture(l.icon or 'Interface\\Icons\\INV_Misc_QuestionMark')
+      b.t:SetDesaturated(l.dim and true or false) b.t:SetAlpha(l.dim and 0.5 or 1)
+      b:ClearAllPoints() b:SetPoint('TOPLEFT', r, 'TOPLEFT', 6 + ((i - 1) % per) * (ICO + 5), -3 - math.floor((i - 1) / per) * (ICO + 5))
+      b:Show()
+    end
+    for i = #icons + 1, #r.ics do r.ics[i]:Hide() end
+    return math.ceil(#icons / per) * (ICO + 5) + 4
+  end
   -- jedna dlazdice / karta / nadpis sekce
   local function makeRow(P)
     local r = CreateFrame('Button', nil, P.c, 'BackdropTemplate')
@@ -1024,15 +1078,10 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       if self.kind ~= 'item' then return end
       self.stripe:Show()
       GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
-      if self.link then pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
+      if self.link then setTip(self.link)
       else GameTooltip:AddLine(self.title:GetText() or '', 1, 1, 1, true) GameTooltip:AddLine(self.sub:GetText() or '', 0.7, 0.7, 0.7, true) end
       -- tip: text, nebo tabulka radku { {popisek, hodnota}, {text}, ... } (prehledne pod sebou)
-      if type(self.tipText) == 'table' then
-        for _, e in ipairs(self.tipText) do
-          if e[2] then GameTooltip:AddDoubleLine(e[1], e[2], 0.65, 0.65, 0.72, 1, 1, 1)
-          else GameTooltip:AddLine(e[1], e.r or 0.8, e.g or 0.8, e.b or 0.8, true) end
-        end
-      elseif self.tipText then GameTooltip:AddLine(self.tipText, 0.8, 0.8, 0.8, true) end
+      addTip(self.tipText)
       local isQ = type(self.link) == 'string' and self.link:find('^quest:')
       if self.run then GameTooltip:AddLine('Klik = otevrit', 0.55, 0.85, 1)
       elseif self.open then GameTooltip:AddLine('Klik = detail' .. (isQ and ', pravy klik = aktivovat quest / sipka' or (self.p and ', pravy klik = sipka na mape' or '')), 0.55, 0.85, 1)
@@ -1053,6 +1102,8 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     r.kind = 'item' r.l = l r:SetSize(w, h)
     r.p, r.link, r.tipText, r.open, r.run = l.p, l.link, l.tip, l.open, l.run
     r.spawns = l.spawns
+    for _, b in ipairs(r.ics or {}) do b:Hide() end
+    r.icon:SetDesaturated(l.dim and true or false)
     local hero = l.hero
     local cur = sty == 'chain' and l.cur
     r.bg:Show()
@@ -1151,6 +1202,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     end
   end
   local function plainRow(r, w, h)
+    for _, b in ipairs(r.ics or {}) do b:Hide() end
     r:SetSize(w, h) r.l = nil r.conn:Hide() r.art:Hide() r.artShade:Hide() r.portrait:Hide() r.pRing:Hide()
     r.p, r.link, r.tipText, r.open, r.run, r.keep = nil, nil, nil, nil, nil, nil
     r.icon:Hide() r.iconBg:Hide() r.sub:SetText('') r.right:SetText('') r.right2:SetText('') r.bar:Hide() r.bg:Hide()
@@ -1172,7 +1224,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       local function newline() if col > 0 then y = y - th - gap col = 0 end end
       local shown = 0
       for i, l in ipairs(list or {}) do
-        if i > 200 then break end
+        if i > (list.cap or 200) then break end
         local r = P.rows[i] or makeRow(P)
         P.rows[i] = r
         shown = i
@@ -1185,7 +1237,25 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
           r.title:ClearAllPoints() r.title:SetPoint('BOTTOMLEFT', 2, 7)
           r.title:SetText(l.head) r.title:SetTextColor(accent())
           r.hline:Show()
+          -- nadpis s poctem vpravo a rozbalenim (Dalsi levely)
+          if l.right and l.right ~= '' then
+            r.right:ClearAllPoints() r.right:SetPoint('BOTTOMRIGHT', l.run and -24 or -4, 7) r.right:SetJustifyH('RIGHT') r.right:SetWidth(0)
+            r.right:SetText(l.right)
+            r.title:SetWidth(math.max(40, cw - r.right:GetStringWidth() - 40))
+          end
+          if l.run then
+            r.run = l.run
+            r.title:SetText(l.head .. (l.expanded and '  |cffa8977a-|r' or '  |cffa8977a+|r'))
+          end
           r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', 0, y) y = y - 30
+        elseif l.icons then
+          newline()
+          plainRow(r, cw, 34) r.kind = 'icons'
+          for _, e in ipairs(l.icons) do if P == left and e == P.sel then selY = y end end
+          r.title:SetText('')
+          local hh = iconStrip(r, P, l.icons, cw)
+          r:SetHeight(hh)
+          r:SetPoint('TOPLEFT', P.c, 'TOPLEFT', 0, y) y = y - hh - 2
         elseif not l.title then
           newline()
           plainRow(r, cw, 24) r.kind = 'msg'
@@ -1235,7 +1305,9 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       P.head:SetText(table.concat(path, ' |cff7a6440>|r ') .. ((not detail and n > 0) and ('   |cffa8977a%d|r'):format(n) or ''))
       P.back:SetShown(#P.stack > 0 or (P == right and mode == 'split'))
       local max = math.max(0, P.c:GetHeight() - (P.sf:GetHeight() or 0))
-      P.sf:SetVerticalScroll((keep and selY) and math.min(max, math.max(0, -selY - 40)) or 0)
+      -- keep: prekresleni stejneho seznamu (vybrany radek na ocich, jinak zustat, kde jsem byl)
+      local cur = keep == 'scroll' and P.sf:GetVerticalScroll() or 0
+      P.sf:SetVerticalScroll((keep and selY) and math.min(max, math.max(0, -selY - 40)) or math.min(max, cur))
       P.upd()
     end
     function P.goBack()
@@ -1312,7 +1384,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       activate(b)
       if slotRow then slotRow:SetShown(bySlot == true) end
       local wh = (bySlot and slotSel) and (what .. ' - ' .. slotSel) or what
-      view(fn(function(list) if active == b and left.what == wh then left.show(list, wh, true) end end, bySlot and slotSel or nil), wh)
+      view(fn(function(list) if active == b and left.what == wh then left.show(list, wh, bySlot == nil and 'scroll' or true) end end, bySlot and slotSel or nil), wh)
     end, desc)
     b.bySlot = bySlot
     filters[#filters + 1] = b
@@ -1376,6 +1448,10 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       'Questy jen pro tvou tridu spojene do retezu: co mas hotove, co muzes vzit ted a co na nich ziskas (kouzla, mounty, vybaveni). Pod tlacitky vyberes i jinou tridu. /cm class'),
     'Questy tvoji (i jine) tridy po retezech: co muzes delat a co ziskas.')
   fClass.byClass = true
+  local fNext = F(filter('Dalsi levely', 105, 'Dalsi levely', function(cb) return (ns.LevelUp.view(clsSel, cb)) end,
+      'Co se odemkne na dalsich levelech: kouzla a jejich ranky od trenera a class questy. Najed na kouzlo = tooltip, klik na level = rozepsat / sbalit. Pod tlacitky vyberes i jinou tridu. /cm levely'),
+    'Kouzla a class questy, ktere se odemknou na dalsich levelech.')
+  fNext.byClass = true
   local fChain = F(filter('Retezy', 75, 'Retezy', function(cb) return (ns.ClassQ.chainView(cb)) end,
       'Questove retezy (3 a vic kroku) pro tvuj level, ktere davaji vybaveni: nahore ty s nejvetsim vylepsenim pro tebe. Klik = odmeny a vsechny kroky.'),
     'Dlouhe questove retezy s vybavenim, serazene podle vylepseni pro tebe.')
@@ -1383,7 +1459,7 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
       'Kde vydelat goldy na tvem levelu: mobove (penize + loot za zabiti), questy podle penez, dungeony za hodinu, suroviny na aukci a co prodat z batohu. /cm goldy'),
     'Mobove, questy, dungeony a suroviny, ktere vynesou nejvic goldu.')
   local CATS = {
-    { key = 'quest', name = 'Questy', desc = 'Moje questy, class questy, retezy, kde levelit, kde vydelat, questy pobliz, trasa a epicky mount.', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fClass, fChain, fLevel, fGold, fNear, fRoute, fMount } },
+    { key = 'quest', name = 'Questy', desc = 'Moje questy, class questy, dalsi levely, retezy, kde levelit, kde vydelat, questy pobliz, trasa a epicky mount.', icon = 'Interface\\GossipFrame\\AvailableQuestIcon', list = { fActive, fClass, fNext, fChain, fLevel, fGold, fNear, fRoute, fMount } },
     { key = 'gear', name = 'Vybava', desc = 'Seznam prani, porovnani, sety, dropy a craft.', icon = 'Interface\\Icons\\INV_Chest_Chain_05', list = { fWish, fCmp, fSets, fDrops, fCraft } },
     { key = 'world', name = 'Svet', desc = 'Dungeony, raidy, suroviny, reputace a svatky.', icon = 'Interface\\Icons\\INV_Misc_Map_01', list = { fDung, fRaid, fGath, fRep, fHol } },
     { key = 'raid', name = 'Raid', desc = 'Loot pro vsechny postavy, priprava na raid a zaznam lootu.', icon = 'Interface\\Icons\\INV_Misc_Head_Dragon_01', list = { fRaidPlan, fPrep, fLootLog } },
@@ -1464,14 +1540,15 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
   if ns.ClassQ then
     local function mine() local _, c = ns.pc(UnitClass, 'player') return ns.safe(c) end
     local function paintCls() for _, cb in ipairs(clsBtns) do cb.setOn(cb.cls == (clsSel or mine())) end end
-    local function pick(cls)
+    local function pick(cls, f)
       clsSel = cls ~= mine() and cls or nil
       paintCls()
-      fClass:Click()
+      f = f or (active and active.byClass and active) or fClass
+      f:Click()
     end
     for _, c in ipairs(ns.ClassQ.CLASSES) do
       local nm = ns.ClassQ.NAME[c]
-      local cb = button(p.c, nm, #nm * 7 + 14, function() pick(c) end, 'Class questy: ' .. nm .. '.')
+      local cb = button(p.c, nm, #nm * 7 + 14, function() pick(c) end, 'Trida: ' .. nm .. '.')
       cb:SetHeight(20) cb.text:SetFont(FONT, 10, '')
       cb.cls = c
       clsBtns[#clsBtns + 1] = cb
@@ -1481,7 +1558,11 @@ PAGES[#PAGES + 1] = { key = 'explore', name = 'Pruzkumnik', icon = 'Interface\\I
     clsRow:Hide()
     O.classQuests = function(cls)
       for _, c in ipairs(CATS) do if c.key == 'quest' then selectCat(c, false) end end
-      pick(cls or mine())
+      pick(cls or mine(), fClass)
+    end
+    O.levelUp = function(cls)
+      for _, c in ipairs(CATS) do if c.key == 'quest' then selectCat(c, false) end end
+      pick(cls or mine(), fNext)
     end
   end
   do local c0 = CATS[1] for _, c in ipairs(CATS) do if c.key == db.exploreCat then c0 = c end end selectCat(c0, false) end

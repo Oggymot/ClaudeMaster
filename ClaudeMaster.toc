@@ -49,6 +49,7 @@ Holidays.lua
 Gather.lua
 Talents.lua
 Trainer.lua
+LevelUp.lua
 Account.lua
 Respawn.lua
 Layer.lua

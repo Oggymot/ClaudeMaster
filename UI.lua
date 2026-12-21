@@ -1017,6 +1017,7 @@ local HELP = {
   '/cm uklid - co v batohu prodat / zahodit',
   '/cm sada - prehodit gear z batohu na aktualni spec (dual spec)',
   '/cm dreadsteed - warlock: kde jsi v questech na Dreadsteeda a co dal',
+  '/cm levely [trida] - kouzla a class questy, ktere se odemknou na dalsich levelech',
   '/cm class [trida] - class questy a retezy: co muzes delat a co za to ziskas (napr. /cm class druid)',
   '/cm goldy - kde vydelat: mobove, questy, dungeony a suroviny podle penez',
   '/cm porovnej - prozkoumat hrace v cili a porovnat jeho vybavu s tvou (kde co ziskat)',
@@ -1104,6 +1105,8 @@ SlashCmdList.CLAUDEMASTER = function(msg)
     if ns.Mount then ns.Mount.open() end
   elseif cmd == 'class' or cmd == 'classquesty' then
     if ns.ClassQ then ns.ClassQ.open(arg) end
+  elseif cmd == 'levely' or cmd == 'level' or cmd == 'levelup' then
+    if ns.LevelUp then ns.LevelUp.open(arg) end
   elseif cmd == 'goldy' or cmd == 'gold' or cmd == 'vydelat' then
     if ns.Gold then ns.Gold.open() end
   elseif cmd == 'porovnej' or cmd == 'inspect' then

@@ -150,3 +150,7 @@ vlastni pozorovani ve hre ma prednost.
 ## Credits
 
 Upgrade/downgrade arrow textures (`Textures/`) are unmodified files from [Pawn](https://www.vgermods.com) by Vger-Azjol-Nerub, (c) Travis Spomer, CC BY-NC-ND 3.0.
+
+*Dalsi levely* (Pruzkumnik > Questy, `/cm levely [trida]`): kouzla od trenera a class questy podle levelu, na kterem se
+odemknou. Nejblizsi levely jsou rozepsane, dalsi jako ikony (klik na level = rozepsat); najeti na kouzlo ukaze jeho tooltip.
+Presne ceny se doplni po navsteve trenera sve tridy.

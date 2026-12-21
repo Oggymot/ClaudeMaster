@@ -69,7 +69,11 @@ function T.record()
     local key = e.name .. '|' .. (e.rank or '') .. '|' .. req
     if not blocked and not seen[key] then
       seen[key] = true
-      list[#list + 1] = { name = e.name, rank = e.rank, lvl = req, cost = cost }
+      -- id a ikona: pro tooltip v prehledu dalsich levelu (LevelUp.lua)
+      local tt = C_TooltipInfo and C_TooltipInfo.GetTrainerService and pc(C_TooltipInfo.GetTrainerService, e.i)
+      local id = type(tt) == 'table' and safeNum(tt.id) or nil
+      local icon = GetTrainerServiceIcon and safe(pc(GetTrainerServiceIcon, e.i)) or nil
+      list[#list + 1] = { name = e.name, rank = e.rank, lvl = req, cost = cost, id = id, icon = icon }
     end
   end
   ns.db.trainSpells = { class = cls(), at = L, list = list, v = 2 }

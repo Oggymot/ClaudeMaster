@@ -44,6 +44,7 @@ lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --class MAGE --levels 60 --sl
 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --item 22267            # rozbor itemu: tooltip, staty, skore u vsech specu
 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --faction Horde --quiet
 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --raid --full ../forever-db/ForeverDB_Full   # Pruzkumnik > Raid nad postavami z --tips
+lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --levely --full ../forever-db/ForeverDB_Full --class DRUID --levels 30 --verbose 1   # Dalsi levely (LevelUp.lua)
 RANK=1 ITEM=13512 lua5.1 tools/sim.lua --fdb ../forever-db/ForeverDB --raid --full ../forever-db/ForeverDB_Full  # + poradi spotrebnich veci, detail itemu
 ```
 

@@ -431,6 +431,53 @@ function Q.chains(cls)
   end), own
 end
 
+-- co se odemkne na kterem levelu (LevelUp.lua): { [level] = { {q, c = retez, st, more} } }, z retezu jen prvni krok na danem levelu
+function Q.unlocks(cls)
+  local list, own = Q.chains(cls)
+  local out = {}
+  for _, c in ipairs(list) do
+    local eff = {}
+    -- skutecny level kroku: i kdyz ma nizsi vlastni level, ceka na predchozi (x[3] staci jeden, ostatni vazby vsechny)
+    local function lv(q, on)
+      if eff[q] then return eff[q] end
+      local m = DB().quest[q][3] or 1
+      if on[q] then return m end
+      on[q] = true
+      local any, isAny = nil, {}
+      for _, p in ipairs(tbl(row(q)[3])) do isAny[p] = true end
+      for p in pairs(c.pre[q] or {}) do
+        local l = lv(p, on)
+        if isAny[p] then any = math.min(any or 99, l) else m = math.max(m, l) end
+      end
+      on[q] = nil
+      eff[q] = math.max(m, any or 1)
+      return eff[q]
+    end
+    local at = {}
+    for i, q in ipairs(c.steps) do
+      local s = c.st[q]
+      if s ~= 'done' and s ~= 'skip' then
+        local l = lv(q, {})
+        if at[l] then at[l].more = at[l].more + 1
+        else
+          at[l] = { q = q, c = c, st = s, more = 0, first = i == 1 }
+          out[l] = out[l] or {}
+          table.insert(out[l], at[l])
+        end
+      end
+    end
+  end
+  for _, l in pairs(out) do
+    table.sort(l, function(a, b)
+      local x, y = (a.c.spells[1] or a.c.items[1]) ~= nil, (b.c.spells[1] or b.c.items[1]) ~= nil
+      if x ~= y then return x end
+      return a.q < b.q
+    end)
+  end
+  return out, own
+end
+Q.getText = getText
+
 local SECT = { { 'log', 'Rozdelane' }, { 'ready', 'Muzes zacit' }, { 'level', 'Pozdeji (vyssi level)' }, { 'locked', 'Zamcene (chybi jiny quest, profese nebo reputace)' },
   { 'info', 'Questy a retezy' }, { 'done', 'Hotove' } }
 local function byLevel(a, b)

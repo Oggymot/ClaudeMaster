@@ -71,6 +71,12 @@ function ns.chatLink(link, try)
     if not l then return false end
     chatInsert(l) return true
   end
+  local sid = tonumber(link:match('^spell:(%d+)'))
+  if sid then
+    local l = C_Spell and C_Spell.GetSpellLink and ns.safe(ns.pc(C_Spell.GetSpellLink, sid)) or (GetSpellLink and ns.safe(ns.pc(GetSpellLink, sid)))
+    if type(l) ~= 'string' or l == '' then return false end
+    chatInsert(l) return true
+  end
   local id = tonumber(link:match('^item:(%d+)'))
   if not id then return false end
   local _, full = ns.pc(C_Item and C_Item.GetItemInfo or GetItemInfo, link)
