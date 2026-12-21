@@ -38,7 +38,8 @@ local SPELL = {
   [7647] = 'Charger (epicky mount)', [97185] = 'Charger (epicky mount)',
   -- druid
   [6001] = 'Bear Form', [6002] = 'Bear Form', [6125] = 'Cure Poison', [6130] = 'Cure Poison',
-  [5061] = 'Aquatic Form', [31] = 'Aquatic Form',
+  [5061] = 'Aquatic Form', [31] = 'Aquatic Form', [94638] = 'Bear Form',
+  [98731] = 'Cat Form', [98738] = 'Cat Form', [98739] = 'Cat Form',
   -- warrior
   [1665] = 'Defensive Stance', [1678] = 'Defensive Stance', [1683] = 'Defensive Stance', [1498] = 'Defensive Stance',
   [1719] = 'Berserker Stance',
@@ -47,6 +48,8 @@ local SPELL = {
   [6103] = 'ovladani peta (krmeni, trenink)', [94793] = 'ovladani peta (krmeni, trenink)', [94050] = 'ovladani peta (krmeni, trenink)',
 }
 Q.SPELL = SPELL
+-- itemy z questu, ktere ForeverDB nezna (jen jmeno, overeno na webu)
+local ITEMTXT = { [81924] = 'Seed of Renewal (trinket)' }
 -- priest: quest se jmenuje jako kouzlo, ktere te nauci (rasova kouzla)
 local SPELLTITLE = { ['Desperate Prayer'] = true, ['Divine Grace'] = true, ['Confounding Flash'] = true, ['Hex of Weakness'] = true,
   ['Touch of Weakness'] = true, ['Stars of Elune'] = true, ['Arcane Feedback'] = true, ['Dark Sacrifice'] = true, ['Chastise'] = true,
@@ -78,13 +81,14 @@ local function itemsOf(q)
   local r = tbl(D.qrw[q])
   for _, id in ipairs(tbl(r[3])) do out[#out + 1] = { id = id, choice = true } end
   for _, id in ipairs(tbl(r[4])) do out[#out + 1] = { id = id } end
-  if not out[1] then
-    if not revRew then
-      revRew = {}
-      for it, qs in pairs(D.rew or {}) do for _, k in ipairs(qs) do revRew[k] = revRew[k] or {} table.insert(revRew[k], it) end end
-    end
-    for _, id in ipairs(revRew[q] or {}) do out[#out + 1] = { id = id } end
+  -- rew zna i nove Forever odmeny, ktere v qrw chybi (Idol of Shifting Tides z Aquatic Form)
+  if not revRew then
+    revRew = {}
+    for it, qs in pairs(D.rew or {}) do for _, k in ipairs(qs) do revRew[k] = revRew[k] or {} table.insert(revRew[k], it) end end
   end
+  local have = {}
+  for _, e in ipairs(out) do have[e.id] = true end
+  for _, id in ipairs(revRew[q] or {}) do if not have[id] then out[#out + 1] = { id = id } end end
   return out
 end
 
@@ -257,6 +261,7 @@ local function summary(g, pre, L, own)
       c.minLv = math.min(c.minLv or 99, i[3] or 1)
     end
     for _, sp in ipairs(spellsOf(q)) do if not seenS[sp] then seenS[sp] = true c.spells[#c.spells + 1] = { name = sp, q = q } end end
+    if ITEMTXT[q] then c.spells[#c.spells + 1] = { name = ITEMTXT[q], q = q, item = true } end
     for _, it in ipairs(itemsOf(q)) do
       local d = D.item[it.id]
       if not seenI[it.id] and d and type(d[1]) == 'string' and d[1] ~= '?' then
@@ -287,7 +292,7 @@ end
 
 local function getText(c, max)
   local t = {}
-  for _, s in ipairs(c.spells) do t[#t + 1] = '|cff71d5ff' .. s.name .. '|r' end
+  for _, s in ipairs(c.spells) do t[#t + 1] = (s.item and '|cff1eff00' or '|cff71d5ff') .. s.name .. '|r' end
   for _, it in ipairs(c.items) do if it.gear or #t == 0 then t[#t + 1] = X().itemName(it.id) end end
   local n = #t
   while #t > (max or 3) do table.remove(t) end
@@ -307,7 +312,7 @@ detail = function(c, cls)
       c.own and (' - hotovo %d z %d'):format(c.done, c.n) or (cls and (' - ' .. (NAME[cls] or cls)) or '')) }
   if c.spells[1] or c.items[1] then out[#out + 1] = { head = 'Co ziskas', style = 'loot' } end
   for _, s in ipairs(c.spells) do
-    out[#out + 1] = { icon = ICON.spell, title = '|cff71d5ff' .. s.name .. '|r', sub = 'nauci te quest ' .. qname(s.q), link = 'quest:' .. s.q,
+    out[#out + 1] = { icon = ICON.spell, title = (s.item and '|cff1eff00' or '|cff71d5ff') .. s.name .. '|r', sub = (s.item and 'odmena - ' or 'nauci te quest ') .. qname(s.q), link = 'quest:' .. s.q,
       open = function() return X().quest(s.q) end }
   end
   for _, it in ipairs(c.items) do
@@ -352,7 +357,6 @@ Q.detail = detail
 
 local function listRow(c, cls)
   local get = getText(c)
-  local lv = c.hi > c.lo and ('%d-%d'):format(c.lo, c.hi) or tostring(c.lo)
   local prog
   if c.state == 'done' then prog = '|cff40ff60hotovo|r'
   elseif c.state == 'level' then prog = ('|cffff8855od levelu %d|r'):format(c.next)
@@ -362,7 +366,7 @@ local function listRow(c, cls)
   if c.n > 1 then prog = (c.own and ('%d/%d '):format(c.done, c.n) or ('%d kroku, '):format(c.n)) .. prog end
   local icon = (c.state == 'done' and ICON.done) or (c.items[1] and c.items[1].gear and X().itemIcon(c.items[1].id)) or (c.spells[1] and ICON.spell)
     or (c.items[1] and X().itemIcon(c.items[1].id)) or 'Interface\\GossipFrame\\AvailableQuestIcon'
-  return { icon = icon, title = ('|cff9aa6b8[%s]|r %s'):format(lv, c.name),
+  return { icon = icon, title = ('|cff9aa6b8[%d+]|r %s'):format(c.minLv, c.name),
     sub = prog .. (get ~= '' and (' - ' .. get) or ''), right = c.best and c.best > 0.02 and X().pctText(c.best) or '',
     tip = get ~= '' and ('Ziskas: ' .. getText(c, 12)) or 'Bez itemu a kouzla (XP, penize, reputace).',
     open = function() return detail(c, cls) end }

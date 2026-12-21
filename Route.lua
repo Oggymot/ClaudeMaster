@@ -470,9 +470,9 @@ itemOk = function(iid, depth)
     local o1, u1, c1 = dropState(DB.drop and DB.drop[iid])
     local o2, u2, c2 = dropState(type(DB.odrop) == 'table' and DB.odrop[iid], 'o')
     if o1 or o2 or ((u1 or u2) and not (c1 or c2)) then r = true end
-    -- questovy item se sanci 0 = NPC ho da / vznikne pri questu (Symbol of Life, Whirlwind Weapon, Imprisoned Felhound Spirit)
+    -- questovy item nebo klic se sanci 0 = NPC ho da / vznikne pri questu (Symbol of Life, Whirlwind Weapon, Imprisoned Felhound Spirit)
     local it = DB.item and DB.item[iid]
-    local dl = not r and type(it) == 'table' and it[5] == 12 and DB.drop and DB.drop[iid]
+    local dl = not r and type(it) == 'table' and (it[5] == 12 or it[5] == 13) and DB.drop and DB.drop[iid]
     if type(dl) == 'table' then
       local unknown, closed = false, false
       for j = 1, #dl - 1, 2 do
@@ -1427,7 +1427,15 @@ local function myClass() if R.asClass then return R.asClass end local _, c = pc(
 -- kategorie questu misto zony (qx[11] zaporne) = tridni quest (Divine Grace: -262 = Priest)
 local SORTCLASS = { [-61] = 'WARLOCK', [-81] = 'WARRIOR', [-82] = 'SHAMAN', [-141] = 'PALADIN', [-161] = 'MAGE',
   [-162] = 'ROGUE', [-261] = 'HUNTER', [-262] = 'PRIEST', [-263] = 'DRUID' }
+-- questy vic trid, u kterych ForeverDB masku tridy nema (overeno na webu): Brought to Heel = hunter + druid (Infernal Lasso)
+R.MULTICLASS = { [81919] = { HUNTER = true, DRUID = true } }
 function R.questClass(qid)
+  local mc = R.MULTICLASS[qid]
+  if mc then
+    local me = myClass()
+    if mc[me] then return me, true end
+    return (next(mc)), false
+  end
   local x = DB and DB.qx and DB.qx[qid]
   local m = type(x) == 'table' and safeNum(x[2])
   if not m or m <= 0 then
