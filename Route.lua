@@ -432,7 +432,7 @@ function R.questGone(qid)
 end
 -- questy, ktere potrebuji item, o kterem ForeverDB nevi (bez nej quest nejde vzit / videt)
 -- The Balance of Light and Shadow (Benediction / Anathema): Eris Havenfire je videt jen s The Eye of Divinity z MC
-R.CONTENT.questNeeds = { [7622] = { 18646 } }
+R.CONTENT.questNeeds = { [7621] = { 18646 }, [7622] = { 18646 } }
 -- frakce, ktere se na Foreveru nedaji vyfarmit (rep jen z zavrenych raidu)
 R.CONTENT.closedRep = { [910] = 'Brood of Nozdormu (AQ)', [270] = 'Zandalar Tribe (ZG)' }
 -- item -> questy, ktere item zacina (ForeverDB start: item -> quest)
@@ -556,7 +556,7 @@ questOk = function(qid, depth, soft)
   end
   return res(true)
 end
-function R.questObtainable(qid) return questOk(qid, 0) end
+function R.questObtainable(qid, soft) return questOk(qid, 0, soft) end
 function R.itemObtainable(iid) return itemOk(iid, 0) end
 -- proc nedostupny: nazev instance + kdy (nebo nil)
 function R.srcClosedWhy(npc)

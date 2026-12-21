@@ -92,9 +92,26 @@ local function itemsOf(q)
   return out
 end
 
+-- Dragonslayer's Helm / Shield / Lance: zbytek ze Season of Discovery (zadavatel nestoji nikde ve svete, zadna odmena, na webech Foreveru nejsou)
+local NOTREAL = { [78132] = true, [78133] = true, [78134] = true }
+-- pomocny krok: opakovatelny quest, ktery klient Foreveru nema v seznamu, ale retez ho potrebuje (Tome of Divinity,
+-- Seeking the Kor Gem, Bailor's Ore Shipment, Earth Sapta). Hra ho nikdy neoznaci za hotovy.
+local function helper(q)
+  local D = DB()
+  local fl = type(D.qflag) == 'table' and D.qflag[q]
+  return type(D.qnoclient) == 'table' and D.qnoclient[q] ~= nil and type(fl) == 'string' and fl:find('p', 1, true) ~= nil
+end
+-- quest skoro pro vsechny tridy (Vile Familiars: vsechny krome warlocka) neni class quest
+local function manyClasses(q)
+  local m, n = safeNum(row(q)[2]) or 0, 0
+  while m > 0 do n = n + m % 2 m = math.floor(m / 2) end
+  return n > 3
+end
+
 -- jde quest pro tuhle tridu / frakci vubec vzit?
 local function usable(q)
   local D = DB()
+  if NOTREAL[q] or manyClasses(q) then return false end
   local info = D.quest[q]
   if not info or type(info[1]) ~= 'string' or info[1]:find('^<') then return false end
   local fl = type(D.qflag) == 'table' and D.qflag[q]
@@ -106,7 +123,7 @@ local function usable(q)
     for _, k in ipairs(g) do if R().factionOk(k) then ok = true break end end
     if not ok then return false end
   end
-  return R().questObtainable(q)
+  return R().questObtainable(q, helper(q))
 end
 
 -- vazby questu na predchozi: x[3], x[4] (zaporne = "nesmi byt", preskocit) a x[7] opacne
@@ -122,6 +139,9 @@ local function build(set)
       local n = tonumber(x[k])
       if n and set[n] and n ~= q then pre[n][q] = true join(q, n) end
     end
+    -- vedlejsi krok behem jineho questu (Seeking the Kor Gem behem The Test of Righteousness)
+    local par17 = tonumber(x[17])
+    if par17 and set[par17] and par17 ~= q then pre[q][par17] = true join(q, par17) end
     -- stejny quest u vic zadavatelu (vylucuji se)
     for _, e in ipairs(tbl(x[5])) do if set[e] and e ~= q and qname(e) == qname(q) then join(q, e) end end
   end
@@ -176,6 +196,15 @@ local function states(g, pre, L, own)
     end
   end
   for i = #g, 1, -1 do if st[g[i]] == 'done' or st[g[i]] == 'log' then mark(g[i], {}) end end
+  -- pomocny krok uz neni potreba, kdyz mas hotovy nebo rozdelany nejaky krok po nem (nebo cely zbytek retezu)
+  local rest, left = false, false
+  for _, q in ipairs(g) do if not helper(q) then rest = true if st[q] ~= 'done' and st[q] ~= 'skip' then left = true end end end
+  local after = false
+  for i = #g, 1, -1 do
+    local q = g[i]
+    if not helper(q) then after = after or st[q] == 'done' or st[q] == 'log'
+    elseif st[q] ~= 'log' and (after or (rest and not left)) then st[q] = 'skip' end
+  end
   local function isDone(p) return st[p] == 'done' or (not inG[p] and R().done(p)) end
   for _, q in ipairs(g) do
     if not st[q] then
@@ -194,6 +223,8 @@ local function states(g, pre, L, own)
         end
         if need and not got then ok = false end
       end
+      local par17 = tonumber(x[17])
+      if par17 and inG[par17] and not inLog[par17] then ok = false end
       if not ok then st[q] = 'locked'
       elseif (DB().quest[q][3] or 1) > L then st[q] = 'level'
       elseif R().moreOk and not R().moreOk(q, inLog) then
@@ -262,7 +293,8 @@ local function summary(g, pre, L, own)
     end
     for _, sp in ipairs(spellsOf(q)) do if not seenS[sp] then seenS[sp] = true c.spells[#c.spells + 1] = { name = sp, q = q } end end
     if ITEMTXT[q] then c.spells[#c.spells + 1] = { name = ITEMTXT[q], q = q, item = true } end
-    for _, it in ipairs(itemsOf(q)) do
+    -- material z pomocnych kroku (Purified Kor Gem, Earth Sapta) neni odmena
+    for _, it in ipairs(helper(q) and {} or itemsOf(q)) do
       local d = D.item[it.id]
       if not seenI[it.id] and d and type(d[1]) == 'string' and d[1] ~= '?' then
         seenI[it.id] = true
@@ -272,7 +304,9 @@ local function summary(g, pre, L, own)
   end
   c.lo, c.hi, c.minLv, c.next = c.lo or 0, c.hi or 0, c.minLv or 1, minNext
   -- jmeno: posledni krok retezu
-  c.name = qname(c.steps[#c.steps])
+  local last = c.steps[#c.steps]
+  for i = #c.steps, 1, -1 do if not helper(c.steps[i]) then last = c.steps[i] break end end
+  c.name = qname(last)
   c.state = not own and 'info' or (c.done >= c.n and 'done') or (c.log and 'log') or (c.ready and 'ready') or (c.next and 'level') or 'locked'
   table.sort(c.items, function(a, b)
     if a.gear ~= b.gear then return a.gear end
